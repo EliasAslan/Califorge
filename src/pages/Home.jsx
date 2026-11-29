@@ -81,7 +81,7 @@ export default function Home() {
   const doneToday = !!todaySession && !active;
   const todayLabel = DAY_NAMES[now.getDay()];
 
-  // State: which view to show
+  // State: which view to show — resolved in priority order
   const view = active ? 'active' : doneToday ? 'done' : isRestDay ? 'rest' : 'planned';
 
   const startWorkout = () => {
@@ -121,7 +121,7 @@ export default function Home() {
     return <div key={id} className="text-[10px] leading-relaxed text-muted-foreground">{getExercise(id)?.name}</div>;
   });
 
-  // Render training context (week/phase) - integrated into hero, not separate card
+  // Render training context (week/phase) — integrated into header
   const trainingContext = (
     <div className="flex items-center gap-1.5">
       <span className="text-[10px] font-medium tracking-wider text-muted-foreground opacity-60">
@@ -134,14 +134,14 @@ export default function Home() {
     </div>
   );
 
-  // Render start button - prominent but contextual
+  // Render start button — prominent but contextual
   const startButton = (
     <button onClick={startWorkout} className="apex-button-primary mt-3 h-14 w-full rounded-2xl text-base">
       <Play size={17} fill="currentColor" /> Start planned session <ArrowRight size={17} />
     </button>
   );
 
-  // Render time panel (expanded mode) - same as before but repositioned
+  // Render time panel (expanded mode)
   const timePanel = showTimePanel && (
     <div
       onClick={(e) => e.stopPropagation()}
@@ -210,7 +210,7 @@ export default function Home() {
     </div>
   );
 
-  // Compact time selector when collapsed - only render when panel is not shown
+  // Compact time selector when collapsed — only render when panel is not shown
   const compactTimeSelector = (
     <button
       onClick={() => setShowTimePanel(true)}
@@ -219,6 +219,17 @@ export default function Home() {
       <Clock size={14} className="mr-1" />
       {availableMinutes}m
     </button>
+  );
+
+  // Render workout state view
+  const renderedView = view === 'active' ? (
+    <ActiveWorkoutView />
+  ) : view === 'done' ? (
+    <DoneWorkoutView />
+  ) : view === 'rest' ? (
+    <RestView />
+  ) : (
+    <PlannedWorkoutView />
   );
 
   return (
@@ -236,7 +247,7 @@ export default function Home() {
       </header>
 
       {/* Main content - spatial composition, not vertical stack */}
-      <main className="max-w-2xl mx-auto">
+      <main className="max-w-[1300px] mx-auto">
 
         {/* WORKOUT HERO - dominant central area, varies by state */}
         <section className={`apex-workout-hero ${view}-view ${view !== 'active' && 'relative overflow-hidden'}`} style={{ '--session-accent': categoryAccent }}>
@@ -257,7 +268,7 @@ export default function Home() {
           )}
 
           {/* WORKOUT CONTENT - the focal point */}
-          <div className="relative z-10 flex flex-col min-h-[300px]">
+          <div className="relative z-10 flex flex-col min-h-[350px]">
 
             {/* Workout name and badge */}
             <div className="flex items-center justify-between gap-2 mb-4">
@@ -311,10 +322,11 @@ export default function Home() {
         {/* CONTEXT + ACTIONS - arranged spatially below workout */}
         {view !== 'active' && (
           <section className="apex-context-actions mt-5 pt-5 border-t border-border/70">
-            <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center">
+            <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center max-w-[1300px] mx-auto">
 
               {/* Left: Training cycle + info */}
-              <div className="flex-1 lg:pr-4">
+              <div className="flex-1 lg:pr-6">
+
                 {view === 'rest' && (
                   <>
                     <p className="text-xs font-medium uppercase tracking-[0.1em] text-muted-foreground mb-2">PLANNED RECOVERY</p>
@@ -333,6 +345,7 @@ export default function Home() {
 
               {/* Right: Action buttons */}
               <div className="flex flex-col lg:flex-row gap-2 pt-2 lg:pt-0">
+
                 {/* Time selector - compact when closed, expandable */}
                 {showTimePanel ? null : compactTimeSelector}
 
@@ -342,7 +355,57 @@ export default function Home() {
             </div>
           </section>
         )}
+
       </main>
+    </div>
+  );
+}
+
+function ActiveWorkoutView() {
+  return (
+    <div className="relative z-10 flex flex-col min-h-[350px]">
+      <h2 className="text-[2.4rem] font-extrabold leading-[0.98] tracking-[-0.055em]">
+        {workout?.name || 'Today\'s Plan'}
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">Active session — ready to continue</p>
+    </div>
+  );
+}
+
+function DoneWorkoutView() {
+  return (
+    <div className="relative z-10 flex flex-col min-h-[350px]">
+      <h2 className="text-[2.4rem] font-extrabold leading-[0.98] tracking-[-0.055em]">
+        {workout?.name || 'Today\'s Plan'}
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">That's today's work.</p>
+    </div>
+  );
+}
+
+function RestView() {
+  return (
+    <div className="relative z-10 flex flex-col min-h-[350px]">
+      <p className="text-xs font-medium uppercase tracking-[0.1em] text-muted-foreground mb-2">PLANNED RECOVERY</p>
+      <p className="text-[10px] text-muted-foreground">
+        Rest is part of the plan. Nothing is waiting to be caught up.
+      </p>
+    </div>
+  );
+}
+
+function PlannedWorkoutView() {
+  return (
+    <div className="relative z-10 flex flex-col min-h-[350px]">
+      <h2 className="flex-1 text-[2.4rem] font-extrabold leading-[0.98] tracking-[-0.055em]">
+        {workout?.name || 'Today\'s Plan'}
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">{recommendation?.scheduledDay || todayLabel}</p>
+      <div className="flex items-center gap-2 mt-2">
+        <Clock size={15} className="text-muted-foreground" />
+        <span className="text-sm font-semibold">~{duration} min</span>
+      </div>
+      <div className="mt-3">{exerciseNames}</div>
     </div>
   );
 }
