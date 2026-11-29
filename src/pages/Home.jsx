@@ -20,10 +20,28 @@ export default function Home() {
   const [customWorkoutOverride, setCustomWorkoutOverride] = useState(null);
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
   const [trainOnRestDay, setTrainOnRestDay] = useState(false);
+  const [showTimePanel, setShowTimePanel] = useState(false);
+  const [draftAvailableMinutes, setDraftAvailableMinutes] = useState('');
+  const [showAll, setShowAll] = useState(false);
   const { data: sessions = [] } = useSessions();
   const { data: customWorkouts = [] } = useCustomWorkouts();
 
   useEffect(() => { setWeek(loadCurrentWeek()); setActive(loadActiveSession()); }, []);
+  useEffect(() => {
+    if (showTimePanel) {
+      const handleKeydown = (e) => { if (e.key === 'Escape') setShowTimePanel(false); };
+      const handleMousedown = (e) => {
+        const modal = document.querySelector('.fixed[data-show-time-panel]');
+        if (modal && !modal.contains(e.target)) setShowTimePanel(false);
+      };
+      document.addEventListener('keydown', handleKeydown);
+      document.addEventListener('mousedown', handleMousedown);
+      return () => {
+        document.removeEventListener('keydown', handleKeydown);
+        document.removeEventListener('mousedown', handleMousedown);
+      };
+    }
+  }, [showTimePanel]);
 
   const now = new Date();
   const programId = getActiveProgramId();
@@ -67,17 +85,20 @@ export default function Home() {
     if (active) { withViewTransition(() => navigate('/workout'), 'console-in'); return; }
     if (!workout || !exerciseIds.length) return;
     const sessionWeek = loadCurrentWeek(programId);
-    const sessionPlan = planWorkoutForTimeBudget(workout, sessionWeek, timeBudget, context);
-    if (!sessionPlan.exercisePlan.length) return;
+    // Use the already-computed timePlan to ensure the exercise plan used for
+    // preview/duration is the exact same plan used to start the workout.
+    // This avoids silently recalculating a different plan (which could have
+    // different set counts / exercise order).
+    if (!timePlan.exercisePlan.length) return;
     const session = workout.isCustom
-      ? buildCustomSession(workout.name, sessionPlan.exerciseIds, sessionWeek, sessionPlan.mode, programId, {
-          exercisePlan: sessionPlan.exercisePlan,
+      ? buildCustomSession(workout.name, timePlan.exerciseIds, sessionWeek, timePlan.mode, programId, {
+          exercisePlan: timePlan.exercisePlan,
           timeBudgetMin: timeBudget,
         })
-      : buildSession(workout.id, sessionWeek, sessionPlan.mode, {
+      : buildSession(workout.id, sessionWeek, timePlan.mode, {
           ...context,
           programId,
-          exercisePlan: sessionPlan.exercisePlan,
+          exercisePlan: timePlan.exercisePlan,
           timeBudgetMin: timeBudget,
         });
     if (!session) return;
@@ -91,7 +112,7 @@ export default function Home() {
   };
 
   return (
-    <div className="apex-page px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6">
+    <div className="apex-page px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
       <header className="flex items-center justify-between gap-4 pb-6">
         <div className="min-w-0">
           <p className="apex-overline">APEX <span>/</span> TRAINING</p>
@@ -159,7 +180,20 @@ export default function Home() {
             <p className="mt-2 max-w-[34ch] text-sm leading-relaxed text-muted-foreground">{workout.subtitle}</p>
             <div className="mt-5 flex items-center gap-5 border-t border-border/70 pt-4">
               <div className="flex items-center gap-2"><Clock size={15} className="text-muted-foreground" /><span className="text-sm font-semibold">~{duration} min</span></div>
-              <div className="flex items-center gap-2"><Dumbbell size={15} className="text-muted-foreground" /><span className="text-sm font-semibold">{exerciseIds.length} exercises</span></div>
+<div className="mt-2">{exerciseIds.map((id, i) => {
+  if (!showAll && i >= 3) return null;
+  return <div key={id} className="text-[10px] leading-relaxed text-muted-foreground">{getExercise(id)?.name}</div>;
+})}
+
+{!showAll && exerciseIds.length > 3 && (
+  <button onClick={() => setShowAll(true)} className="rounded-sm py-1.5 text-[10px] font-medium hover:text-foreground">
+    Show all {exerciseIds.length} exercises
+  </button>
+)}
+
+{showAll && exerciseIds.length > 3 && (
+  <button onClick={() => setShowAll(false)} className="rounded-sm py-1.5 text-[10px] font-medium hover:text-foreground">Show less</button>
+)}</div>
             </div>
             {(workoutOverride || customWorkoutOverride) && <p className="mt-3 text-xs text-muted-foreground">Your planned program remains unchanged.</p>}
             <button type="button" onClick={() => setShowWorkoutOptions((value) => !value)} className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">{showWorkoutOptions ? 'Hide alternatives' : 'Choose another workout'} <ChevronDown size={14} className={showWorkoutOptions ? 'rotate-180' : ''} /></button>
@@ -193,15 +227,88 @@ export default function Home() {
 
           <RoutineCard key={workout.id || 'workout-warmup'} title="Warm-up" subtitle="Prepare the joints and movements you'll use today." items={getRoutineForExercises(exerciseIds, WARMUPS)} routineKey={workout.id || 'workout-warmup'} persist />
 
-          <section className="apex-time-panel mt-3">
-            <div className="flex items-center justify-between gap-3"><div><p className="apex-overline">TIME AVAILABLE</p><p className="mt-1 text-sm font-semibold">How long have you got?</p></div><label className="apex-time-input"><input aria-label="Available training minutes" type="number" min="10" max="120" value={availableMinutes} onChange={(event) => setAvailableMinutes(event.target.value)} onBlur={() => setAvailableMinutes(String(Math.max(10, Math.min(120, Number(availableMinutes) || 30))))} /><span>min</span></label></div>
-            <div className="mt-3 grid grid-cols-4 gap-2">{TIME_PRESETS.map((minutes) => { const selected = Number(availableMinutes) === minutes; return <button key={minutes} type="button" onClick={() => setAvailableMinutes(String(minutes))} className={`apex-time-choice ${selected ? 'is-selected' : ''}`} aria-pressed={selected}>{minutes}<span>m</span></button>; })}</div>
-          </section>
+{!showTimePanel && (
+  <button
+    onClick={() => setShowTimePanel(true)}
+    className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground border border-border rounded-md bg-background/70 w-full"
+  >
+    <Clock size={14} className="mr-1" />
+    {availableMinutes}m
+  </button>
+)}
+
+{showTimePanel && (
+  <div
+    onClick={(e) => e.stopPropagation()}
+    className="fixed inset-0 z-50 flex items-center justify-center p-2 backdrop-blur-md"
+    data-show-time-panel
+  >
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="relative bg-[var(--card)] rounded-xl p-6 w-full max-w-md mx-4 md:max-w-lg shadow-lg transform overflow-hidden transition-all duration-200"
+      style={{ transform: showTimePanel ? 'scale(1)' : 'scale(0.95)', opacity: showTimePanel ? 1 : 0.95 }}
+    >
+      <div className="flex items-center justify-between mb-6">
+        <h3 className="font-semibold text-lg">Training Time</h3>
+        <button
+          onClick={() => setShowTimePanel(false)}
+          className="text-[10px] text-muted-foreground hover:text-foreground"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <div className="mb-6">
+        <p className="text-xs uppercase tracking-widest mb-1">Quick presets</p>
+        <div className="grid grid-cols-4 gap-2">
+          {TIME_PRESETS.map((minutes) => (
+            <button
+              key={minutes}
+              type="button"
+              onClick={() => { setAvailableMinutes(String(minutes)); setShowTimePanel(false); }}
+              className={`px-3 py-1.5 text-[10px] font-semibold rounded ${
+                Number(availableMinutes) === minutes ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-[var(--card-2)]'}
+              }`}
+            >
+              {minutes}<span>m</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-6">
+        <p className="text-xs uppercase tracking-widest mb-1">Custom time</p>
+        <div className="flex gap-2">
+          <input
+            type="number"
+            min="10"
+            max="120"
+            value={draftAvailableMinutes || availableMinutes}
+            onChange={(e) => setDraftAvailableMinutes(e.target.value)}
+            className="apex-time-input w-full bg-[var(--input)] text-[10px] rounded-sm py-1.5 pr-8"
+            aria-label="Available training minutes"
+          />
+          <span className="text-[10px] ml-2">min</span>
+          <button
+            onClick={() => {
+              const val = draftAvailableMinutes !== '' ? draftAvailableMinutes : availableMinutes;
+              setAvailableMinutes(String(val));
+              setShowTimePanel(false);
+            }}
+            className="ml-2 rounded-sm py-1.5 text-[10px] font-medium text-primary-foreground bg-primary/10 hover:bg-primary/20"
+          >
+            Apply
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+)}
           <button onClick={startWorkout} className="apex-button-primary mt-3 h-14 w-full rounded-2xl text-base"><Play size={17} fill="currentColor" /> Start planned session <ArrowRight size={17} /></button>
         </>
       ) : null}
 
-      <footer className="mt-8 flex items-center justify-between border-t border-border/60 pt-4"><Link to="/progress/skills" className="text-xs font-semibold text-muted-foreground hover:text-foreground">Skill progress <ArrowRight size={13} className="ml-1 inline" /></Link><Link to="/history" className="text-xs font-semibold text-muted-foreground hover:text-foreground">Training history <ArrowRight size={13} className="ml-1 inline" /></Link></footer>
+
     </div>
   );
 }
