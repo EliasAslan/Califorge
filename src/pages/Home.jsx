@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
 import { ArrowRight, Check, ChevronDown, Clock, Dumbbell, HeartPulse, Moon, Play, RotateCcw, Settings2, Trash2, X } from 'lucide-react';
 import { getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts, categoryColor, WARMUPS, COOLDOWNS, RECOVERY } from '@/lib/programData';
+import WheelSheet from '@/components/workout/WheelSheet';
 import { getPhaseForWeek, getWeekMeta, buildSession, buildCustomSession, isSameDay, formatDuration, getProgramSessions, getPlanLedWorkoutRecommendation, planWorkoutForTimeBudget, getModeForTimeBudget } from '@/lib/trainingLogic';
 import { loadCurrentWeek, loadActiveSession, saveActiveSession, clearActiveSession, getEnjoyment, loadSettings, loadWarmupProgress, saveWarmupProgress } from '@/lib/storage';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
@@ -21,6 +22,7 @@ export default function Home() {
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
   const [trainOnRestDay, setTrainOnRestDay] = useState(false);
   const [showTimePanel, setShowTimePanel] = useState(false);
+  const [showTimeWheel, setShowTimeWheel] = useState(false);
   const [draftAvailableMinutes, setDraftAvailableMinutes] = useState('');
   const [showAll, setShowAll] = useState(false);
   const { data: sessions = [] } = useSessions();
@@ -111,11 +113,6 @@ export default function Home() {
   };
 
   const openTimePanel = () => { setDraftAvailableMinutes(String(availableMinutes)); setShowTimePanel(true); };
-  const applyTime = () => {
-    const next = Math.max(10, Math.min(120, Number(draftAvailableMinutes) || 30));
-    setAvailableMinutes(String(next));
-    setShowTimePanel(false);
-  };
 
   const exerciseNames = exerciseIds.map((id, i) => {
     if (!showAll && i >= 3) return null;
@@ -128,7 +125,13 @@ export default function Home() {
       <header className="flex items-center justify-between gap-4 pb-5 border-b border-border/60">
         <div className="min-w-0">
           <p className="apex-overline">APEX <span>/</span> TRAINING</p>
-          <h1 className="mt-1 text-[clamp(1.6rem,4vw,2.2rem)] font-bold leading-none tracking-tight">{greeting(now)}{athleteName ? `, ${athleteName}` : ''}</h1>
+          <h1 className="mt-1 text-[clamp(1.6rem,4vw,2.2rem)] font-bold leading-none tracking-tight">
+            {athleteName ? (
+              <>Good to see you, <span className="text-[var(--accent)]">{athleteName}</span></>
+            ) : (
+              greeting(now)
+            )}
+          </h1>
           <p className="mt-1.5 text-xs text-muted-foreground">{formatDate(now)}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -336,14 +339,38 @@ export default function Home() {
               ))}
             </div>
             <p className="text-xs uppercase tracking-widest mb-2 text-muted-foreground">Custom time</p>
-            <div className="flex items-center gap-2">
-              <input type="number" min="10" max="120" value={draftAvailableMinutes} onChange={(e) => setDraftAvailableMinutes(e.target.value)} className="apex-time-input flex-1 bg-[var(--input)] rounded-lg px-3" aria-label="Available training minutes" />
-              <span className="text-sm text-muted-foreground">min</span>
-              <button type="button" onClick={applyTime} className="apex-button-primary px-4 h-10 rounded-lg text-sm">Apply</button>
-            </div>
+            <button
+              type="button"
+              onClick={() => { setDraftAvailableMinutes(String(availableMinutes)); setShowTimePanel(false); setShowTimeWheel(true); }}
+              className="apex-number-input w-full flex items-center justify-between text-left"
+              aria-label="Set custom training minutes"
+            >
+              <span className="text-[15px] font-extrabold tabular-nums text-foreground">{timeBudget} min</span>
+              <span className="text-xs text-muted-foreground">Adjust</span>
+            </button>
           </div>
         </div>
       )}
+
+      <WheelSheet
+        open={showTimeWheel}
+        onOpenChange={setShowTimeWheel}
+        title="Training time"
+        description="How long do you have for this session?"
+        unit="min"
+        value={Number(draftAvailableMinutes) || timeBudget}
+        seed={timeBudget}
+        min={10}
+        max={120}
+        step={1}
+        presets={TIME_PRESETS.map((minutes) => ({ label: `${minutes} min`, value: minutes }))}
+        onCommit={(value) => {
+          const next = Math.max(10, Math.min(120, Number(value) || 30));
+          setAvailableMinutes(String(next));
+          setDraftAvailableMinutes(String(next));
+          setShowTimePanel(false);
+        }}
+      />
     </div>
   );
 }

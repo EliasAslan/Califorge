@@ -142,6 +142,9 @@
 .apex-page.apex-home {
   max-width: 1320px;
 }
+.apex-page.apex-settings {
+  max-width: 1120px;
+}
 
 .apex-brand-mark {
   display: grid;
