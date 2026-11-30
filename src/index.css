@@ -139,6 +139,9 @@
   max-width: 620px;
   margin-inline: auto;
 }
+.apex-page.apex-home {
+  max-width: 1320px;
+}
 
 .apex-brand-mark {
   display: grid;
