@@ -8,50 +8,46 @@ export default function PhaseHistoryWidget({ sessions, currentWeek, programId, o
   const peak = max > 0 ? weeks.find((w) => w.sets === max) : null;
 
   return (
-    <div className={`h-[200px] min-h-[200px] rounded-2xl border border-border bg-card/50 p-3.5 sm:p-5 flex flex-col ${className || ''}`}>
-      <div className="flex items-center justify-between mb-2.5">
+    <div className={`rounded-lg border border-border bg-card p-4 flex flex-col gap-3 ${className || ''}`}>
+      <div className="flex items-baseline justify-between gap-3">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold">Cycle volume</p>
-          <p className="text-sm font-semibold mt-0.5">Sets logged each week</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Cycle Volume</p>
+          <p className="text-sm font-semibold mt-0.5">Working sets per week</p>
         </div>
         {peak && (
-          <span className="text-xs text-muted-foreground">
-            Peak <span className="font-bold tnum ml-1 text-foreground">W{peak.week}</span>
+          <span className="text-xs font-mono text-muted-foreground">
+            Peak <span className="font-bold tnum text-foreground">W{peak.week} ({peak.sets})</span>
           </span>
         )}
       </div>
-      <div className="flex-1 flex items-end justify-between gap-2 min-h-[88px]">
+      <div className="grid grid-cols-8 gap-2 h-28 items-end pt-2">
         {weeks.map((w) => {
           const h = Math.round((w.sets / maxSets) * 100);
           const empty = !w.sets;
-          const widths = [58, 100, 42, 76, 54, 88, 48, 68];
-          const radii = ['3px', '999px', '2px', '7px', '999px', '2px', '6px', '999px'];
           return (
             <button
               key={w.week}
+              type="button"
               onClick={() => onWeekClick(w.week)}
-              className="flex-1 flex flex-col items-center gap-2 h-full justify-end group"
+              className="flex flex-col items-center gap-1.5 h-full justify-end group"
             >
-              <span className="text-[10px] font-bold tnum" style={{ color: w.sets ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground) / 0.5)' }}>
-                {w.sets || ''}
+              <span className="text-[10px] font-mono font-semibold tnum text-muted-foreground">
+                {w.sets || '—'}
               </span>
-              <div
-                className="mx-auto transition-all group-active:scale-95"
-                style={{
-                  width: `${widths[w.week - 1]}%`,
-                  height: `${empty ? 8 : Math.max(12, h)}%`,
-                  borderRadius: radii[w.week - 1],
-                  background: w.isCurrent
-                    ? 'hsl(var(--foreground))'
-                    : w.sets
-                    ? 'hsl(var(--muted-foreground) / 0.5)'
-                    : 'transparent',
-                  border: empty && !w.isCurrent ? '1.5px dashed hsl(var(--border))' : 'none',
-                  opacity: empty && !w.isCurrent ? 0.7 : 1,
-                }}
-              />
-              <span className="text-[10px] font-semibold tnum" style={{ color: w.isCurrent ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}>
-                {w.week}
+              <div className="w-full flex-1 flex items-end justify-center">
+                <div
+                  className={`w-full max-w-[26px] rounded-t-sm transition-colors ${
+                    w.isCurrent
+                      ? 'bg-[var(--brand)]'
+                      : w.sets
+                        ? 'bg-foreground/35 group-hover:bg-foreground/55'
+                        : 'border border-dashed border-border bg-transparent'
+                  }`}
+                  style={{ height: `${empty ? 10 : Math.max(12, h)}%` }}
+                />
+              </div>
+              <span className={`text-[11px] font-mono tnum ${w.isCurrent ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>
+                W{w.week}
               </span>
             </button>
           );

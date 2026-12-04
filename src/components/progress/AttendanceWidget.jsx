@@ -1,34 +1,36 @@
 import React from 'react';
 import { CalendarCheck } from 'lucide-react';
-import { getCurrentCycleSessions } from '@/lib/trainingLogic';
+import { getCurrentCycleSessions, getCycleConsistency } from '@/lib/trainingLogic';
 
-// Glance tile: current streak of consecutive trained days inside the active cycle.
-export default function AttendanceWidget({ sessions, programId, className }) {
+export default function AttendanceWidget({ sessions, programId, currentWeek = 1, className }) {
   const cycleSessions = getCurrentCycleSessions(sessions, programId);
-  const trainedDays = new Set();
-  cycleSessions.forEach((session) => {
-    const day = new Date(session.startedAt || session.date || session.finishedAt || 0);
-    if (Number.isFinite(day.getTime())) trainedDays.add(day.toDateString());
-  });
-
-  let streak = 0;
-  const cursor = new Date();
-  if (!trainedDays.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1);
-  while (trainedDays.has(cursor.toDateString())) {
-    streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
+  const completedSessions = cycleSessions.filter((session) =>
+    session.exercises?.some((exercise) => exercise.sets?.some((set) => set.completed && !set.skipped))
+  );
+  const consistency = getCycleConsistency(sessions, currentWeek, programId);
+  const adherencePct = consistency?.percent ?? 0;
 
   return (
-    <div className={`h-[224px] min-h-[224px] rounded-2xl border border-border bg-card/50 p-4 sm:p-5 flex flex-col ${className || ''}`}>
+    <div className={`rounded-lg border border-border bg-card p-4 flex flex-col justify-between gap-4 ${className || ''}`}>
       <div className="flex items-center justify-between">
-        <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground font-semibold">Attendance</p>
-        <CalendarCheck size={16} className="text-muted-foreground" />
+        <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Cycle Adherence</p>
+        <CalendarCheck size={15} className="text-muted-foreground" />
       </div>
-      <div className="flex-1 flex flex-col items-center justify-center text-center">
-        <p className="text-5xl font-extrabold tnum leading-none">{streak}</p>
-        <p className="mt-1.5 text-xs font-semibold text-foreground">day streak</p>
-        <p className="mt-0.5 text-[10px] text-muted-foreground">{cycleSessions.length} workouts this cycle</p>
+      <div className="flex items-baseline justify-between gap-3">
+        <div>
+          <p className="text-3xl font-bold tnum leading-none">{adherencePct}%</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {completedSessions.length} {completedSessions.length === 1 ? 'workout' : 'workouts'} logged
+          </p>
+        </div>
+        {consistency?.planned > 0 && (
+          <div className="text-right">
+            <p className="text-sm font-semibold tnum text-foreground">
+              {consistency.completed}/{consistency.planned}
+            </p>
+            <p className="text-[11px] text-muted-foreground">planned</p>
+          </div>
+        )}
       </div>
     </div>
   );
