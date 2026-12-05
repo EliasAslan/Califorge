@@ -82,6 +82,16 @@ try {
     'A longer budget should add exercises or sets',
   );
 
+  // Home renders and starts the exact same timePlan, including any exercise
+  // substitutions, so its preview cannot drift from the saved session.
+  const homeSource = await fs.readFile(path.resolve('src/pages/Home.jsx'), 'utf8');
+  assert.match(homeSource, /const timePlan = workout[\s\S]*?planWorkoutForTimeBudget\(workout, week, timeBudget, context\)/);
+  assert.match(homeSource, /const sessionPlan = timePlan;/);
+  assert.match(homeSource, /exercisePlan: sessionPlan\.exercisePlan/);
+  assert.match(homeSource, /timeBudgetMin: timeBudget/);
+  assert.match(homeSource, /const duration = timePlan\.estimatedMinutes/);
+  assert.match(homeSource, /visibleExercisePlan = showAllExercises \? timePlan\.exercisePlan/);
+
   const timedHistory = [
     { date: '2026-10-01', exercises: [{ exerciseId: 'pa_handstand', durationMs: 180000, sets: [{ completed: true, skipped: false }, { completed: true, skipped: false }] }] },
     { date: '2026-10-08', exercises: [{ exerciseId: 'pa_handstand', durationMs: 180000, sets: [{ completed: true, skipped: false }, { completed: true, skipped: false }] }] },

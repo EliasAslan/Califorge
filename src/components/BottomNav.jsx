@@ -74,7 +74,7 @@ export default function BottomNav() {
       aria-label="Primary"
       className="fixed inset-x-0 bottom-[max(0.875rem,env(safe-area-inset-bottom))] z-40 px-3.5"
     >
-      <div className="mx-auto w-full max-w-[620px] overflow-hidden rounded-[22px] border border-border bg-background/95 shadow-xl shadow-black/20 backdrop-blur-md">
+      <div className="mx-auto w-full max-w-[760px] overflow-hidden rounded-[17px] border border-border bg-background/98 shadow-lg shadow-black/10">
         <ActiveWorkoutBanner />
         <div className="grid grid-cols-5">
           {ITEMS.map(({ to, label, icon: Icon, exact }) => (
@@ -84,7 +84,7 @@ export default function BottomNav() {
               end={exact}
               onClick={() => triggerFeedback('selection')}
               className={({ isActive }) =>
-                `relative flex h-[74px] flex-col items-center justify-center gap-2 outline-none transition-colors duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)] ${
+                  `relative flex h-[64px] flex-col items-center justify-center gap-1.5 outline-none transition-colors duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)] ${
                   isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                 }`
               }
@@ -97,9 +97,9 @@ export default function BottomNav() {
                       isActive ? 'scale-x-100 opacity-100' : 'scale-x-75 opacity-0'
                     }`}
                   />
-                  <Icon size={24} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
+                  <Icon size={21} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
                   <span
-                    className={`text-[12px] leading-none tracking-[-0.01em] ${
+                    className={`text-[11px] leading-none tracking-[-0.01em] ${
                       isActive ? 'font-semibold' : 'font-medium'
                     }`}
                   >

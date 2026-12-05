@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
-import { ArrowRight, Check, ChevronDown, Clock, Dumbbell, HeartPulse, Moon, Play, RotateCcw, Settings2, Trash2 } from 'lucide-react';
-import { getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts, categoryColor, WARMUPS, COOLDOWNS, RECOVERY } from '@/lib/programData';
-import { getPhaseForWeek, getWeekMeta, buildSession, buildCustomSession, isSameDay, formatDuration, getProgramSessions, getPlanLedWorkoutRecommendation, planWorkoutForTimeBudget, getModeForTimeBudget } from '@/lib/trainingLogic';
+import { ArrowRight, Check, ChevronDown, Clock3, Ellipsis, HeartPulse, Moon, Play, RotateCcw, Settings2, Trash2 } from 'lucide-react';
+import { getActiveProgram, getActiveProgramId, getExercise, getExerciseAlternatives, getWorkout, getProgramWorkouts, categoryColor, WARMUPS, COOLDOWNS, RECOVERY } from '@/lib/programData';
+import { getPhaseForWeek, buildSession, buildCustomSession, isSameDay, formatDuration, getProgramSessions, getPlanLedWorkoutRecommendation, planWorkoutForTimeBudget } from '@/lib/trainingLogic';
 import { loadCurrentWeek, loadActiveSession, saveActiveSession, clearActiveSession, getEnjoyment, loadSettings, loadWarmupProgress, saveWarmupProgress } from '@/lib/storage';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 const TIME_PRESETS = [15, 25, 40, 60];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -19,6 +20,10 @@ export default function Home() {
   const [workoutOverride, setWorkoutOverride] = useState(null);
   const [customWorkoutOverride, setCustomWorkoutOverride] = useState(null);
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
+  const [showAllExercises, setShowAllExercises] = useState(false);
+  const [showTimeOptions, setShowTimeOptions] = useState(false);
+  const [exerciseOverrides, setExerciseOverrides] = useState({});
+  const [alternativeFor, setAlternativeFor] = useState(null);
   const [trainOnRestDay, setTrainOnRestDay] = useState(false);
   const { data: sessions = [] } = useSessions();
   const { data: customWorkouts = [] } = useCustomWorkouts();
@@ -32,7 +37,6 @@ export default function Home() {
   const athleteName = settings.athleteName && settings.athleteName !== 'Athlete' ? settings.athleteName.trim().split(/\s+/)[0] : '';
   const timeBudget = Math.max(10, Math.min(120, Number(availableMinutes) || 30));
   const phase = getPhaseForWeek(week, programId);
-  const weekMeta = getWeekMeta(week, programId);
   const context = { sessions, enjoyment: getEnjoyment(), equipment: settings.equipment };
   const recommendation = getPlanLedWorkoutRecommendation(programId, now);
   const programWorkouts = getProgramWorkouts(programId);
@@ -41,7 +45,7 @@ export default function Home() {
     : null;
   const selectedWorkoutId = workoutOverride && programWorkouts[workoutOverride] ? workoutOverride : recommendation?.workoutId;
   const plannedWorkout = getWorkout(selectedWorkoutId);
-  const workout = selectedCustomWorkout ? {
+  const selectedWorkout = selectedCustomWorkout ? {
     id: selectedCustomWorkout.id,
     name: selectedCustomWorkout.name,
     subtitle: `${selectedCustomWorkout.exercises.length} exercises · Created by you`,
@@ -49,10 +53,13 @@ export default function Home() {
     exercises: selectedCustomWorkout.exercises,
     isCustom: true,
   } : plannedWorkout;
+  const workout = selectedWorkout ? {
+    ...selectedWorkout,
+    exercises: selectedWorkout.exercises.map((id) => exerciseOverrides[id] || id),
+  } : null;
   const isRestDay = !!recommendation?.isRestDay && !trainOnRestDay && !workoutOverride && !customWorkoutOverride;
   const category = workout?.category || 'skill';
   const categoryAccent = categoryColor(category);
-  const mode = getModeForTimeBudget(timeBudget);
   const timePlan = workout
     ? planWorkoutForTimeBudget(workout, week, timeBudget, context)
     : { exercisePlan: [], exerciseIds: [], estimatedMinutes: 0 };
@@ -66,8 +73,8 @@ export default function Home() {
   const startWorkout = () => {
     if (active) { withViewTransition(() => navigate('/workout'), 'console-in'); return; }
     if (!workout || !exerciseIds.length) return;
-    const sessionWeek = loadCurrentWeek(programId);
-    const sessionPlan = planWorkoutForTimeBudget(workout, sessionWeek, timeBudget, context);
+    const sessionWeek = week;
+    const sessionPlan = timePlan;
     if (!sessionPlan.exercisePlan.length) return;
     const session = workout.isCustom
       ? buildCustomSession(workout.name, sessionPlan.exerciseIds, sessionWeek, sessionPlan.mode, programId, {
@@ -90,125 +97,152 @@ export default function Home() {
     clearActiveSession(); setActive(null);
   };
 
+  const getExerciseSourceId = (item) => Object.entries(exerciseOverrides).find(([, selectedId]) => selectedId === item.originalId)?.[0] || item.originalId;
+  const selectAlternative = (exercise, alternative) => {
+    setExerciseOverrides((current) => ({ ...current, [getExerciseSourceId(exercise)]: alternative.id }));
+    setAlternativeFor(null);
+    setShowAllExercises(true);
+  };
+
+  const visibleExercisePlan = showAllExercises ? timePlan.exercisePlan : timePlan.exercisePlan.slice(0, 3);
+
   return (
-    <div className="apex-page px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6">
-      <header className="flex items-center justify-between gap-4 pb-6">
-        <div className="min-w-0">
-          <p className="apex-overline">APEX <span>/</span> TRAINING</p>
-          <h1 className="mt-1 text-[1.7rem] font-bold leading-none tracking-tight">{greeting(now)}{athleteName ? `, ${athleteName}` : ''}</h1>
-          <p className="mt-1.5 text-xs text-muted-foreground">{formatDate(now)}</p>
-        </div>
-        <Link to="/profile" aria-label="Open settings" className="apex-icon-button shrink-0"><Settings2 size={19} /></Link>
-      </header>
+    <Sheet open={!!alternativeFor} onOpenChange={(open) => { if (!open) setAlternativeFor(null); }}>
+      <div className="apex-page cockpit-page px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-6">
+        <header className="cockpit-header">
+          <div className="min-w-0">
+            <p className="apex-overline">APEX <span>/</span> TRAINING</p>
+            <h1>{greeting(now)}{athleteName ? `, ${athleteName}` : ''}</h1>
+            <p className="cockpit-date">{formatDate(now)}</p>
+          </div>
+          <Link to="/profile" aria-label="Open settings" className="apex-icon-button shrink-0"><Settings2 size={19} /></Link>
+        </header>
 
-      <div className="mb-4 flex items-center justify-between gap-3 border-b border-border/70 pb-3">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{program.name}</p>
-          <p className="mt-0.5 text-[11px] text-muted-foreground">Week {week} / 8 <span className="mx-1 opacity-40">·</span> {phase.label}</p>
+        <div className="cockpit-programline">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{program.name}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">Week {week} / 8 <span className="mx-1 opacity-40">·</span> {phase.label}</p>
+          </div>
+          <Link to="/plan" className="shrink-0 text-xs font-semibold text-muted-foreground hover:text-foreground">View plan <ArrowRight size={13} className="ml-1 inline" /></Link>
         </div>
-        <Link to="/plan" className="shrink-0 text-xs font-semibold text-muted-foreground hover:text-foreground">View plan <ArrowRight size={13} className="ml-1 inline" /></Link>
+
+        {active ? (
+          <section className="cockpit-state cockpit-active">
+            <p className="cockpit-kicker"><span className="cockpit-live-dot" /> SESSION IN PROGRESS</p>
+            <h2>{active.workoutName}</h2>
+            <p className="cockpit-state-copy">{completedCount(active)} sets logged <span>·</span> {active.paused ? 'Paused' : 'Ready to continue'}</p>
+            <div className="cockpit-state-actions">
+              <button type="button" onClick={discardActive} className="apex-button-secondary"><Trash2 size={15} /> Discard</button>
+              <button type="button" onClick={() => withViewTransition(() => navigate('/workout'), 'console-in')} className="apex-button-primary"><Play size={16} fill="currentColor" /> Continue session <ArrowRight size={16} /></button>
+            </div>
+          </section>
+        ) : doneToday ? (
+          <>
+            <section className="cockpit-state cockpit-complete">
+              <p className="cockpit-kicker"><Check size={14} /> SESSION SAVED</p>
+              <h2>That's today's work.</h2>
+              <p className="cockpit-state-copy">{todaySession.workoutName}</p>
+              <div className="cockpit-completion-metrics">
+                <div><span>Sets logged</span><strong>{completedCount(todaySession)}</strong></div>
+                <div><span>Time training</span><strong>{formatDuration(todaySession.durationSec) || '—'}</strong></div>
+              </div>
+              <p className="cockpit-reassurance">Take the win. The rest can wait until next time.</p>
+            </section>
+            <RoutineCard key={todaySession.id || todaySession.date || 'today-cooldown'} title="Quick cooldown" subtitle="Choose one or two. No need to do everything." items={getRoutineForExercises(todaySession.exercises, COOLDOWNS).slice(0, 2)} routineKey={todaySession.id || todaySession.date || 'today-cooldown'} />
+          </>
+        ) : isRestDay ? (
+          <>
+            <section className="cockpit-state cockpit-recovery">
+              <p className="cockpit-kicker"><Moon size={14} /> PLANNED RECOVERY</p>
+              <h2>Take the space.</h2>
+              <p className="cockpit-state-copy">Rest is part of the plan. Nothing is waiting to be caught up.</p>
+              <div className="cockpit-recovery-next"><div><span>UP NEXT</span><strong>{workout?.name || 'Upcoming session'}</strong></div><button type="button" onClick={() => setTrainOnRestDay(true)} className="apex-button-secondary">Train anyway</button></div>
+            </section>
+            <RoutineCard key="recovery" title="Recovery" subtitle="A gentle reset for your rest day." items={RECOVERY} routineKey="recovery" large icon={HeartPulse} />
+          </>
+        ) : workout ? (
+          <>
+            <section className="cockpit-session" style={{ '--session-accent': categoryAccent }}>
+              <div className="cockpit-session-meta">
+                <p className="cockpit-kicker">{workoutOverride || customWorkoutOverride ? 'OPTIONAL ALTERNATIVE' : trainOnRestDay ? 'OPTIONAL SESSION' : "TODAY'S SESSION"}</p>
+                <span className="cockpit-schedule">{workoutOverride || customWorkoutOverride || trainOnRestDay ? 'Optional' : 'On plan'}</span>
+              </div>
+              <p className="cockpit-category">{workout.category} <span>/</span> {recommendation?.scheduledDay || todayLabel}</p>
+              <div className="cockpit-title-row">
+                <div className="min-w-0"><h2>{workout.name}</h2><p>{workout.subtitle}</p></div>
+                <div className="cockpit-duration"><Clock3 size={15} /><strong>~{duration}</strong><span>min</span></div>
+              </div>
+              <div className="cockpit-session-divider" />
+              <div className="cockpit-preview-head">
+                <div><p className="cockpit-kicker">SESSION PREVIEW</p><span>{timePlan.exercisePlan.length} movements <i>·</i> about {duration} min</span></div>
+                {timePlan.exercisePlan.length > 3 && <button type="button" className="cockpit-text-button" onClick={() => setShowAllExercises((value) => !value)} aria-expanded={showAllExercises}>{showAllExercises ? 'Show less' : 'Show all'} <ChevronDown size={14} className={showAllExercises ? 'rotate-180' : ''} /></button>}
+              </div>
+              <ol className="cockpit-exercises">
+                {visibleExercisePlan.map((item, index) => {
+                  const exercise = getExercise(item.id);
+                  if (!exercise) return null;
+                  const alternatives = getExerciseAlternatives(item.id);
+                  const sourceId = getExerciseSourceId(item);
+                  const swapped = item.originalId !== item.id || exerciseOverrides[sourceId];
+                  return <li key={`${item.originalId}-${item.id}`}>
+                    <span className="cockpit-exercise-index">{String(index + 1).padStart(2, '0')}</span>
+                    <div className="cockpit-exercise-copy"><strong>{exercise.name}</strong><span>{formatPrescription(exercise, item.sets)}</span></div>
+                    {swapped && <span className="cockpit-swapped">SWAPPED</span>}
+                    {(alternatives.length > 0 || swapped) && <button type="button" className="cockpit-swap-button" aria-label={`Alternatives for ${exercise.name}`} onClick={() => setAlternativeFor({ item, exercise, alternatives })}><Ellipsis size={17} /><span>Swap</span></button>}
+                  </li>;
+                })}
+              </ol>
+              {timePlan.omitted.length > 0 && <p className="cockpit-omitted">{timePlan.omitted.length} {timePlan.omitted.length === 1 ? 'movement needs' : 'movements need'} equipment not in your current setup.</p>}
+              <button type="button" onClick={() => setShowWorkoutOptions((value) => !value)} className="cockpit-text-button cockpit-workout-picker" aria-expanded={showWorkoutOptions}>{showWorkoutOptions ? 'Close workout options' : 'Choose another workout'} <ChevronDown size={14} className={showWorkoutOptions ? 'rotate-180' : ''} /></button>
+              {showWorkoutOptions && <div className="cockpit-workout-options">
+                <div className="grid grid-cols-2 gap-2">{Object.values(programWorkouts).filter((item) => item.id !== workout.id).map((item) => <button key={item.id} type="button" onClick={() => { setWorkoutOverride(item.id); setCustomWorkoutOverride(null); setExerciseOverrides({}); setShowWorkoutOptions(false); }} className="apex-option-card text-left"><span className="block text-sm font-semibold">{item.name}</span><span className="mt-1 block text-[11px] text-muted-foreground">{item.subtitle}</span></button>)}</div>
+                {customWorkouts.length > 0 && <section aria-label="Your custom workouts"><p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Your workouts</p><div className="grid grid-cols-2 gap-2">{customWorkouts.filter((item) => item.id !== selectedCustomWorkout?.id).map((item) => <button key={item.id} type="button" onClick={() => { setCustomWorkoutOverride(item.id); setWorkoutOverride(null); setExerciseOverrides({}); setShowWorkoutOptions(false); }} className="apex-option-card text-left"><span className="block text-sm font-semibold">{item.name}</span><span className="mt-1 block text-[11px] text-muted-foreground">{item.exercises.length} {item.exercises.length === 1 ? 'exercise' : 'exercises'} · Custom</span></button>)}</div></section>}
+              </div>}
+              {(workoutOverride || customWorkoutOverride) && <button type="button" onClick={() => { setWorkoutOverride(null); setCustomWorkoutOverride(null); setExerciseOverrides({}); }} className="cockpit-restore">Restore planned workout</button>}
+            </section>
+
+            <RoutineCard key={workout.id || 'workout-warmup'} title="Warm-up" subtitle="Prepare the joints and movements you'll use today." items={getRoutineForExercises(exerciseIds, WARMUPS)} routineKey={workout.id || 'workout-warmup'} persist />
+
+            <details className="cockpit-time" open={showTimeOptions} onToggle={(event) => setShowTimeOptions(event.currentTarget.open)}>
+              <summary><div><p className="cockpit-kicker">TIME AVAILABLE</p><span>{timeBudget} min <i>·</i> adjust session length</span></div><ChevronDown size={17} /></summary>
+              <div className="cockpit-time-controls">
+                <div className="grid grid-cols-4 gap-2">{TIME_PRESETS.map((minutes) => { const selected = Number(availableMinutes) === minutes; return <button key={minutes} type="button" onClick={() => setAvailableMinutes(String(minutes))} className={`apex-time-choice ${selected ? 'is-selected' : ''}`} aria-pressed={selected}>{minutes}<span>m</span></button>; })}</div>
+                <label className="cockpit-custom-time">Custom duration <span><input aria-label="Available training minutes" type="number" min="10" max="120" value={availableMinutes} onChange={(event) => setAvailableMinutes(event.target.value)} onBlur={() => setAvailableMinutes(String(Math.max(10, Math.min(120, Number(availableMinutes) || 30))))} /> min</span></label>
+              </div>
+            </details>
+            <button onClick={startWorkout} className="apex-button-primary cockpit-start"><Play size={17} fill="currentColor" /><span>Start session<small>~{duration} min · {timePlan.exercisePlan.length} movements</small></span><ArrowRight size={18} /></button>
+          </>
+        ) : null}
+
+        <footer className="cockpit-footer"><Link to="/progress/skills">Skill progress <ArrowRight size={13} /></Link><Link to="/history">Training history <ArrowRight size={13} /></Link></footer>
       </div>
-
-      {active ? (
-        <section className="apex-session-state apex-session-active">
-          <div className="flex items-start gap-3"><div className="apex-state-icon"><RotateCcw size={20} /></div><div className="min-w-0 flex-1"><p className="apex-overline">SESSION IN PROGRESS</p><h2 className="mt-1 text-xl font-bold">{active.workoutName}</h2><p className="mt-1 text-sm text-muted-foreground">{completedCount(active)} sets logged · {active.paused ? 'Paused' : 'Ready to continue'}</p></div></div>
-          <div className="mt-5 grid grid-cols-2 gap-2"><button type="button" onClick={discardActive} className="apex-button-secondary text-sm"><Trash2 size={15} /> Discard</button><button type="button" onClick={() => withViewTransition(() => navigate('/workout'), 'console-in')} className="apex-button-primary text-sm"><Play size={16} fill="currentColor" /> Resume</button></div>
-        </section>
-      ) : doneToday ? (
-        <>
-        <section className="apex-session-state apex-session-done relative overflow-hidden">
-          <div className="flex items-start gap-3">
-            <div className="apex-state-icon"><Check size={21} strokeWidth={2.6} /></div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <p className="apex-overline">SESSION SAVED</p>
-                <span className="h-px flex-1 bg-current opacity-15" />
-              </div>
-              <h2 className="mt-1.5 text-[1.65rem] font-bold leading-tight tracking-tight">That's today's work.</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{todaySession.workoutName}</p>
-            </div>
+      <SheetContent side="bottom" className="cockpit-alternative-sheet">
+        {alternativeFor && <>
+          <SheetHeader className="cockpit-sheet-header"><p className="cockpit-kicker">MOVEMENT OPTIONS</p><SheetTitle>Swap {alternativeFor.exercise.name}</SheetTitle><SheetDescription>Choose a related movement for this session. Your weekly plan stays the same.</SheetDescription></SheetHeader>
+          <div className="cockpit-alternative-list">
+            {alternativeFor.alternatives.map((alternative) => <button key={alternative.id} type="button" onClick={() => selectAlternative(alternativeFor.item, alternative)}><span><strong>{alternative.name}</strong><small>{alternative.variation || alternative.progression || alternative.category}</small></span><ArrowRight size={16} /></button>)}
+            {exerciseOverrides[getExerciseSourceId(alternativeFor.item)] && <button type="button" onClick={() => { setExerciseOverrides((current) => { const next = { ...current }; delete next[getExerciseSourceId(alternativeFor.item)]; return next; }); setAlternativeFor(null); }}><span><strong>Restore original</strong><small>Use the program movement again</small></span><RotateCcw size={16} /></button>}
           </div>
-          <div className="mt-4 grid grid-cols-2 divide-x divide-border/60 border-t border-border/60 pt-3">
-            <div className="pr-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Sets logged</p>
-              <p className="mt-1 text-lg font-bold tabular-nums">{completedCount(todaySession)}</p>
-            </div>
-            <div className="pl-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Time training</p>
-              <p className="mt-1 text-lg font-bold tabular-nums">{formatDuration(todaySession.durationSec) || '—'}</p>
-            </div>
-          </div>
-          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Take the win. A little recovery is plenty; the rest can wait until next time.</p>
-        </section>
-        <RoutineCard key={todaySession.id || todaySession.date || 'today-cooldown'} title="Quick cooldown" subtitle="Choose one or two. No need to do everything." items={getRoutineForExercises(todaySession.exercises, COOLDOWNS).slice(0, 2)} routineKey={todaySession.id || todaySession.date || 'today-cooldown'} />
-        </>
-      ) : isRestDay ? (
-        <>
-        <section className="apex-rest-panel">
-          <div className="flex items-start gap-3"><div className="apex-rest-icon"><Moon size={22} /></div><div><p className="apex-overline">PLANNED RECOVERY</p><h2 className="mt-1 text-2xl font-bold">Take the space.</h2><p className="mt-1 text-sm text-muted-foreground">Rest is part of the plan. Nothing is waiting to be caught up.</p></div></div>
-          <div className="mt-4 flex items-center justify-between border-t border-border/70 pt-3"><p className="text-xs text-muted-foreground">Next: {workout?.name || 'Upcoming session'}</p><button type="button" onClick={() => setTrainOnRestDay(true)} className="apex-button-secondary text-xs">Train anyway</button></div>
-        </section>
-        <RoutineCard key="recovery" title="Recovery" subtitle="A gentle reset for your rest day." items={RECOVERY} routineKey="recovery" large icon={HeartPulse} />
-        </>
-      ) : workout ? (
-        <>
-          <section className="apex-workout-hero" style={{ '--session-accent': categoryAccent }}>
-            <div className="flex items-center justify-between gap-3"><p className="apex-overline">{workoutOverride || customWorkoutOverride ? 'OPTIONAL ALTERNATIVE' : trainOnRestDay ? 'OPTIONAL SESSION' : "TODAY'S PLANNED SESSION"}</p><span className="apex-scheduled-badge"><span /> {workoutOverride || customWorkoutOverride || trainOnRestDay ? 'Optional' : 'On plan'}</span></div>
-            <p className="mt-5 text-xs font-semibold uppercase tracking-[0.13em]" style={{ color: 'var(--session-accent)' }}>{workout.category} <span className="mx-1 opacity-40">/</span> {recommendation?.scheduledDay || todayLabel}</p>
-            <h2 className="mt-2 text-[2.4rem] font-extrabold leading-[0.98] tracking-[-0.055em]">{workout.name}</h2>
-            <p className="mt-2 max-w-[34ch] text-sm leading-relaxed text-muted-foreground">{workout.subtitle}</p>
-            <div className="mt-5 flex items-center gap-5 border-t border-border/70 pt-4">
-              <div className="flex items-center gap-2"><Clock size={15} className="text-muted-foreground" /><span className="text-sm font-semibold">~{duration} min</span></div>
-              <div className="flex items-center gap-2"><Dumbbell size={15} className="text-muted-foreground" /><span className="text-sm font-semibold">{exerciseIds.length} exercises</span></div>
-            </div>
-            {(workoutOverride || customWorkoutOverride) && <p className="mt-3 text-xs text-muted-foreground">Your planned program remains unchanged.</p>}
-            <button type="button" onClick={() => setShowWorkoutOptions((value) => !value)} className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">{showWorkoutOptions ? 'Hide alternatives' : 'Choose another workout'} <ChevronDown size={14} className={showWorkoutOptions ? 'rotate-180' : ''} /></button>
-            {showWorkoutOptions && (
-              <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  {Object.values(programWorkouts).filter((item) => item.id !== workout.id).map((item) => (
-                    <button key={item.id} type="button" onClick={() => { setWorkoutOverride(item.id); setCustomWorkoutOverride(null); setShowWorkoutOptions(false); }} className="apex-option-card text-left">
-                      <span className="block text-sm font-semibold">{item.name}</span>
-                      <span className="mt-1 block text-[11px] text-muted-foreground">{item.subtitle}</span>
-                    </button>
-                  ))}
-                </div>
-                {customWorkouts.length > 0 && (
-                  <section aria-label="Your custom workouts">
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Your workouts</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {customWorkouts.filter((item) => item.id !== selectedCustomWorkout?.id).map((item) => (
-                        <button key={item.id} type="button" onClick={() => { setCustomWorkoutOverride(item.id); setWorkoutOverride(null); setShowWorkoutOptions(false); }} className="apex-option-card text-left">
-                          <span className="block text-sm font-semibold">{item.name}</span>
-                          <span className="mt-1 block text-[11px] text-muted-foreground">{item.exercises.length} {item.exercises.length === 1 ? 'exercise' : 'exercises'} · Custom</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-            {(workoutOverride || customWorkoutOverride) && <button type="button" onClick={() => { setWorkoutOverride(null); setCustomWorkoutOverride(null); }} className="mt-2 block text-xs text-muted-foreground underline underline-offset-4">Restore planned workout</button>}
-          </section>
-
-          <RoutineCard key={workout.id || 'workout-warmup'} title="Warm-up" subtitle="Prepare the joints and movements you'll use today." items={getRoutineForExercises(exerciseIds, WARMUPS)} routineKey={workout.id || 'workout-warmup'} persist />
-
-          <section className="apex-time-panel mt-3">
-            <div className="flex items-center justify-between gap-3"><div><p className="apex-overline">TIME AVAILABLE</p><p className="mt-1 text-sm font-semibold">How long have you got?</p></div><label className="apex-time-input"><input aria-label="Available training minutes" type="number" min="10" max="120" value={availableMinutes} onChange={(event) => setAvailableMinutes(event.target.value)} onBlur={() => setAvailableMinutes(String(Math.max(10, Math.min(120, Number(availableMinutes) || 30))))} /><span>min</span></label></div>
-            <div className="mt-3 grid grid-cols-4 gap-2">{TIME_PRESETS.map((minutes) => { const selected = Number(availableMinutes) === minutes; return <button key={minutes} type="button" onClick={() => setAvailableMinutes(String(minutes))} className={`apex-time-choice ${selected ? 'is-selected' : ''}`} aria-pressed={selected}>{minutes}<span>m</span></button>; })}</div>
-          </section>
-          <button onClick={startWorkout} className="apex-button-primary mt-3 h-14 w-full rounded-2xl text-base"><Play size={17} fill="currentColor" /> Start planned session <ArrowRight size={17} /></button>
-        </>
-      ) : null}
-
-      <footer className="mt-8 flex items-center justify-between border-t border-border/60 pt-4"><Link to="/progress/skills" className="text-xs font-semibold text-muted-foreground hover:text-foreground">Skill progress <ArrowRight size={13} className="ml-1 inline" /></Link><Link to="/history" className="text-xs font-semibold text-muted-foreground hover:text-foreground">Training history <ArrowRight size={13} className="ml-1 inline" /></Link></footer>
-    </div>
+        </>}
+      </SheetContent>
+    </Sheet>
   );
 }
 
 function greeting(date) { const hour = date.getHours(); if (hour < 12) return 'Good morning'; if (hour < 18) return 'Good afternoon'; return 'Good evening'; }
 function formatDate(date) { return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); }
 function completedCount(session) { return (session.exercises || []).reduce((count, exercise) => count + (exercise.sets || []).filter((set) => set.completed && !set.skipped).length, 0); }
+function formatPrescription(exercise, sets) {
+  if (exercise.type === 'skill') return `${sets} practice block${sets === 1 ? '' : 's'} · ${exercise.durationMin || 'technique'}`;
+  if (exercise.type === 'hold') return `${sets} sets · ${formatRange(exercise.targetSec, 's')}`;
+  if (exercise.type === 'reps_hold') return `${sets} sets · ${formatRange(exercise.targetReps, ' reps')} + ${formatRange(exercise.targetSec, 's')}`;
+  if (exercise.type === 'weighted') return `${sets} sets · ${formatRange(exercise.targetReps, ' reps')} weighted`;
+  return `${sets} sets · ${formatRange(exercise.targetReps, ' reps')}`;
+}
+function formatRange(value, suffix) {
+  if (!Array.isArray(value) || value.length < 2) return `${value ?? '—'}${suffix}`;
+  return `${value[0]}–${value[1]}${suffix}`;
+}
 
 
 function getRoutineForExercises(exercisesOrIds, routines) {
