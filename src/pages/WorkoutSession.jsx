@@ -11,7 +11,7 @@ import {
 } from '@/lib/trainingLogic';
 import {
   loadActiveSession, saveActiveSession, clearActiveSession, loadWorkoutLayout, saveWorkoutLayout,
-  loadExerciseIncrement, saveExerciseIncrement, clearWarmupProgress, loadSettings, STALE_MS,
+  loadExerciseIncrement, saveExerciseIncrement, clearWarmupProgress, loadSettings, STALE_MS, AWAY_MS, getSessionElapsedMs,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import useConsoleChrome from '@/hooks/useConsoleChrome';
@@ -111,10 +111,23 @@ export default function WorkoutSession() {
     // don't count time the app was closed as active training
     if (stored.resumeAt && !stored.paused) {
       const resumedAt = Date.now();
-      stored.resumeAt = resumedAt;
-      const activeExercise = stored.exercises?.[stored.cursor?.exerciseIndex ?? 0];
-      if (activeExercise?.sets?.some((set) => !set.completed)) {
-        activeExercise.timingStartedAt = resumedAt;
+      // Keep the training time up to the last thing the athlete did; only the
+      // gap after that (app closed / reloaded) is dropped.
+      const lastActive = Math.min(
+        resumedAt,
+        Math.max(Number(stored.lastActivityAt) || 0, Number(stored.lastSeenAt) || 0),
+      );
+      // A short hop to another tab keeps the clock running; a longer absence
+      // means the app was closed, and only that gap is dropped.
+      if (resumedAt - lastActive > AWAY_MS) {
+        if (lastActive > stored.resumeAt) {
+          stored.activeMs = (stored.activeMs || 0) + (lastActive - stored.resumeAt);
+        }
+        stored.resumeAt = resumedAt;
+        const activeExercise = stored.exercises?.[stored.cursor?.exerciseIndex ?? 0];
+        if (activeExercise?.sets?.some((set) => !set.completed)) {
+          activeExercise.timingStartedAt = resumedAt;
+        }
       }
     }
     setSession(stored);
@@ -172,11 +185,22 @@ export default function WorkoutSession() {
           next.paused = true;
           return next;
         }
+        // Heartbeat: lets a reload keep the time trained before the app closed.
+        if (Date.now() - (prev.lastSeenAt || 0) > 15000) return { ...prev, lastSeenAt: Date.now() };
         return prev;
       });
     }, 1000);
     return () => clearInterval(id);
   }, [session]);
+
+  useEffect(() => {
+    const markSeen = () => {
+      if (document.visibilityState !== 'hidden') return;
+      setSession((prev) => (prev && !prev.paused ? { ...prev, lastSeenAt: Date.now() } : prev));
+    };
+    document.addEventListener('visibilitychange', markSeen);
+    return () => document.removeEventListener('visibilitychange', markSeen);
+  }, []);
 
   const finishRest = useCallback(() => {
     setSession((prev) => {
@@ -251,7 +275,7 @@ export default function WorkoutSession() {
     0,
   );
   const progress = totalSets ? doneSets / totalSets : 0;
-  const elapsed = (session.activeMs || 0) + (session.resumeAt && !session.paused ? now - session.resumeAt : 0);
+  const elapsed = getSessionElapsedMs(session, now);
   const paused = !!session.paused;
   const focusKey = `${targetCursor.exerciseIndex}:${targetCursor.setIndex}`;
   const showMissing = missingAt === focusKey;
@@ -261,7 +285,9 @@ export default function WorkoutSession() {
   const exDef = getExercise(cur.exerciseId);
   const lastPerfData = getLastPerformance(cur.exerciseId, sessions);
   const lastPerf = lastPerfData ? formatLastPerformance(lastPerfData.sets, lastPerfData.type) : null;
-  const rec = getRepRecommendation(cur.exerciseId, sessions, session.week);
+  const rec = getRepRecommendation(cur.exerciseId, sessions, session.week, session.programId, {
+    level: set?.progression || cur.progression || null,
+  });
   const hasLevels = !!exDef?.progressionLevels?.length;
   const nextLoad = rec?.weight != null ? `+${rec.weight} kg` : null;
 
@@ -270,6 +296,7 @@ export default function WorkoutSession() {
     setSession((prev) => {
       const next = structuredClone(prev);
       Object.assign(next.exercises[exerciseIndex].sets[setIndex], patch);
+      next.lastActivityAt = Date.now();
       return next;
     });
   };
@@ -570,7 +597,7 @@ export default function WorkoutSession() {
         next.lastActivityAt = Date.now();
         startExerciseClock(next, next.cursor?.exerciseIndex ?? 0);
       } else {
-        if (next.resumeAt) next.activeMs = (next.activeMs || 0) + (Date.now() - next.resumeAt);
+        if (next.resumeAt) next.activeMs = getSessionElapsedMs(next);
         stopExerciseClock(next, next.cursor?.exerciseIndex ?? 0);
         next.resumeAt = null;
         next.paused = true;
@@ -592,6 +619,12 @@ export default function WorkoutSession() {
       const current = next.exercises[exerciseIndex];
       if (setIndex + 1 < current.sets.length) return { exerciseIndex, setIndex: setIndex + 1 };
       if (exerciseIndex + 1 < next.exercises.length) return { exerciseIndex: exerciseIndex + 1, setIndex: 0 };
+      // Reached the end, but sets jumped over earlier (Overview / set ladder)
+      // are still open: go back to the first one instead of finishing.
+      for (let e = 0; e < next.exercises.length; e += 1) {
+        const s = next.exercises[e].sets.findIndex((item) => !item.completed);
+        if (s >= 0) return { exerciseIndex: e, setIndex: s };
+      }
       return null;
     })();
 
@@ -599,7 +632,7 @@ export default function WorkoutSession() {
       next.finishedAt = Date.now();
       stopExerciseClock(next, cursor.exerciseIndex);
       if (next.resumeAt && !next.paused) {
-        next.activeMs = (next.activeMs || 0) + (Date.now() - next.resumeAt);
+        next.activeMs = getSessionElapsedMs(next);
         next.resumeAt = null;
       }
       clearWarmupProgress();
@@ -649,9 +682,8 @@ export default function WorkoutSession() {
       return;
     }
     setMissingAt(null);
-    const isFinalSet =
-      exerciseIndex === session.exercises.length - 1 &&
-      setIndex === exercise.sets.length - 1;
+    const isFinalSet = session.exercises.every((item, e) =>
+      item.sets.every((entry, s) => entry.completed || (e === exerciseIndex && s === setIndex)));
     triggerFeedback(isFinalSet ? 'workoutFinish' : 'setComplete');
     advance({ completed: true, skipped: false, completedAt: Date.now() }, { exerciseIndex, setIndex });
   };
@@ -669,7 +701,7 @@ export default function WorkoutSession() {
     stopExerciseClock(finished, finished.cursor?.exerciseIndex ?? 0);
     finished.finishedAt = Date.now();
     if (finished.resumeAt && !finished.paused) {
-      finished.activeMs = (finished.activeMs || 0) + (Date.now() - finished.resumeAt);
+      finished.activeMs = getSessionElapsedMs(finished);
       finished.resumeAt = null;
     }
     clearWarmupProgress();
@@ -737,7 +769,13 @@ export default function WorkoutSession() {
   const sheetField = sheet?.field;
   const sheetLast = sheetExercise ? getLastPerformance(sheetExercise.exerciseId, sessions) : null;
   const sheetRecommendation = sheetExercise
-    ? getRepRecommendation(sheetExercise.exerciseId, sessions, session.week, session.programId)
+    ? getRepRecommendation(sheetExercise.exerciseId, sessions, session.week, session.programId, {
+        level: sheetSet?.progression || sheetExercise.progression || null,
+      })
+    : null;
+  // The wheel opens on this set's recommended target when there is one.
+  const recommendedTarget = sheetRecommendation?.field === sheetField && sheetRecommendation?.targets?.length
+    ? sheetRecommendation.targets[Math.min(sheet?.setIndex ?? 0, sheetRecommendation.targets.length - 1)]
     : null;
   const currentExerciseWeight = sheetExercise?.sets.find((entry) => Number.isFinite(entry.weight))?.weight;
   const previousSessionWeight = sheetLast?.sets?.find((entry) => Number.isFinite(entry.weight))?.weight;
@@ -745,7 +783,10 @@ export default function WorkoutSession() {
   const sheetWeightSeed = currentExerciseWeight ?? suggestedWeight ?? previousSessionWeight ?? 0;
   const sheetSeed = sheetField === 'weight'
     ? sheetWeightSeed
-    : sheetSet?.suggestedReps ?? first(sheetSet?.targetReps) ?? first(sheetSet?.targetSec) ?? first(sheetSet?.holdSec) ?? 0;
+    : (sheetField === 'reps' ? sheetSet?.suggestedReps : null)
+      ?? recommendedTarget
+      ?? (sheetField === 'reps' ? first(sheetSet?.targetReps) : first(sheetSet?.targetSec) ?? first(sheetSet?.holdSec))
+      ?? 0;
   const previousSetReps = sheetExercise?.sets
     .slice(0, sheet?.setIndex ?? 0)
     .reverse()
@@ -769,7 +810,7 @@ export default function WorkoutSession() {
     }
     const lastValue = sheetLast?.sets?.find((entry) => Number.isFinite(entry[FIELD_KEY[sheetField]]))?.[FIELD_KEY[sheetField]];
     return [
-      { label: `Target ${sheetSeed}${sheetUnit}`, value: sheetSeed },
+      ...(sheetSeed > 0 ? [{ label: `Target ${sheetSeed}${sheetUnit}`, value: sheetSeed }] : []),
       ...(Number.isFinite(previousSetReps) && sheetField === 'reps' && previousSetReps !== sheetSeed
         ? [{ label: `Previous set ${previousSetReps}`, value: previousSetReps }]
         : []),
@@ -1294,6 +1335,18 @@ export default function WorkoutSession() {
   const nextSetIndex = targetCursor.setIndex;
   const justFinished = session.exercises[session.cursor.exerciseIndex];
 
+  // Last session's result for the same set slot, for the Overview "Previous" column.
+  const previousFor = (exerciseIndex, setIndex) => {
+    const exercise = session.exercises[exerciseIndex];
+    const last = exercise ? getLastPerformance(exercise.exerciseId, sessions) : null;
+    const prev = last?.sets?.[setIndex];
+    if (!prev) return null;
+    if (last.type === 'weighted') return prev.weight > 0 ? `+${prev.weight}×${prev.actualReps ?? 0}` : `${prev.actualReps ?? 0}`;
+    if (last.type === 'reps_hold') return `${prev.actualReps ?? 0}+${prev.actualSec ?? 0}s`;
+    if (prev.actualSec != null && prev.actualReps == null) return `${prev.actualSec}s`;
+    return prev.actualReps != null ? `${prev.actualReps}` : null;
+  };
+
   // ── LIST: editable overview ──
   if (layout === 'list') {
     return (
@@ -1317,6 +1370,7 @@ export default function WorkoutSession() {
             togglePause={togglePause}
             renderTopBar={renderTopBar}
             missingAt={missingAt}
+            previousFor={previousFor}
             animate={stageAnimate}
           />
         </div>
@@ -1336,6 +1390,9 @@ export default function WorkoutSession() {
         style={{ '--console-signal': accent }}
       >
         {renderTopBar()}
+        <div className="console-rail-progress" aria-hidden="true">
+          <span style={{ width: `${progress * 100}%` }} />
+        </div>
 
         <div
           key={isRest ? 'rest' : 'focus'}
@@ -1369,7 +1426,6 @@ export default function WorkoutSession() {
                   <span className="console-signal" aria-hidden="true" />
                   <p className="console-category">{cur.category}</p>
                   <p className="mt-1 text-[13px] text-[var(--console-steel)]">{cur.variation}</p>
-                  <p className="console-set-context">Set {targetCursor.setIndex + 1} of {cur.sets.length}{set.completed ? (set.skipped ? ', skipped' : ', logged') : ', ready to log'}</p>
                 </div>
               </>
             ) : (
@@ -1385,7 +1441,6 @@ export default function WorkoutSession() {
                     <p className="mt-1 text-[13px] text-[var(--console-steel)]">{cur.variation}</p>
                   </div>
                 </div>
-                <p className="console-set-context">Set {targetCursor.setIndex + 1} of {cur.sets.length}{set.completed ? (set.skipped ? ', skipped' : ', logged') : ', ready to log'}</p>
               </div>
             )}
 
@@ -1399,34 +1454,32 @@ export default function WorkoutSession() {
               />
             )}
 
-            {cur.sets.length > 1 && (
-              <div
-                className={`console-ladder ${hasLevels || ['frontlever', 'flrow', 'ringrow'].includes(cur.visualId) ? 'is-compact' : ''}`}
-                aria-label={`${cur.name} set progress`}
-              >
-                {cur.sets.map((rowSet, index) => {
-                  const isCurrent = index === targetCursor.setIndex;
-                  const state = rowSet.completed ? 'is-past' : '';
-                  return (
-                    <button
-                      key={rowSet.id || index}
-                      type="button"
-                      className={`console-ladder-step ${state} ${isCurrent ? 'is-current' : ''}`}
-                      aria-label={`Go to set ${index + 1}${rowSet.completed ? ', completed' : ''}`}
-                      aria-current={isCurrent ? 'step' : undefined}
-                      aria-pressed={isCurrent}
-                      disabled={paused}
-                      onClick={() => selectSetInList(targetCursor.exerciseIndex, index)}
-                    >
-                      <span className="console-ladder-bar" />
-                      <span className="console-ladder-label">
-                        {rowSet.completed ? 'Done' : `Set ${index + 1}`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <div className="console-setbar">
+              <p className="console-set-context">
+                Set {targetCursor.setIndex + 1} of {cur.sets.length}
+                <span>{set.completed ? (set.skipped ? ' · skipped' : ' · logged') : ''}</span>
+              </p>
+              {cur.sets.length > 1 && (
+                <div className="console-set-dots" aria-label={`${cur.name} set progress`}>
+                  {cur.sets.map((rowSet, index) => {
+                    const isCurrent = index === targetCursor.setIndex;
+                    return (
+                      <button
+                        key={rowSet.id || index}
+                        type="button"
+                        className={`console-set-dot ${rowSet.completed ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
+                        aria-label={`Go to set ${index + 1}${rowSet.completed ? ', completed' : ''}`}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        disabled={paused}
+                        onClick={() => selectSetInList(targetCursor.exerciseIndex, index)}
+                      >
+                        <span />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div className={`console-readout-row ${visualMode === 'watermark' && cur.sets.length <= 1 ? 'is-spaced' : ''}`}>
               <div className="console-readout-cell">

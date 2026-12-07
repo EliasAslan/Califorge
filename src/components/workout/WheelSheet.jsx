@@ -3,7 +3,7 @@ import ConsoleSheet from '@/components/workout/ConsoleSheet';
 import { haptic } from '@/lib/workoutFeedback';
 
 const ITEM_H = 44;
-const VISIBLE_ROWS = 5;
+const VISIBLE_ROWS = 7;
 const PAD = ((VISIBLE_ROWS - 1) / 2) * ITEM_H;
 
 const roundTo = (value, step, min, max) => {
@@ -278,7 +278,7 @@ export default function WheelSheet({
         </div>
       )}
 
-      <div className="console-wheel-wrap" data-vaul-no-drag>
+      <div className="console-wheel-wrap" style={{ height: VISIBLE_ROWS * ITEM_H }} data-vaul-no-drag>
         <div
           ref={scrollRef}
           className="console-wheel"
@@ -300,11 +300,12 @@ export default function WheelSheet({
               onClick={() => chooseValue(option)}
             >
               {formatNumber(option)}
+              {index === selectedIndex && unit && <span className="console-wheel-unit">{unit}</span>}
             </div>
           ))}
           <div style={{ height: PAD }} aria-hidden="true" />
         </div>
-        <div className="console-wheel-band" aria-hidden="true" />
+        <div className="console-wheel-band" style={{ top: PAD }} aria-hidden="true" />
       </div>
 
       {stepOptions.length > 0 && onStepChange && (

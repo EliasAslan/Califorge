@@ -31,6 +31,25 @@ const remove = (key) => {
 // forgotten sessions can't rack up hundreds of hours of phantom duration.
 export const STALE_MS = 3 * 60 * 60 * 1000; // 3 hours
 
+// A gap this long without a logged set or a heartbeat from the workout screen
+// means the app was closed: that time is not training time.
+export const AWAY_MS = 15 * 60 * 1000;
+
+// Active training time so far. Shared by the workout screen, the dock strip
+// and Home so every clock shows the same number.
+export const getSessionElapsedMs = (session, now = Date.now()) => {
+  if (!session) return 0;
+  const banked = session.activeMs || 0;
+  if (!session.resumeAt || session.paused) return banked;
+  const lastSign = Math.max(
+    Number(session.lastActivityAt) || 0,
+    Number(session.lastSeenAt) || 0,
+    Number(session.resumeAt) || 0,
+  );
+  const end = now - lastSign > AWAY_MS ? lastSign : now;
+  return banked + Math.max(0, end - session.resumeAt);
+};
+
 export const loadActiveSession = () => {
   const s = get('activeSession', null);
   if (!s) return s;
@@ -103,6 +122,12 @@ export const startNewCycle = (programId) => {
   starts[pid] = new Date().toISOString();
   set('programCycleStarts', starts);
 };
+
+// ── Session time budget (shared by Home and Plan) ────────────────────────────
+export const TIME_PRESETS = [15, 30, 45, 60];
+export const clampTimeBudget = (minutes) => Math.max(10, Math.min(120, Math.round(Number(minutes)) || 30));
+export const loadTimeBudget = () => clampTimeBudget(get('timeBudget', 30));
+export const saveTimeBudget = (minutes) => set('timeBudget', clampTimeBudget(minutes));
 
 // ── Temporary daily warm-up checklist ────────────────────────────────────────
 // Checklist state survives route changes, reloads and tab switching, but is

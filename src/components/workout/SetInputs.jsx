@@ -4,13 +4,25 @@ import { missingFields, isSkillType } from '@/lib/trainingLogic';
 
 export { missingFields, isSkillType };
 
-function Readout({ label, value, unit = '', onOpen, compact = false }) {
+// "4–6" from a [min, max] target, "5" from a single value.
+const formatRange = (target) => {
+  if (Array.isArray(target)) return target[0] === target[1] || target[1] == null ? `${target[0]}` : `${target[0]}–${target[1]}`;
+  return target ?? null;
+};
+
+// Big tappable value. Before anything is logged it shows the target, dimmed,
+// so the field reads as "aim for this, tap to log".
+function Readout({ label, value, unit = '', target = null, onOpen, compact = false }) {
+  const goal = formatRange(target);
   return (
     <button type="button" onClick={onOpen} className="block w-full text-left">
-      <span className="console-field-label">{label}</span>
+      <span className="console-field-label">{value == null && goal ? `${label} · tap to log` : label}</span>
       <span className={compact ? 'console-value-compact' : 'console-value'}>
         {value == null ? (
-          <span className="console-value-placeholder">—</span>
+          <span className="console-value-placeholder">
+            {goal ?? '—'}
+            {goal && unit && <span className="console-value-unit">{unit}</span>}
+          </span>
         ) : (
           <>
             {value}
@@ -81,6 +93,7 @@ export default function SetInputs({ exercise, set, onOpen, variant = 'focus' }) 
         <Readout
           label="Reps"
           value={set.actualReps}
+          target={set.targetReps}
           onOpen={() => onOpen('reps')}
           compact={compact}
         />
@@ -100,6 +113,7 @@ export default function SetInputs({ exercise, set, onOpen, variant = 'focus' }) 
         <Readout
           label="Reps"
           value={set.actualReps}
+          target={set.targetReps}
           onOpen={() => onOpen('reps')}
           compact={compact}
         />
@@ -120,6 +134,7 @@ export default function SetInputs({ exercise, set, onOpen, variant = 'focus' }) 
         <Readout
           label="Hold"
           value={set.actualSec}
+          target={set.targetSec}
           unit="s"
           onOpen={() => onOpen('hold')}
           compact={compact}
@@ -134,6 +149,7 @@ export default function SetInputs({ exercise, set, onOpen, variant = 'focus' }) 
       <Readout
         label="Reps"
         value={set.actualReps}
+        target={set.targetReps}
         onOpen={() => onOpen('reps')}
         compact={compact}
       />

@@ -152,7 +152,7 @@ export const buildSession = (workoutId, week, mode = 'full', context = {}) => {
     : (Array.isArray(context.exerciseIds) ? context.exerciseIds.map((id) => ({ id })) : getModeExercises(workout, mode, context).map((id) => ({ id })));
   const exercises = planned
     .map((item) => typeof item === 'string' ? { id: item } : item)
-    .map((item) => buildExerciseEntry(item.id, mode, deload, context.timeBudgetMin, {
+    .map((item) => buildExerciseEntry(item.id, mode, deload, context.workoutBudgetMin ?? context.timeBudgetMin, {
       sets: item.sets,
       originalId: item.originalId,
     }))
@@ -189,7 +189,7 @@ export const buildCustomSession = (name, exerciseIds, week, mode = 'full', progr
     ? context.exercisePlan
     : (exerciseIds || []).map((id) => typeof id === 'string' ? { id } : id);
   const exercises = planned
-    .map((item) => buildExerciseEntry(item.id, mode, deload, context.timeBudgetMin, {
+    .map((item) => buildExerciseEntry(item.id, mode, deload, context.workoutBudgetMin ?? context.timeBudgetMin, {
       sets: item.sets,
       originalId: item.originalId,
     }))
@@ -227,42 +227,95 @@ const parseMin = (s) => {
   return nums.map(Number).reduce((a, b) => a + b, 0) / nums.length;
 };
 
+// ── Time model ───────────────────────────────────────────────────────────────
+// A set costs its work time; every set after the first also costs the rest
+// before it. Moving to the next exercise costs a short transition. Practice
+// blocks (skill / prehab) are prescribed in minutes and use that directly.
+const TRANSITION_SEC = 60;
+const SECONDS_PER_REP = 3;
+const DEFAULT_REST_SEC = 90;
+
+const isPracticeType = (type) => type === 'skill' || type === 'prehab';
+const midpoint = (range) => (Array.isArray(range) ? (range[0] + (range[1] ?? range[0])) / 2 : Number(range) || 0);
+const median = (values) => {
+  const ordered = values.slice().sort((x, y) => x - y);
+  const middle = Math.floor(ordered.length / 2);
+  return ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
+};
+const sessionTimestamp = (session) => new Date(session.date || session.finishedAt || session.startedAt || 0).getTime();
+
+// Seconds of actual work in one set, from the prescription alone.
+const baseWorkSeconds = (exercise) => {
+  const sides = exercise.perSide ? 2 : 1;
+  if (exercise.type === 'hold') return midpoint(exercise.targetSec) * sides + 15;
+  if (exercise.type === 'reps_hold') return midpoint(exercise.targetReps) * SECONDS_PER_REP + (exercise.holdSec || 0) + 15;
+  if (exercise.type === 'weighted') return midpoint(exercise.targetReps) * SECONDS_PER_REP * sides + 25;
+  return midpoint(exercise.targetReps) * SECONDS_PER_REP * sides + 15;
+};
+const restSeconds = (exercise) => exercise.restSec ?? DEFAULT_REST_SEC;
+
+// Your own pace: the median time from one logged set to the next (rest plus
+// the next set), taken from the last few sessions of this exercise. Older
+// history without set timestamps falls back to exercise time / sets.
 export const getPersonalExerciseSecondsPerSet = (exerciseId, sessions = []) => {
+  const exercise = getExercise(exerciseId);
+  if (exercise && isPracticeType(exercise.type)) return null;
   const samples = (Array.isArray(sessions) ? sessions : [])
     .slice()
-    .sort((a, b) => new Date(b.date || b.finishedAt || b.startedAt || 0) - new Date(a.date || a.finishedAt || a.startedAt || 0))
+    .sort((x, y) => sessionTimestamp(y) - sessionTimestamp(x))
     .flatMap((session) => {
       const entry = session.exercises?.find((item) => item.exerciseId === exerciseId);
-      if (!entry || !Number.isFinite(entry.durationMs) || entry.durationMs <= 0) return [];
+      if (!entry) return [];
       const sets = Array.isArray(entry.sets) ? entry.sets : [];
-      if (!sets.length || !sets.every((set) => set.completed && !set.skipped)) return [];
-      return [entry.durationMs / 1000 / sets.length];
+      const done = sets.filter((set) => set.completed && !set.skipped);
+      const stamps = done.map((set) => Number(set.completedAt)).filter(Number.isFinite).sort((x, y) => x - y);
+      if (stamps.length >= 2) {
+        const gaps = stamps.slice(1).map((stamp, index) => (stamp - stamps[index]) / 1000)
+          .filter((seconds) => seconds >= 8 && seconds <= 900);
+        return gaps.length ? [median(gaps)] : [];
+      }
+      if (Number.isFinite(entry.durationMs) && entry.durationMs > 0 && sets.length && done.length === sets.length) {
+        return [entry.durationMs / 1000 / sets.length];
+      }
+      return [];
     })
-    .slice(0, 8)
-    .filter((seconds) => Number.isFinite(seconds) && seconds >= 3 && seconds <= 900);
+    .filter((seconds) => Number.isFinite(seconds) && seconds >= 8 && seconds <= 900)
+    .slice(0, 6);
 
-  if (samples.length < 2) return null;
-  const ordered = samples.slice().sort((a, b) => a - b);
-  const middle = Math.floor(ordered.length / 2);
-  const median = ordered.length % 2
-    ? ordered[middle]
-    : (ordered[middle - 1] + ordered[middle]) / 2;
-  return { seconds: median, sampleCount: samples.length };
+  if (!samples.length) return null;
+  return { seconds: median(samples), sampleCount: samples.length };
 };
 
 const estimateExerciseSeconds = (exercise, sets, timeBudgetMin = Infinity, sessions = []) => {
-  if (!exercise) return 0;
+  if (!exercise || sets <= 0) return 0;
+  if (isPracticeType(exercise.type)) {
+    return Math.min(parseMin(exercise.durationMin), Number(timeBudgetMin) || Infinity) * 60;
+  }
+  const work = baseWorkSeconds(exercise);
+  const base = sets * work + (sets - 1) * restSeconds(exercise) + TRANSITION_SEC;
   const personal = getPersonalExerciseSecondsPerSet(exercise.id, sessions);
-  const baseSeconds = exercise.type === 'skill' || exercise.type === 'prehab'
-    ? Math.min(parseMin(exercise.durationMin), Number(timeBudgetMin) || Infinity) * 60
-    : ((sets * (exercise.type === 'hold' ? 20 : exercise.type === 'weighted' ? 40 : 35) * (exercise.perSide ? 1.65 : 1))
-      + Math.max(0, sets - 1) * (exercise.restSec || 0)
-      + 60);
-
-  if (!personal) return baseSeconds;
-  const confidence = Math.min(0.8, 0.35 + Math.max(0, personal.sampleCount - 2) * 0.1);
-  return (personal.seconds * sets * confidence) + (baseSeconds * (1 - confidence));
+  if (!personal) return base;
+  // Trust your own pace more with every session it is based on.
+  const confidence = Math.min(0.85, 0.4 + (personal.sampleCount - 1) * 0.15);
+  const own = work + (sets - 1) * personal.seconds + TRANSITION_SEC;
+  return own * confidence + base * (1 - confidence);
 };
+
+// Seconds still to go in a running session: open sets of each exercise, at
+// your own pace where it is known.
+export const estimateRemainingSessionSeconds = (session, sessions = []) =>
+  (session?.exercises || []).reduce((total, entry) => {
+    const exercise = getExercise(entry.exerciseId);
+    if (!exercise) return total;
+    const open = (entry.sets || []).filter((set) => !set.completed).length;
+    if (!open) return total;
+    if (isPracticeType(exercise.type)) return total + (parseMin(entry.durationMin) || parseMin(exercise.durationMin)) * 60;
+    const started = (entry.sets || []).some((set) => set.completed);
+    if (!started) return total + estimateExerciseSeconds(exercise, open, Infinity, sessions);
+    // Marginal cost of the open sets: no transition, every one after a rest.
+    return total + estimateExerciseSeconds(exercise, open + 1, Infinity, sessions)
+      - estimateExerciseSeconds(exercise, 1, Infinity, sessions);
+  }, 0);
 
 const resolveForEquipment = (originalId, equipment) => {
   const original = getExercise(originalId);
@@ -421,7 +474,7 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
       changed = false;
       for (const candidate of selected.filter((item) => !isPractice(item) && item.sets < item.baseSets + 2)) {
         const nextSets = candidate.sets + 1;
-        const nextSeconds = estimateExerciseSeconds(candidate.exercise, nextSets);
+        const nextSeconds = estimateExerciseSeconds(candidate.exercise, nextSets, Infinity, context.sessions || []);
         const delta = nextSeconds - candidate.seconds;
         if (usedSeconds + delta <= targetSeconds) {
           candidate.sets = nextSets;
@@ -503,149 +556,194 @@ export const getPreviousSets = (exerciseId, sessions) => {
 
 // ── Personal records ────────────────────────────────────────────────────────
 export const getPersonalRecord = (exerciseId, sessions) => {
-  const list = sessionsForExercise(exerciseId, sessions);
+  const ex = getExercise(exerciseId);
   let best = null;
-  list.forEach((s) => {
+  sessionsForExercise(exerciseId, sessions).forEach((s) => {
     const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
     if (!entry) return;
     entry.sets.forEach((set) => {
-      if (!set.completed) return;
-      const metric = set.weight != null
-        ? { value: set.weight, reps: set.actualReps, label: `+${set.weight} kg × ${set.actualReps}` }
-        : set.actualSec != null
-        ? { value: set.actualSec, label: `${set.actualSec}s` }
-        : set.actualReps != null
-        ? { value: set.actualReps, label: `${set.actualReps} reps` }
-        : null;
-      if (!metric) return;
-      if (!best || metric.value > best.value) best = metric;
+      if (!set.completed || set.skipped) return;
+      const metric = setMetric(set, ex?.type || entry.type);
+      if (metric && isBetterMetric(metric, best)) best = metric;
     });
   });
   return best;
 };
 
 // ── Progression logic ────────────────────────────────────────────────────────
-// Planned progression ≠ earned progression. We only *recommend*.
+// Double progression: work inside the rep (or hold) range until every working
+// set reaches the top with effort to spare, then make it harder (load, level
+// or reps). Only sessions at the same progression level are compared, so
+// moving from Tuck to Advanced Tuck starts a fresh baseline.
+const STALE_HISTORY_DAYS = 14;
+
+const workingSets = (entry) => (entry?.sets || []).filter((set) => set.completed && !set.skipped);
+
+// The level a session was trained at: the most common logged progression.
+const entryLevel = (entry) => {
+  const counts = new Map();
+  workingSets(entry).forEach((set) => {
+    const level = set.progression || entry.progression;
+    if (level) counts.set(level, (counts.get(level) || 0) + 1);
+  });
+  let best = null;
+  counts.forEach((count, level) => { if (!best || count > counts.get(best)) best = level; });
+  return best || entry?.progression || null;
+};
+
+// Which number a set is judged on, and the range it should land in.
+const progressionMetric = (ex) => {
+  if (ex.type === 'hold') return { field: 'hold', range: ex.targetSec, step: 2, unit: 's', read: (set) => set.actualSec };
+  if (!ex.targetReps) return null;
+  return { field: 'reps', range: ex.targetReps, step: 1, unit: '', read: (set) => set.actualReps };
+};
+
+const isMaxEffort = (set) => String(set.rpe) === '10' || String(set.rir) === '0';
+
+// Summary of the most recent session at the given (or latest) level.
+const analyzeExerciseHistory = (exerciseId, sessions, level = undefined) => {
+  const ex = getExercise(exerciseId);
+  if (!ex || isPracticeType(ex.type)) return null;
+  const metric = progressionMetric(ex);
+  if (!metric) return null;
+  const history = sessionsForExercise(exerciseId, sessions)
+    .map((session) => ({ session, entry: session.exercises.find((e) => e.exerciseId === exerciseId) }))
+    .filter(({ entry }) => workingSets(entry).some((set) => metric.read(set) != null));
+  if (!history.length) return null;
+  const latest = history[history.length - 1];
+  const lastLevel = entryLevel(latest.entry);
+  const wantLevel = level === undefined ? lastLevel : level;
+  const sameLevel = history.filter(({ entry }) => (entryLevel(entry) || null) === (wantLevel || null));
+  const pick = sameLevel.length ? sameLevel[sameLevel.length - 1] : null;
+  if (!pick) return { ex, metric, lastLevel, sessionsAtLevel: 0 };
+
+  const sets = workingSets(pick.entry).filter((set) => metric.read(set) != null);
+  const values = sets.map(metric.read);
+  const [lo, hi] = [metric.range[0], metric.range[1] ?? metric.range[0]];
+  const loads = sets.map((set) => Number(set.weight)).filter(Number.isFinite).sort((x, y) => x - y);
+  return {
+    ex,
+    metric,
+    lo,
+    hi,
+    sets,
+    values,
+    lastLevel,
+    level: wantLevel,
+    sessionsAtLevel: sameLevel.length,
+    date: pick.session.date,
+    load: loads.length ? loads[Math.floor((loads.length - 1) / 2)] : 0,
+    allTop: values.length >= Math.min(2, ex.sets || 2) && values.every((v) => v >= hi) && !sets.some(isMaxEffort),
+    allInRange: values.every((v) => v >= lo),
+    mostlyShort: values.filter((v) => v < lo).length / values.length >= 0.5 || sets.filter(isMaxEffort).length / sets.length > 0.5,
+  };
+};
+
 export const getProgressionStatus = (exerciseId, sessions) => {
   const ex = getExercise(exerciseId);
   if (!ex) return { status: 'new', message: '' };
-
-  const list = sessionsForExercise(exerciseId, sessions);
-  if (list.length < 2) {
-    return { status: 'new', message: list.length ? 'Baseline established. Keep logging.' : 'No data yet — log this exercise to start tracking.' };
+  const count = sessionsForExercise(exerciseId, sessions).length;
+  const analysis = analyzeExerciseHistory(exerciseId, sessions);
+  if (!analysis || !analysis.values?.length) {
+    return { status: 'new', message: count ? 'Baseline established. Keep logging.' : 'No data yet — log this exercise to start tracking.' };
   }
-
-  // Look at the last 2 sessions, top-set performance vs target ceiling.
-  const recent = list.slice(-2);
-  let topHits = 0;
-  let totalSets = 0;
-  recent.forEach((s) => {
-    const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
-    if (!entry) return;
-    entry.sets.forEach((set) => {
-      if (!set.completed || set.skipped) return;
-      totalSets++;
-      const ceiling = ex.targetReps ? ex.targetReps[1] : ex.targetSec ? ex.targetSec[1] : null;
-      const actual = set.actualReps != null ? set.actualReps : set.actualSec;
-      if (ceiling != null && actual != null && actual >= ceiling) topHits++;
-    });
-  });
-
-  if (totalSets === 0) return { status: 'new', message: 'No completed sets recently.' };
-
-  const ratio = topHits / totalSets;
-  if (ratio >= 0.6) {
-    return {
-      status: 'earned',
-      message: 'Progression likely earned — consistently hitting the top of the range with quality.',
-    };
+  if (analysis.allTop) {
+    return { status: 'earned', message: 'Every working set reached the top of the range. Time to make it harder.' };
   }
-  if (ratio >= 0.3) {
-    return { status: 'on_track', message: 'On track. Push toward the top of the range before advancing.' };
+  if (analysis.allInRange) {
+    return { status: 'on_track', message: 'All sets in range. Push the weaker sets toward the top.' };
   }
   return { status: 'building', message: 'Still building. Focus on quality reps and consistency.' };
 };
 
-// ── Rep / load recommendation from previous performance ──────────────────────
-// Considers the current phase, previous reps, load and performance quality.
-// When the top of a range is consistently achieved it suggests extra load or a
-// harder variation. Returns a short string + optional target values.
-export const getRepRecommendation = (exerciseId, sessions, week, programId) => {
+const roundTo125 = (value) => Math.max(0, Math.round(value / 1.25) * 1.25);
+const formatKg = (value) => String(Number(value.toFixed(2)));
+
+// Next targets per set: each set climbs one step toward the top of the range.
+const nextSetTargets = (analysis) => analysis.values.map((value) =>
+  Math.min(analysis.hi, Math.max(analysis.lo, value + analysis.metric.step)));
+
+// options.level: the progression level currently selected for this exercise.
+export const getRepRecommendation = (exerciseId, sessions, week, programId, options = {}) => {
   const ex = getExercise(exerciseId);
-  if (!ex) return null;
-  const list = sessionsForExercise(exerciseId, sessions);
-  if (!list.length) return null;
-  const last = list[list.length - 1];
-  const entry = last.exercises.find((e) => e.exerciseId === exerciseId);
-  const done = entry ? entry.sets.filter((s) => s.completed && !s.skipped) : [];
-  if (!done.length) return null;
+  if (!ex || isPracticeType(ex.type) || (!ex.targetReps && !ex.targetSec)) return null;
+  const levels = ex.progressionLevels || [];
+  const chosenLevel = options.level || null;
+  const latest = analyzeExerciseHistory(exerciseId, sessions);
+  if (!latest) return null;
+  const analysis = chosenLevel && chosenLevel !== latest.lastLevel
+    ? analyzeExerciseHistory(exerciseId, sessions, chosenLevel)
+    : latest;
+  const { metric } = latest;
+  const unit = metric.unit;
+  const range = `${metric.range[0]}–${metric.range[1] ?? metric.range[0]}${unit}`;
 
-  const ceiling = ex.targetReps ? ex.targetReps[1] : ex.targetSec ? ex.targetSec[1] : null;
-  const topActual = Math.max(
-    ...done.map((s) => (s.actualReps != null ? s.actualReps : s.actualSec != null ? s.actualSec : 0))
-  );
-  const hitCeiling = ceiling != null && topActual >= ceiling;
-  const prog = getProgressionStatus(exerciseId, sessions);
-  const weightedLoads = done.map((set) => set.weight).filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
-  const lastWeight = weightedLoads.length
-    ? weightedLoads[Math.floor((weightedLoads.length - 1) / 2)]
-    : 0;
-  const qualifiedTopSets = done.filter((set) =>
-    ceiling != null
-    && set.actualReps != null
-    && set.actualReps >= ceiling
-    && set.rir !== '0'
-    && set.rpe !== '10'
-  ).length;
-  const weightedEarned = done.length >= Math.min(2, ex.sets || 2)
-    && weightedLoads.length >= Math.min(2, done.length)
-    && qualifiedTopSets / done.length >= 0.8;
-  const earned = ex.type === 'weighted'
-    ? weightedEarned
-    : (prog.status === 'earned' || hitCeiling);
-  const deload = isDeloadWeek(week, programId);
-  const phaseKey = getPhaseForWeek(week, programId).key;
-
-  if (deload) {
+  if (isDeloadWeek(week, programId)) {
     return { text: 'Deload — match last load, fewer sets. No new maxes.' };
   }
-
+  const phaseKey = getPhaseForWeek(week, programId).key;
   if (phaseKey === 'comparison' || phaseKey === 'test') {
     if (ex.type === 'weighted') return { text: 'Test week — go for a max load at the target reps. Full recovery between sets.' };
     if (ex.type === 'hold' || ex.type === 'reps_hold') return { text: 'Test week — attempt a max hold with full recovery. Compare to week 1.' };
     return { text: 'Test week — go for a rep PR with full recovery between sets.' };
   }
 
-  if (phaseKey === 'consolidation' && earned) {
-    return { text: 'Hold your current level — consolidation week. Keep quality high before the comparison week.' };
+  // A level you have not trained yet: no baseline, start safely in range.
+  if (!analysis.values?.length) {
+    const harder = levels.indexOf(chosenLevel) > levels.indexOf(latest.lastLevel);
+    return {
+      text: harder
+        ? `New level — start at ${metric.range[0]}${unit} and own the range (${range}).`
+        : `Aim for the top of the range (${range}) at this level.`,
+    };
+  }
+
+  const daysSince = (Date.now() - new Date(analysis.date).getTime()) / 86400000;
+  if (Number.isFinite(daysSince) && daysSince > STALE_HISTORY_DAYS) {
+    return {
+      text: `${Math.round(daysSince)} days since last time — repeat ${analysis.values.join(' · ')}${unit} before pushing.`,
+      ...(ex.type === 'weighted' ? { weight: analysis.load } : {}),
+    };
+  }
+
+  const targets = nextSetTargets(analysis);
+  const field = metric.field;
+  const targetText = `${targets.join(' · ')}${unit}`;
+
+  if (phaseKey === 'consolidation' && analysis.allTop) {
+    return { text: 'Consolidation — hold this level and keep every rep clean.', targets: analysis.values, field };
   }
 
   if (ex.type === 'weighted') {
-    if (earned) {
-      const increment = lastWeight < 10 ? 1.25 : 2.5;
-      const nextWeight = Number((lastWeight + increment).toFixed(2));
-      return {
-        text: `All recent working sets reached the top of the range with acceptable effort. Try +${nextWeight} kg next time.`,
-        weight: nextWeight,
-      };
+    const load = analysis.load;
+    if (analysis.allTop) {
+      const next = Number((load + (load < 10 ? 1.25 : 2.5)).toFixed(2));
+      return { text: `Every set hit ${analysis.hi}. Go +${formatKg(next)} kg and start at ${analysis.lo}.`, weight: next };
     }
-    return {
-      text: `Keep +${lastWeight} kg and build toward ${ex.targetReps[0]}–${ex.targetReps[1]} reps across your working sets.`,
-      weight: lastWeight,
-    };
-  }
-  if (ex.type === 'hold' || ex.type === 'reps_hold') {
-    if (earned) {
-      return { text: 'Progression earned — try a harder variation next session.' };
+    if (analysis.mostlyShort && load > 0) {
+      const lighter = roundTo125(load * 0.9);
+      return { text: `Reps fell short. Drop to +${formatKg(lighter)} kg and build back to ${range}.`, weight: lighter };
     }
-    const range = ex.targetSec ? `${ex.targetSec[0]}–${ex.targetSec[1]}s` : `${ex.targetReps[0]} reps`;
-    return { text: `Aim ${range} (last best ${topActual}${ex.type === 'reps_hold' ? ' reps' : 's'}).` };
+    if (load <= 0) return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}).`, targets, field };
+    return { text: `Stay at +${formatKg(load)} kg · aim ${targetText}.`, weight: load, targets, field };
   }
-  // reps
-  if (earned) {
-    return { text: 'Top of range hit — add a harder variation or +1 rep next time.' };
+
+  const levelIndex = levels.indexOf(analysis.level);
+  if (analysis.allTop) {
+    if (levelIndex >= 0 && levelIndex < levels.length - 1) {
+      return { text: `Every set hit the top. Try ${levels[levelIndex + 1]} next.` };
+    }
+    return ex.type === 'hold'
+      ? { text: `Every hold reached ${analysis.hi}s. Add 2–3s or a harder variation.` }
+      : { text: `Every set hit ${analysis.hi}. Add a rep, slow the tempo or a harder variation.` };
   }
-  return { text: `Aim ${ex.targetReps[0]}–${ex.targetReps[1]} reps (last best ${topActual}).` };
+  if (analysis.mostlyShort) {
+    if (levelIndex > 0) {
+      return { text: `Fell short of ${range}. Use ${levels[levelIndex - 1]} to work inside the range.` };
+    }
+    return { text: `Fell short of ${range}. Rest a little longer and aim ${targetText}.`, targets, field };
+  }
+  return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}${unit}).`, targets, field };
 };
 
 // ── Formatting helpers ──────────────────────────────────────────────────────
@@ -700,17 +798,35 @@ export const formatClock = (ms) => {
 };
 
 // ── Metric extraction (shared by PR / recent-best / trend) ───────────────────
+// One metric per set, shared by records, recent best and trends.
+// Loaded sets rank by load first, then reps, so +10 kg × 8 beats +10 kg × 3.
+// A logged 0 kg on a bodyweight exercise is ignored instead of hiding the reps.
 const setMetric = (set, type) => {
-  if (type === 'weighted') {
-    if (set.weight == null) return null;
-    return { value: set.weight, label: `+${set.weight} kg × ${set.actualReps ?? 0}` };
+  const weight = Number(set.weight);
+  const loaded = Number.isFinite(weight) && (type === 'weighted' ? set.weight != null : weight > 0);
+  if (loaded && set.actualReps != null) {
+    return {
+      value: weight,
+      reps: set.actualReps,
+      label: weight > 0 ? `+${weight} kg × ${set.actualReps}` : `${set.actualReps} reps`,
+    };
   }
-  if (type === 'hold' || type === 'reps_hold') {
-    if (set.actualSec == null) return null;
+  if (type === 'weighted') {
+    if (set.actualReps == null) return null;
+    return { value: 0, reps: set.actualReps, label: `${set.actualReps} reps` };
+  }
+  if (type === 'hold' || type === 'reps_hold' || type === 'skill' || type === 'prehab') {
+    if (set.actualSec == null || set.actualSec <= 0) return null;
     return { value: set.actualSec, label: `${set.actualSec}s` };
   }
   if (set.actualReps == null) return null;
   return { value: set.actualReps, label: `${set.actualReps} reps` };
+};
+
+const isBetterMetric = (candidate, best) => {
+  if (!best) return true;
+  if (candidate.value !== best.value) return candidate.value > best.value;
+  return (candidate.reps ?? 0) > (best.reps ?? 0);
 };
 
 // ── Last performance (most recent session, performed sets only) ──────────────
@@ -727,6 +843,11 @@ export const getLastPerformance = (exerciseId, sessions) => {
 
 export const formatLastPerformance = (sets, type) => {
   if (!sets || !sets.length) return null;
+  if (type === 'skill' || type === 'prehab') {
+    // A practice block logs time spent, optionally a best hold. Never "0".
+    const best = Math.max(0, ...sets.map((s) => Number(s.actualSec) || 0));
+    return best > 0 ? `Best ${best}s` : 'Done';
+  }
   if (type === 'weighted') {
     const w = sets[0].weight ?? 0;
     const reps = sets.map((s) => s.actualReps ?? 0).join(' / ');
@@ -749,8 +870,7 @@ export const getRecentBest = (exerciseId, sessions, n = 3) => {
     entry.sets.forEach((set) => {
       if (!set.completed || set.skipped) return;
       const m = setMetric(set, ex.type);
-      if (!m) return;
-      if (!best || m.value > best.value) best = m;
+      if (m && isBetterMetric(m, best)) best = m;
     });
   });
   return best;
@@ -853,8 +973,7 @@ export const getAllPersonalRecords = (sessions) => {
         entry.sets.forEach((set) => {
           if (!set.completed || set.skipped) return;
           const metric = setMetric(set, ex.type);
-          if (!metric) return;
-          if (!best || metric.value > best.value) best = { ...metric, date: session.date };
+          if (metric && isBetterMetric(metric, best)) best = { ...metric, date: session.date };
         });
       });
       if (!best) return null;

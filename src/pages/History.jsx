@@ -43,14 +43,14 @@ export default function History() {
   });
 
   return (
-    <div className="apex-page px-5 pt-[max(1.35rem,env(safe-area-inset-top))] pb-8 animate-stagger">
+    <div className="apex-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-8 animate-stagger">
       <header className="pb-4">
-        <h1 className="text-[1.75rem] font-bold leading-[1.12] tracking-[-0.025em]">History</h1>
+        <h1 className="text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.03em]">History</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">Your logged sessions and workout notes.</p>
       </header>
 
       {/* tabs */}
-      <div className="liquid-glass flex gap-1.5 p-1.5 rounded-2xl mb-5">
+      <div className="surface flex gap-1.5 p-1.5 rounded-2xl mb-5">
         <TabBtn active={tab === 'workouts'} onClick={() => setTab('workouts')} icon={Dumbbell} label="Workouts" count={sorted.length} />
         <TabBtn active={tab === 'comments'} onClick={() => setTab('comments')} icon={StickyNote} label="Comments" count={comments.length} />
       </div>
@@ -72,12 +72,12 @@ export default function History() {
               <button
                 type="button"
                 onClick={() => setShowIncomplete((v) => !v)}
-                className="liquid-glass-subtle apex-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs"
+                className="surface-subtle apex-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs"
               >
                 <span className="text-muted-foreground">
                   {showIncomplete ? 'Showing' : 'Hiding'} {incompleteCount} incomplete {incompleteCount === 1 ? 'session' : 'sessions'}
                 </span>
-                <span className="rounded-full bg-[var(--pastel-pink)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--pastel-ink)]">
+                <span className="rounded-full bg-[var(--brand)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
                   {showIncomplete ? 'Hide' : 'Show'}
                 </span>
               </button>
@@ -125,7 +125,7 @@ function TabBtn({ active, onClick, icon: Icon, label, count }) {
       aria-pressed={active}
       className={`apex-press flex-1 h-10 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
         active
-          ? 'bg-[var(--pastel-butter)] text-[var(--pastel-ink)] shadow-sm'
+          ? 'bg-[var(--brand)] text-[var(--accent-ink)] shadow-sm'
           : 'text-muted-foreground hover:text-foreground'
       }`}
     >
@@ -136,8 +136,8 @@ function TabBtn({ active, onClick, icon: Icon, label, count }) {
 
 function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, secondaryLabel }) {
   return (
-    <div className="liquid-glass rounded-[22px] p-6 text-center animate-fade-in-up">
-      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--pastel-mint)] text-[var(--pastel-ink)]">
+    <div className="surface rounded-[22px] p-6 text-center animate-fade-in-up">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--success)] text-[var(--accent-ink)]">
         <Icon size={20} strokeWidth={1.9} />
       </div>
       <p className="text-base font-bold tracking-tight">{title}</p>
@@ -145,13 +145,13 @@ function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, 
       <div className="mt-5 flex items-center justify-center gap-2.5">
         <Link
           to={primaryTo}
-          className="apex-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--pastel-butter)] px-4 text-xs font-semibold text-[var(--pastel-ink)] shadow-sm"
+          className="apex-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--accent-ink)] shadow-sm"
         >
           <HomeIcon size={14} /> {primaryLabel}
         </Link>
         <Link
           to={secondaryTo}
-          className="liquid-glass-subtle apex-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-foreground"
+          className="surface-subtle apex-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-foreground"
         >
           <CalendarDays size={14} /> {secondaryLabel}
         </Link>
@@ -171,7 +171,7 @@ function SessionRow({ session, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className="liquid-glass apex-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
+      className="surface apex-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
     >
       <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${accent}1f` }}>
         <Dumbbell size={17} style={{ color: accent }} />
@@ -199,7 +199,7 @@ function CommentRow({ comment, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className="liquid-glass apex-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
+      className="surface apex-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
     >
       <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5" style={{ background: `${accent}1f` }}>
         <StickyNote size={17} style={{ color: accent }} />

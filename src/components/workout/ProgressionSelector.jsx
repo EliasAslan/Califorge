@@ -2,6 +2,9 @@ import React from 'react';
 
 // A progression is a sequence, so it is drawn as a segmented track rather than
 // a row of chips. Tapping the active segment clears it.
+// Display only: long level names are shortened so the track never truncates.
+const shortLevel = (level) => level.replace(/^Advanced\s+/i, 'Adv. ');
+
 export default function ProgressionSelector({ levels, value, onChange, accent = '#3FB6F8', compact = false }) {
   if (!levels || !levels.length) return null;
 
@@ -27,7 +30,7 @@ export default function ProgressionSelector({ levels, value, onChange, accent = 
             className={`console-ladder-step ${isPast ? 'is-past' : ''} ${isCurrent ? 'is-current' : ''}`}
           >
             <span className="console-ladder-bar" />
-            <span className="console-ladder-label">{level}</span>
+            <span className="console-ladder-label">{shortLevel(level)}</span>
           </button>
         );
       })}

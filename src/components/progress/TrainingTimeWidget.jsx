@@ -14,9 +14,8 @@ export default function TrainingTimeWidget({ sessions, currentWeek, programId, c
       onClick={() => {}}
       role="button"
       tabIndex={0}
-      className={`rounded-2xl liquid-glass apex-press overflow-hidden p-3 sm:p-4 flex flex-col cursor-pointer ${className || ''}`}
+      className={`rounded-2xl surface apex-press overflow-hidden p-3 sm:p-4 flex flex-col cursor-pointer ${className || ''}`}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-white/35 via-white/15 to-transparent" />
       <div className="flex items-start justify-between">
         <div>
           <p className="text-[11px] text-muted-foreground font-medium">Training time</p>
@@ -36,7 +35,7 @@ export default function TrainingTimeWidget({ sessions, currentWeek, programId, c
                 className="w-full rounded-t-lg transition-all group-hover:scale-y-110"
                 style={{
                   height: `${h}%`,
-                  background: w.isCurrent ? 'var(--pastel-butter)' : minutes > 0 ? 'var(--pastel-mint)' : 'transparent',
+                  background: w.isCurrent ? 'var(--brand)' : minutes > 0 ? 'var(--success)' : 'transparent',
                   opacity: w.isCurrent ? 1 : 0.72,
                 }}
               />

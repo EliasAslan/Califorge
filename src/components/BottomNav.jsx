@@ -72,30 +72,27 @@ export default function BottomNav() {
     <nav
       ref={navRef}
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-[max(0.875rem,env(safe-area-inset-bottom))] z-40 px-3.5"
+      className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 px-3"
     >
-      <div className="mx-auto w-full max-w-[620px] overflow-hidden rounded-[34px] border border-border/60 bg-card/90 shadow-xl shadow-black/25 backdrop-blur-md">
+      <div className="dock-chrome mx-auto w-full max-w-[620px] overflow-hidden rounded-[24px]">
         <ActiveWorkoutBanner />
-        <div className="grid grid-cols-5 gap-1.5 p-1.5">
+        <div className="grid grid-cols-5 p-1">
           {ITEMS.map(({ to, label, icon: Icon, exact }) => (
             <NavLink
               key={to}
               to={to}
               end={exact}
-              aria-label={label}
               onClick={() => triggerFeedback('selection')}
               className={({ isActive }) =>
-                `relative flex h-[54px] flex-col items-center justify-center rounded-full outline-none transition-all duration-150 active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-[var(--brand)] ${
-                  isActive
-                    ? 'bg-white text-[#1E1A2E] shadow-md shadow-black/20'
-                    : 'bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground'
+                `relative flex h-[52px] flex-col items-center justify-center gap-[5px] rounded-[20px] outline-none transition-colors duration-150 active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-[var(--brand)] ${
+                  isActive ? 'bg-foreground/[0.07] text-foreground' : 'text-muted-foreground/80 hover:text-foreground'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <Icon size={20} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
-                  <span className="sr-only">{label}</span>
+                  <Icon size={19} strokeWidth={isActive ? 2.2 : 1.8} aria-hidden="true" />
+                  <span className={`text-[10.5px] leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span>
                 </>
               )}
             </NavLink>

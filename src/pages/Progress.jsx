@@ -67,18 +67,13 @@ export default function Progress() {
   };
 
   return (
-    <main className="px-4 sm:px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8">
-      <header className="mb-4 sm:mb-5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">Progress</h1>
-          <span className="liquid-glass-subtle rounded-full px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-            Week {currentWeek} / 8
-          </span>
-        </div>
+    <div className="apex-page pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <header className="pb-6">
+        <h1 className="text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Progress</h1>
         <p className="mt-1 text-sm text-muted-foreground">{focus.focus}</p>
       </header>
 
-      <div className="grid grid-cols-6 gap-2.5 sm:gap-4 animate-stagger">
+      <div className="grid grid-cols-6 gap-3 animate-stagger">
         {rows.map((row, rowIndex) => (
           <React.Fragment key={rowIndex}>
             {row.length > 1 ? (
@@ -95,6 +90,6 @@ export default function Progress() {
           </React.Fragment>
         ))}
       </div>
-    </main>
+    </div>
   );
 }
