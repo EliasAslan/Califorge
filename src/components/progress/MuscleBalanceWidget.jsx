@@ -29,12 +29,14 @@ export default function MuscleBalanceWidget({ sessions, currentWeek, programId, 
   return (
     <div
       onClick={onClick}
+      onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onClick?.(); } }}
       role="button"
       tabIndex={0}
-      className={`h-[224px] min-h-[224px] min-w-0 overflow-hidden rounded-2xl border border-border bg-card/50 p-2.5 sm:p-4 active:scale-[0.99] transition-transform cursor-pointer flex flex-col ${className || ''}`}
+      className={`h-[224px] min-h-[224px] min-w-0 overflow-hidden rounded-2xl liquid-glass apex-press p-3 sm:p-4 cursor-pointer flex flex-col ${className || ''}`}
     >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-white/35 via-white/15 to-transparent" />
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground font-semibold">Muscle Volume</p>
+        <p className="text-[11px] text-muted-foreground font-medium">Muscle volume</p>
         <ChevronRight size={18} className="text-muted-foreground" />
       </div>
 

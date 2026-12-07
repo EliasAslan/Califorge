@@ -22,23 +22,29 @@ export default function WeightWidget({ entries = [], unit = 'kg', onClick, class
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-[224px] min-h-[224px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/45 p-2.5 text-left transition-colors hover:bg-card/75 active:scale-[0.99] ${className}`}
+      className={`flex h-[224px] min-h-[224px] w-full min-w-0 flex-col overflow-hidden rounded-2xl liquid-glass apex-press p-3 sm:p-4 text-left ${className}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"><Scale size={13} /> Bodyweight</span>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-white/35 via-white/15 to-transparent" />
+      <div className="flex w-full items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--pastel-pink)] text-[var(--pastel-ink)]">
+            <Scale size={13} />
+          </span>
+          Bodyweight
+        </span>
         <ChevronRight size={15} className="text-muted-foreground" />
       </div>
       {latest ? (
-        <div className="mt-auto flex items-end justify-between gap-2">
+        <div className="mt-auto flex w-full items-end justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[28px] font-extrabold leading-none tracking-tight tabular-nums">{currentValue.toFixed(1)} <span className="text-[12px] font-bold text-muted-foreground">{unit}</span></p>
-            <p className="mt-1.5 text-[9px] text-muted-foreground">
+            <p className="mt-1.5 text-[10px] text-muted-foreground">
               {change == null ? 'First entry' : `${change > 0 ? '+' : ''}${change.toFixed(1)} ${unit} since last`}
             </p>
           </div>
           {points.length > 1 && (
-            <svg viewBox="0 0 100 40" className="hidden h-8 w-[60px] shrink-0 overflow-visible sm:block" aria-label="Recent bodyweight trend">
-              <polyline points={coords} fill="none" stroke="hsl(var(--foreground))" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            <svg viewBox="0 0 100 40" className="hidden h-8 w-[64px] shrink-0 overflow-visible sm:block" aria-label="Recent bodyweight trend">
+              <polyline points={coords} fill="none" stroke="var(--pastel-pink)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           )}
         </div>

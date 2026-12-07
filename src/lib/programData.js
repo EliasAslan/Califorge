@@ -62,18 +62,18 @@ export const HYP_WEEKS = [
 
 // ── Categories ──────────────────────────────────────────────────────────────
 export const CATEGORIES = {
-  push:   { key: 'push',   label: 'Push',   color: '#F5A623', cssVar: '--c-push' },
-  pull:   { key: 'pull',   label: 'Pull',   color: '#3FB6F8', cssVar: '--c-pull' },
-  legs:   { key: 'legs',   label: 'Legs',   color: '#34D399', cssVar: '--c-legs' },
-  core:   { key: 'core',   label: 'Core',   color: '#A78BFA', cssVar: '--c-core' },
-  skill:  { key: 'skill',  label: 'Skill',  color: '#9AA7B8', cssVar: '--c-skill' },
-  prehab: { key: 'prehab', label: 'Prehab', color: '#FB7BA0', cssVar: '--c-prehab' },
+  push:   { key: 'push',   label: 'Push',   color: '#F2F0A8', cssVar: '--c-push' },
+  pull:   { key: 'pull',   label: 'Pull',   color: '#B8D8EB', cssVar: '--c-pull' },
+  legs:   { key: 'legs',   label: 'Legs',   color: '#C6E2CF', cssVar: '--c-legs' },
+  core:   { key: 'core',   label: 'Core',   color: '#D5C8EB', cssVar: '--c-core' },
+  skill:  { key: 'skill',  label: 'Skill',  color: '#D8ECE8', cssVar: '--c-skill' },
+  prehab: { key: 'prehab', label: 'Prehab', color: '#F8CBE2', cssVar: '--c-prehab' },
 };
 
 // The user-selected accent color applies globally across the app.
 export const accentColor = () => {
   const a = ACCENTS[loadSettings().accent];
-  return a ? a.color : '#3FB6F8';
+  return a ? a.color : '#F2F0A8';
 };
 export const categoryColor = (key) => {
   const c = CATEGORIES[key];

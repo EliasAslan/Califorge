@@ -87,15 +87,15 @@ export default function ProgressDetailSheet({
             <section>
               {section('This week')}
               <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-background/50 border border-border/50">
+                <div className="p-3 rounded-xl liquid-glass-subtle">
                   <p className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">Workouts</p>
                   <p className="text-2xl font-bold tnum">{workoutsThisWeek}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-background/50 border border-border/50">
+                <div className="p-3 rounded-xl liquid-glass-subtle">
                   <p className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">Working sets</p>
                   <p className="text-2xl font-bold tnum">{setsThisWeek}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-background/50 border border-border/50">
+                <div className="p-3 rounded-xl liquid-glass-subtle">
                   <p className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">Training time</p>
                   <p className="text-2xl font-bold tnum">{formatDuration(timeThisWeek) || '0m'}</p>
                 </div>
@@ -104,11 +104,11 @@ export default function ProgressDetailSheet({
             <section>
               {section('Cycle')}
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-background/50 border border-border/50">
+                <div className="p-3 rounded-xl liquid-glass-subtle">
                   <p className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">Consistency</p>
                   <p className="text-2xl font-bold tnum">{consistency.percent}%</p>
                 </div>
-                <div className="p-3 rounded-xl bg-background/50 border border-border/50">
+                <div className="p-3 rounded-xl liquid-glass-subtle">
                   <p className="text-[10px] text-muted-foreground uppercase tracking-[0.12em]">Phase</p>
                   <p className="text-sm font-semibold">{phase.label}</p>
                 </div>
@@ -346,7 +346,7 @@ export default function ProgressDetailSheet({
         <div className="flex-1 overflow-y-auto p-6 space-y-6">{content()}</div>
         {route && (
           <SheetFooter className="px-6 py-4 border-t border-border bg-background/50">
-            <button type="button" onClick={() => { onClose(); onOpenFull(id); }} className="inline-flex items-center gap-1.5 rounded-xl bg-foreground px-4 py-2 text-xs font-semibold text-background hover:opacity-90 transition-opacity">
+            <button type="button" onClick={() => { onClose(); onOpenFull(id); }} className="apex-press inline-flex items-center gap-1.5 rounded-xl bg-[var(--pastel-butter)] px-4 py-2 text-xs font-semibold text-[var(--pastel-ink)] hover:opacity-90 transition-opacity">
               View full details → <ExternalLink size={14} className="shrink-0" />
             </button>
           </SheetFooter>

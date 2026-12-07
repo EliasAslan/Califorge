@@ -15,15 +15,18 @@ export default function AttendanceCalendarWidget({ sessions, className }) {
       onClick={() => {}}
       role="button"
       tabIndex={0}
-      className={`rounded-2xl border border-border bg-card/50 p-3 sm:p-4 flex flex-col ${className || ''}`}
+      className={`rounded-2xl liquid-glass apex-press overflow-hidden p-3 sm:p-4 flex flex-col cursor-pointer ${className || ''}`}
     >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-white/35 via-white/15 to-transparent" />
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground font-semibold">Attendance</p>
-          <p className="text-xl font-bold tnum leading-none">{trainingDays}</p>
+          <p className="text-[11px] text-muted-foreground font-medium">Attendance</p>
+          <p className="text-xl font-bold tnum leading-none mt-0.5">{trainingDays}</p>
           <p className="text-[10px] text-muted-foreground mt-0.5">training days, last 30 days</p>
         </div>
-        <Calendar size={16} className="mt-1 text-muted-foreground shrink-0" />
+        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--pastel-mint)] text-[var(--pastel-ink)] shrink-0">
+          <Calendar size={13} />
+        </span>
       </div>
 
       <div className="mt-auto grid grid-cols-7 gap-1 h-[64px]">
@@ -35,7 +38,7 @@ export default function AttendanceCalendarWidget({ sessions, className }) {
           return (
             <div
               key={i}
-              className={`aspect-square rounded-md transition-all ${done ? 'bg-foreground' : 'bg-border/50'} ${isToday ? 'ring-1 ring-border' : ''}`}
+              className={`aspect-square rounded-md transition-all ${done ? 'bg-[var(--pastel-mint)]' : 'bg-border/40'} ${isToday ? 'ring-1 ring-[var(--pastel-butter)]' : ''}`}
             />
           );
         })}

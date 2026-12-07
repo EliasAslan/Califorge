@@ -48,23 +48,22 @@ export default function Plan() {
   const todayIdx = DOW_TO_SCHED[new Date().getDay()];
 
   return (
-    <div className="apex-page px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8">
+    <div className="apex-page px-5 pt-[max(1.35rem,env(safe-area-inset-top))] pb-8 animate-stagger">
       <header className="pb-5">
-        <p className="apex-overline">YOUR TRAINING</p>
-        <h1 className="mt-1 text-[1.8rem] font-bold leading-tight tracking-tight">{getActiveProgram().name}</h1>
-        <p className="mt-1 text-xs text-muted-foreground">Your eight-week structure, at a glance.</p>
+        <h1 className="text-[1.75rem] font-bold leading-[1.12] tracking-[-0.025em]">{getActiveProgram().name}</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Your eight-week structure, at a glance.</p>
       </header>
 
       <section aria-label="Choose training week" className="mb-4">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Training cycle</p>
-          <p className="text-[10px] tabular-nums text-muted-foreground">Week {week} of 8</p>
+        <div className="mb-2.5 flex items-center justify-between px-0.5">
+          <p className="text-xs font-medium text-muted-foreground">Training cycle</p>
+          <p className="text-xs font-medium tabular-nums text-muted-foreground">Week {week} of 8</p>
         </div>
         <div className="grid grid-cols-8 gap-1.5">
           {Array.from({ length: 8 }, (_, i) => i + 1).map((w) => {
             const selected = w === week;
             const wm = getWeekMeta(w);
-            const c = phaseColor(wm.phase);
+            const pastel = phasePastel(wm.phase);
             return (
               <button
                 key={w}
@@ -72,10 +71,14 @@ export default function Plan() {
                 onClick={() => selectWeek(w)}
                 aria-pressed={selected}
                 aria-label={`Week ${w}: ${wm.phase}`}
-                className={`relative flex h-[54px] flex-col items-center justify-center rounded-xl border transition-all ${selected ? 'border-foreground/35 bg-card shadow-sm' : 'border-border/60 bg-card/25 hover:bg-card/60'}`}
-                style={selected ? { boxShadow: `inset 0 -2px 0 ${c}` } : {}}
+                className={`apex-press relative flex h-[54px] flex-col items-center justify-center rounded-xl transition-all ${
+                  selected
+                    ? 'text-[var(--pastel-ink)] shadow-sm'
+                    : 'liquid-glass-subtle text-muted-foreground hover:text-foreground'
+                }`}
+                style={selected ? { background: pastel } : undefined}
               >
-                <span className={`text-[9px] font-semibold uppercase tracking-wide ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>W</span>
+                <span className={`text-[10px] font-semibold ${selected ? 'text-[var(--pastel-ink)]/75' : 'text-muted-foreground'}`}>W</span>
                 <span className="mt-0.5 text-base font-bold leading-none tabular-nums">{w}</span>
               </button>
             );
@@ -83,37 +86,48 @@ export default function Plan() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-border/70 bg-card/45 p-4">
+      <section className="liquid-glass rounded-[22px] p-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted-foreground">Current phase</p>
-            <h2 className="mt-1 text-xl font-bold tracking-tight">Week {week}</h2>
+            <p className="text-xs font-medium text-muted-foreground">Current phase</p>
+            <h2 className="mt-0.5 text-xl font-bold tracking-tight">Week {week}</h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/45 px-2.5 py-1.5 text-[10px] font-semibold text-foreground">
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: phaseColor(phase.key) }} />
+          <span className="liquid-glass-subtle inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold text-foreground">
+            <span className="h-2 w-2 rounded-full" style={{ background: phasePastel(phase.key) }} />
             {phase.label}
           </span>
         </div>
         <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{weekMeta.note}</p>
         {(isDeloadWeek(week) || isTestWeek(week)) && (
-          <p className="mt-3 border-t border-border/60 pt-2.5 text-xs font-semibold" style={{ color: phaseColor(phase.key) }}>
-            {isDeloadWeek(week) ? 'Lighter week · Reduce sets and focus on recovery.' : 'Test week · Check key skills and strength movements.'}
-          </p>
+          <div className="mt-3 border-t border-white/10 pt-2.5">
+            <span
+              className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold text-[var(--pastel-ink)]"
+              style={{ background: phasePastel(phase.key) }}
+            >
+              {isDeloadWeek(week) ? 'Lighter week · Reduce sets and focus on recovery.' : 'Test week · Check key skills and strength movements.'}
+            </span>
+          </div>
         )}
-        <div className="mt-4 flex gap-1" aria-hidden="true">
+        <div className="mt-4 flex gap-1.5" aria-hidden="true">
           {Array.from({ length: 8 }, (_, i) => (
-            <span key={i} className={`h-1 flex-1 rounded-full ${i < week ? 'bg-foreground/65' : 'bg-muted'}`} />
+            <span
+              key={i}
+              className={`h-1.5 flex-1 rounded-full transition-colors ${i < week ? '' : 'bg-foreground/10'}`}
+              style={i < week ? { background: phasePastel(phase.key) } : undefined}
+            />
           ))}
         </div>
       </section>
 
-      <section className="mt-4 rounded-2xl border border-border/60 bg-card/25 p-3.5">
+      <section className="liquid-glass mt-4 rounded-[22px] p-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="apex-overline">SESSION LENGTH</p>
-            <p className="mt-1 text-sm font-semibold">How much time have you got?</p>
+            <p className="text-xs font-medium text-muted-foreground">Session length</p>
+            <p className="mt-0.5 text-sm font-semibold">How much time have you got?</p>
           </div>
-          <span className="text-sm font-bold tabular-nums">{availableMinutes} min</span>
+          <span className="rounded-full bg-[var(--pastel-mint)] px-2.5 py-1 text-xs font-bold tabular-nums text-[var(--pastel-ink)]">
+            {availableMinutes} min
+          </span>
         </div>
         <div className="mt-3 grid grid-cols-4 gap-2">
           {[15, 25, 40, 60].map((minutes) => {
@@ -124,25 +138,29 @@ export default function Plan() {
                 type="button"
                 onClick={() => setAvailableMinutes(minutes)}
                 aria-pressed={selected}
-                className={`h-9 rounded-lg border text-xs font-semibold transition-colors ${selected ? 'border-foreground/35 bg-foreground/10 text-foreground' : 'border-border/70 bg-background/35 text-muted-foreground hover:text-foreground'}`}
+                className={`apex-press h-10 rounded-xl text-xs font-semibold transition-all ${
+                  selected
+                    ? 'bg-[var(--pastel-butter)] text-[var(--pastel-ink)] shadow-sm'
+                    : 'liquid-glass-subtle text-muted-foreground hover:text-foreground'
+                }`}
               >
                 {minutes} min
               </button>
             );
           })}
         </div>
-        <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">The workout adjusts exercise selection and volume to fit.</p>
+        <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">The workout adjusts exercise selection and volume to fit.</p>
       </section>
 
       <section className="mt-6">
-        <div className="mb-2.5 flex items-end justify-between">
+        <div className="mb-3 flex items-end justify-between px-0.5">
           <div>
-            <p className="apex-overline">WEEKLY STRUCTURE</p>
-            <h2 className="mt-1 text-lg font-bold tracking-tight">Your schedule</h2>
+            <h2 className="text-lg font-bold tracking-tight">Your schedule</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">Weekly structure</p>
           </div>
-          <p className="text-[10px] text-muted-foreground">Tap a session to start</p>
+          <p className="text-xs text-muted-foreground">Tap a session to start</p>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 animate-stagger">
           {getSchedule().map((d, i) => {
             const isToday = i === todayIdx;
             const workout = d.workoutId ? getWorkout(d.workoutId) : null;
@@ -154,43 +172,64 @@ export default function Plan() {
                 key={d.day}
                 type="button"
                 onClick={() => startWorkout(d.workoutId)}
-                className={`group flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all active:scale-[0.99] ${isToday ? 'border-foreground/30 bg-card shadow-sm' : 'border-border/60 bg-card/25 hover:border-border hover:bg-card/65'}`}
+                className={`liquid-glass apex-press group flex w-full items-center gap-3 rounded-2xl p-3.5 text-left ${
+                  isToday ? 'ring-1 ring-[var(--pastel-butter)]/50' : ''
+                }`}
               >
-                <span className={`w-9 shrink-0 text-center text-[10px] font-bold tracking-wide ${isToday ? 'text-foreground' : 'text-muted-foreground'}`}>{d.short}</span>
-                <span className="h-8 w-px shrink-0 bg-border/80" />
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-background/65" style={{ color: accent }}>
-                  <Dumbbell size={16} strokeWidth={1.9} />
+                <span className={`w-9 shrink-0 text-center text-xs font-semibold ${isToday ? 'text-foreground' : 'text-muted-foreground'}`}>{d.short}</span>
+                <span className="h-8 w-px shrink-0 bg-foreground/10" />
+                <span
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: `${accent}20`, color: accent }}
+                >
+                  <Dumbbell size={17} strokeWidth={1.9} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold">{workout.name}</span>
-                  <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{workout.subtitle}</span>
+                  <span className="block truncate text-sm font-semibold">{workout.name}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{workout.subtitle}</span>
                 </span>
-                {status && <span className="shrink-0 rounded-md bg-muted/80 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{status}</span>}
+                {status && (
+                  <span
+                    className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--pastel-ink)]"
+                    style={{ background: isActiveWorkout ? 'var(--pastel-pink)' : 'var(--pastel-butter)' }}
+                  >
+                    {status}
+                  </span>
+                )}
               </button>
             ) : (
-              <div key={d.day} className={`flex items-center gap-3 rounded-xl border p-3 ${isToday ? 'border-foreground/25 bg-card/80' : 'border-border/45 bg-card/15'}`}>
-                <span className={`w-9 shrink-0 text-center text-[10px] font-bold tracking-wide ${isToday ? 'text-foreground' : 'text-muted-foreground'}`}>{d.short}</span>
-                <span className="h-8 w-px shrink-0 bg-border/70" />
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-background/35 text-muted-foreground">
+              <div
+                key={d.day}
+                className={`liquid-glass-subtle flex items-center gap-3 rounded-2xl p-3.5 ${
+                  isToday ? 'ring-1 ring-[var(--pastel-mint)]/45' : 'opacity-85'
+                }`}
+              >
+                <span className={`w-9 shrink-0 text-center text-xs font-semibold ${isToday ? 'text-foreground' : 'text-muted-foreground'}`}>{d.short}</span>
+                <span className="h-8 w-px shrink-0 bg-foreground/10" />
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-foreground/5 text-muted-foreground">
                   <Moon size={16} strokeWidth={1.8} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-semibold text-muted-foreground">Rest day</span>
-                  <span className="mt-0.5 block text-[10px] text-muted-foreground/75">Recovery is part of the program</span>
+                  <span className="block text-sm font-semibold text-muted-foreground">Rest day</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground/75">Recovery is part of the program</span>
                 </span>
-                {isToday && <span className="shrink-0 rounded-md bg-muted/80 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">Today</span>}
+                {isToday && (
+                  <span className="shrink-0 rounded-full bg-[var(--pastel-mint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--pastel-ink)]">
+                    Today
+                  </span>
+                )}
               </div>
             );
           })}
         </div>
       </section>
-      <p className="mt-5 border-t border-border/50 pt-3 text-[10px] leading-relaxed text-muted-foreground">This is your structure, not a checklist to catch up on. Follow the next session when you're ready.</p>
+      <p className="mt-6 border-t border-foreground/10 pt-3.5 text-xs leading-relaxed text-muted-foreground">This is your structure, not a checklist to catch up on. Follow the next session when you're ready.</p>
     </div>
   );
 }
 
-function phaseColor(key) {
-  if (key === 'deload') return '#9AA7B8';
-  if (key === 'test' || key === 'comparison') return '#FB7BA0';
-  return '#9CA3AF';
+function phasePastel(key) {
+  if (key === 'deload') return 'var(--pastel-mint)';
+  if (key === 'test' || key === 'comparison') return 'var(--pastel-pink)';
+  return 'var(--pastel-butter)';
 }

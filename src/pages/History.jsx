@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronRight, StickyNote, Dumbbell } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ChevronRight, StickyNote, Dumbbell, CalendarDays, Home as HomeIcon } from 'lucide-react';
 import { categoryColor } from '@/lib/programData';
 import { formatDuration } from '@/lib/trainingLogic';
 import { useSessions } from '@/hooks/useTrainingData';
@@ -43,40 +43,49 @@ export default function History() {
   });
 
   return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <header className="pt-2 pb-4">
-        <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold">Training</p>
-        <h1 className="text-2xl font-bold tracking-tight mt-0.5">History</h1>
+    <div className="apex-page px-5 pt-[max(1.35rem,env(safe-area-inset-top))] pb-8 animate-stagger">
+      <header className="pb-4">
+        <h1 className="text-[1.75rem] font-bold leading-[1.12] tracking-[-0.025em]">History</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Your logged sessions and workout notes.</p>
       </header>
 
       {/* tabs */}
-      <div className="flex gap-1 p-1 rounded-xl border border-border bg-card/40 mb-5">
+      <div className="liquid-glass flex gap-1.5 p-1.5 rounded-2xl mb-5">
         <TabBtn active={tab === 'workouts'} onClick={() => setTab('workouts')} icon={Dumbbell} label="Workouts" count={sorted.length} />
         <TabBtn active={tab === 'comments'} onClick={() => setTab('comments')} icon={StickyNote} label="Comments" count={comments.length} />
       </div>
 
       {tab === 'workouts' ? (
         sorted.length === 0 ? (
-          <Empty text="No workouts logged yet. Complete a workout to start building your history." />
+          <Empty
+            icon={Dumbbell}
+            title="No workouts logged yet"
+            text="Complete a workout to start building your training log."
+            primaryTo="/"
+            primaryLabel="Go to Today"
+            secondaryTo="/plan"
+            secondaryLabel="View Plan"
+          />
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-6 animate-stagger">
             {incompleteCount > 0 && (
               <button
+                type="button"
                 onClick={() => setShowIncomplete((v) => !v)}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl border border-border bg-card/30 text-xs"
+                className="liquid-glass-subtle apex-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs"
               >
                 <span className="text-muted-foreground">
                   {showIncomplete ? 'Showing' : 'Hiding'} {incompleteCount} incomplete {incompleteCount === 1 ? 'session' : 'sessions'}
                 </span>
-                <span className="font-semibold" style={{ color: 'var(--brand)' }}>
+                <span className="rounded-full bg-[var(--pastel-pink)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--pastel-ink)]">
                   {showIncomplete ? 'Hide' : 'Show'}
                 </span>
               </button>
             )}
             {groups.map((g) => (
               <div key={g.key}>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold mb-2">{g.label}</p>
-                <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-muted-foreground mb-2.5 px-0.5">{g.label}</p>
+                <div className="space-y-2 animate-stagger">
                   {g.items.map((s) => (
                     <SessionRow key={s.id} session={s} onOpen={() => navigate(`/history/${s.id}`)} />
                   ))}
@@ -87,9 +96,17 @@ export default function History() {
         )
       ) : (
         comments.length === 0 ? (
-          <Empty text="No notes yet. Add notes during a workout or on the summary screen to see them here." />
+          <Empty
+            icon={StickyNote}
+            title="No notes yet"
+            text="Add notes during a workout or on the summary screen to see them here."
+            primaryTo="/"
+            primaryLabel="Go to Today"
+            secondaryTo="/plan"
+            secondaryLabel="View Plan"
+          />
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2 animate-stagger">
             {comments.map((c) => (
               <CommentRow key={c.id} comment={c} onOpen={() => navigate(`/history/${c.sessionId}`)} />
             ))}
@@ -103,16 +120,44 @@ export default function History() {
 function TabBtn({ active, onClick, icon: Icon, label, count }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`flex-1 h-10 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${active ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground'}`}
+      aria-pressed={active}
+      className={`apex-press flex-1 h-10 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+        active
+          ? 'bg-[var(--pastel-butter)] text-[var(--pastel-ink)] shadow-sm'
+          : 'text-muted-foreground hover:text-foreground'
+      }`}
     >
-      <Icon size={15} /> {label} <span className="text-xs tnum opacity-70">{count}</span>
+      <Icon size={15} /> {label} <span className={`text-xs tnum ${active ? 'opacity-80' : 'opacity-65'}`}>{count}</span>
     </button>
   );
 }
 
-function Empty({ text }) {
-  return <div className="p-4 rounded-xl border border-border bg-card/40 text-sm text-muted-foreground">{text}</div>;
+function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, secondaryLabel }) {
+  return (
+    <div className="liquid-glass rounded-[22px] p-6 text-center animate-fade-in-up">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--pastel-mint)] text-[var(--pastel-ink)]">
+        <Icon size={20} strokeWidth={1.9} />
+      </div>
+      <p className="text-base font-bold tracking-tight">{title}</p>
+      <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-muted-foreground">{text}</p>
+      <div className="mt-5 flex items-center justify-center gap-2.5">
+        <Link
+          to={primaryTo}
+          className="apex-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--pastel-butter)] px-4 text-xs font-semibold text-[var(--pastel-ink)] shadow-sm"
+        >
+          <HomeIcon size={14} /> {primaryLabel}
+        </Link>
+        <Link
+          to={secondaryTo}
+          className="liquid-glass-subtle apex-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-foreground"
+        >
+          <CalendarDays size={14} /> {secondaryLabel}
+        </Link>
+      </div>
+    </div>
+  );
 }
 
 function SessionRow({ session, onOpen }) {
@@ -124,11 +169,12 @@ function SessionRow({ session, onOpen }) {
 
   return (
     <button
+      type="button"
       onClick={onOpen}
-      className="w-full flex items-center gap-3 p-3 rounded-xl border border-border bg-card/40 hover:bg-card/60 transition-colors text-left"
+      className="liquid-glass apex-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
     >
-      <span className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${accent}1a` }}>
-        <Dumbbell size={16} style={{ color: accent }} />
+      <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${accent}1f` }}>
+        <Dumbbell size={17} style={{ color: accent }} />
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold truncate">{session.workoutName}</p>
@@ -151,11 +197,12 @@ function CommentRow({ comment, onOpen }) {
   const accent = categoryColor(comment.workoutCategory);
   return (
     <button
+      type="button"
       onClick={onOpen}
-      className="w-full flex items-start gap-3 p-3 rounded-xl border border-border bg-card/40 hover:bg-card/60 transition-colors text-left"
+      className="liquid-glass apex-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
     >
-      <span className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style={{ background: `${accent}1a` }}>
-        <StickyNote size={16} style={{ color: accent }} />
+      <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5" style={{ background: `${accent}1f` }}>
+        <StickyNote size={17} style={{ color: accent }} />
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground/90 line-clamp-3">{comment.text}</p>

@@ -69,15 +69,16 @@ export default function Progress() {
   return (
     <main className="px-4 sm:px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8">
       <header className="mb-4 sm:mb-5">
-        <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground font-semibold">Your training cycle</p>
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold tracking-tight">Progress</h1>
-          <span className="text-xs text-muted-foreground">Week {currentWeek} / 8</span>
+          <span className="liquid-glass-subtle rounded-full px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            Week {currentWeek} / 8
+          </span>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{focus.focus}</p>
       </header>
 
-      <div className="grid grid-cols-6 gap-2.5 sm:gap-4">
+      <div className="grid grid-cols-6 gap-2.5 sm:gap-4 animate-stagger">
         {rows.map((row, rowIndex) => (
           <React.Fragment key={rowIndex}>
             {row.length > 1 ? (

@@ -24,10 +24,13 @@ export default function TimeTrendWidget({ sessions, programId, currentWeek, clas
   }).join(' ');
 
   return (
-    <div className={`h-[224px] min-h-[224px] min-w-0 overflow-hidden rounded-2xl border border-border bg-card/50 p-2.5 sm:p-4 flex flex-col ${className || ''}`}>
+    <div className={`h-[224px] min-h-[224px] min-w-0 overflow-hidden rounded-2xl liquid-glass p-3.5 sm:p-4 flex flex-col ${className || ''}`}>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-white/35 via-white/15 to-transparent" />
       <div className="flex items-center justify-between mb-2">
-        <p className="text-[9px] uppercase tracking-[0.12em] text-muted-foreground font-semibold">Training time</p>
-        <Clock3 size={14} className="text-muted-foreground" />
+        <p className="text-[11px] text-muted-foreground font-medium">Training time</p>
+        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[var(--pastel-mint)] text-[var(--pastel-ink)]">
+          <Clock3 size={13} />
+        </span>
       </div>
       <div className="flex items-baseline gap-2">
         <span className="text-2xl font-extrabold tnum leading-none">{formatDuration(current.sec)}</span>
@@ -36,9 +39,9 @@ export default function TimeTrendWidget({ sessions, programId, currentWeek, clas
       <p className="mt-1 text-[10px] text-muted-foreground">
         {deltaPct == null ? 'No previous week yet' : `${deltaPct > 0 ? '+' : ''}${deltaPct}% vs last week`}
       </p>
-      <div className="flex-1 relative mt-1 min-h-[56px]">
-        <svg viewBox="0 0 100 40" className="absolute inset-0 h-full w-full overflow-visible" aria-label="Training time trend">
-          <polyline points={points} fill="none" stroke="hsl(var(--foreground))" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <div className="flex-1 relative mt-2 min-h-[56px] rounded-xl liquid-glass-subtle px-2 py-1.5">
+        <svg viewBox="0 0 100 40" className="h-full w-full overflow-visible" aria-label="Training time trend">
+          <polyline points={points} fill="none" stroke="var(--pastel-mint)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
     </div>

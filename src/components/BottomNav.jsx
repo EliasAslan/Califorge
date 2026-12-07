@@ -74,37 +74,28 @@ export default function BottomNav() {
       aria-label="Primary"
       className="fixed inset-x-0 bottom-[max(0.875rem,env(safe-area-inset-bottom))] z-40 px-3.5"
     >
-      <div className="mx-auto w-full max-w-[620px] overflow-hidden rounded-[22px] border border-border bg-background/95 shadow-xl shadow-black/20 backdrop-blur-md">
+      <div className="mx-auto w-full max-w-[620px] overflow-hidden rounded-[34px] border border-border/60 bg-card/90 shadow-xl shadow-black/25 backdrop-blur-md">
         <ActiveWorkoutBanner />
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-5 gap-1.5 p-1.5">
           {ITEMS.map(({ to, label, icon: Icon, exact }) => (
             <NavLink
               key={to}
               to={to}
               end={exact}
+              aria-label={label}
               onClick={() => triggerFeedback('selection')}
               className={({ isActive }) =>
-                `relative flex h-[74px] flex-col items-center justify-center gap-2 outline-none transition-colors duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)] ${
-                  isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                `relative flex h-[54px] flex-col items-center justify-center rounded-full outline-none transition-all duration-150 active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-[var(--brand)] ${
+                  isActive
+                    ? 'bg-white text-[#1E1A2E] shadow-md shadow-black/20'
+                    : 'bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <span
-                    aria-hidden="true"
-                    className={`absolute inset-x-5 top-0 h-[2px] origin-center rounded-full bg-[var(--brand)] transition-[opacity,transform] duration-150 ${
-                      isActive ? 'scale-x-100 opacity-100' : 'scale-x-75 opacity-0'
-                    }`}
-                  />
-                  <Icon size={24} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
-                  <span
-                    className={`text-[12px] leading-none tracking-[-0.01em] ${
-                      isActive ? 'font-semibold' : 'font-medium'
-                    }`}
-                  >
-                    {label}
-                  </span>
+                  <Icon size={20} strokeWidth={isActive ? 2.2 : 1.9} aria-hidden="true" />
+                  <span className="sr-only">{label}</span>
                 </>
               )}
             </NavLink>

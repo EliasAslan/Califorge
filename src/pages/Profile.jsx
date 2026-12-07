@@ -174,21 +174,19 @@ export default function Profile() {
 
 
   return (
-    <div className="apex-page px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-5">
-      <header className="flex items-center gap-3 pt-1 pb-7">
-        <div className="apex-brand-mark" aria-hidden="true">A</div>
-        <div>
-          <p className="apex-overline">APEX <span>/</span> PREFERENCES</p>
-          <h1 className="mt-1 text-[1.7rem] font-bold leading-none tracking-tight">Settings</h1>
-          <p className="mt-1.5 text-xs text-muted-foreground">Shape the app around how you train.</p>
-        </div>
+    <div className="apex-page animate-stagger px-5 pt-[max(1.35rem,env(safe-area-inset-top))] pb-6">
+      <header className="pt-1 pb-6">
+        <h1 className="text-[1.75rem] font-bold leading-[1.12] tracking-[-0.025em]">Settings</h1>
+        <p className="mt-1.5 text-xs text-muted-foreground">Shape the app around how you train.</p>
       </header>
 
-      <section className="apex-settings-intro mb-6">
-        <div className="flex items-center gap-3">
-          <div className="apex-settings-avatar"><UserRound size={21} /></div>
+      <section className="liquid-glass mb-6 rounded-[22px] p-4 sm:p-5">
+        <div className="flex items-center gap-3.5">
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-[var(--pastel-pink)] text-[var(--pastel-ink)]">
+            <UserRound size={20} />
+          </div>
           <div className="min-w-0 flex-1">
-            <label htmlFor="athlete-name" className="apex-overline">ATHLETE PROFILE</label>
+            <label htmlFor="athlete-name" className="text-xs font-medium text-muted-foreground">Athlete profile</label>
             <input
               id="athlete-name"
               value={settings.athleteName}
@@ -198,10 +196,10 @@ export default function Profile() {
             />
           </div>
         </div>
-        <div className="mt-4 border-t border-border/70 pt-4">
+        <div className="mt-4 border-t border-border/50 pt-4">
           <div className="mb-2 flex items-center justify-between gap-3">
             <span className="text-xs font-medium text-muted-foreground">Bodyweight</span>
-            <span className="text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Used in training records</span>
+            <span className="text-[11px] text-muted-foreground/80">Used in training records</span>
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -210,7 +208,7 @@ export default function Profile() {
               step="0.1"
               value={settings.bodyweight}
               onChange={(event) => update({ bodyweight: event.target.value === '' ? '' : Number(event.target.value) })}
-              className="apex-number-input min-w-0 flex-1"
+              className="liquid-glass-subtle h-12 min-w-0 flex-1 rounded-xl px-3.5 text-sm font-bold tnum text-foreground outline-none transition-colors focus:border-[var(--pastel-butter)]/60"
               aria-label="Bodyweight"
             />
             <UnitToggle value={settings.units} onChange={changeUnits} />
@@ -228,22 +226,42 @@ export default function Profile() {
                 type="button"
                 onClick={() => selectProgram(program.id)}
                 aria-pressed={selected}
-                className={`apex-program-option ${selected ? 'is-selected' : ''}`}
+                className={`apex-press flex w-full items-center gap-3 rounded-2xl p-3.5 text-left transition-all ${
+                  selected
+                    ? 'border border-[var(--pastel-butter)]/70 bg-[var(--pastel-butter)]/15 shadow-sm'
+                    : 'liquid-glass-subtle hover:border-white/20'
+                }`}
               >
-                <span className="apex-program-icon"><Dumbbell size={17} /></span>
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
+                  selected
+                    ? 'bg-[var(--pastel-butter)] text-[var(--pastel-ink)]'
+                    : 'liquid-glass-subtle text-muted-foreground'
+                }`}>
+                  <Dumbbell size={17} />
+                </span>
                 <span className="min-w-0 flex-1 text-left">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                     {program.name}
-                    {selected && <span className="apex-current-badge"><Check size={10} /> ACTIVE</span>}
+                    {selected && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--pastel-butter)] px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-[var(--pastel-ink)]">
+                        <Check size={10} strokeWidth={3} /> ACTIVE
+                      </span>
+                    )}
                   </span>
                   <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">{program.blurb}</span>
                 </span>
-                <span className={`apex-radio ${selected ? 'is-selected' : ''}`}>{selected && <span />}</span>
+                <span className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${
+                  selected
+                    ? 'border-[var(--pastel-butter)] bg-[var(--pastel-butter)] text-[var(--pastel-ink)]'
+                    : 'border-border'
+                }`}>
+                  {selected && <Check size={10} strokeWidth={3} />}
+                </span>
               </button>
             );
           })}
         </div>
-        <button type="button" onClick={() => navigate('/plan')} className="apex-settings-link mt-3">
+        <button type="button" onClick={() => navigate('/plan')} className="apex-settings-link apex-press mt-3">
           View weekly schedule <ChevronRight size={15} />
         </button>
       </SettingsSection>
@@ -253,8 +271,18 @@ export default function Profile() {
           {EQUIPMENT_OPTIONS.map((item) => {
             const selected = (settings.equipment || []).includes(item);
             return (
-              <button key={item} type="button" onClick={() => toggleEquipment(item)} aria-pressed={selected} className={`apex-equipment-chip ${selected ? 'is-selected' : ''}`}>
-                {selected && <Check size={12} />}{item}
+              <button
+                key={item}
+                type="button"
+                onClick={() => toggleEquipment(item)}
+                aria-pressed={selected}
+                className={`apex-press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs transition-all ${
+                  selected
+                    ? 'border border-[var(--pastel-mint)] bg-[var(--pastel-mint)] font-bold text-[var(--pastel-ink)] shadow-sm'
+                    : 'liquid-glass-subtle font-medium text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {selected && <Check size={12} strokeWidth={2.5} />}{item}
               </button>
             );
           })}
@@ -273,7 +301,7 @@ export default function Profile() {
                   value={settings.reminderTime || '08:00'}
                   onChange={(event) => update({ reminderTime: event.target.value || '08:00' })}
                   aria-label="Reminder time"
-                  className="apex-number-input w-32"
+                  className="liquid-glass-subtle h-10 w-32 rounded-xl px-3 text-xs font-bold tnum text-foreground outline-none focus:border-[var(--pastel-butter)]/60"
                 />
               </label>
               <p className="text-[11px] leading-relaxed text-muted-foreground">
@@ -281,18 +309,18 @@ export default function Profile() {
                   ? 'Reminds you on planned training days while APEX is running. Browsers may delay background checks; closing the app stops reminders.'
                   : 'Browser notifications are not enabled — you will hear the sound while APEX is open, but no system notification will appear.'}
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => previewNotificationSound()}
-                  className="apex-equipment-chip"
+                  className="liquid-glass-subtle apex-press inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-foreground hover:border-white/25"
                 >
                   <Play size={12} /> Sound preview
                 </button>
                 <button
                   type="button"
                   onClick={sendTestReminder}
-                  className="apex-equipment-chip"
+                  className="liquid-glass-subtle apex-press inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-foreground hover:border-white/25"
                 >
                   <Bell size={12} /> Test reminder
                 </button>
@@ -310,31 +338,51 @@ export default function Profile() {
                 return (
                   <div
                     key={sound.id}
-                    className={`apex-program-option ${selected ? 'is-selected' : ''}`}
+                    className={`flex w-full items-center gap-3 rounded-2xl p-3.5 transition-all ${
+                      selected
+                        ? 'border border-[var(--pastel-mint)]/70 bg-[var(--pastel-mint)]/15 shadow-sm'
+                        : 'liquid-glass-subtle'
+                    }`}
                   >
                     <button
                       type="button"
                       onClick={() => { update({ restCountdownSound: sound.id }); previewRestCountdownSound(sound.id); }}
                       aria-pressed={selected}
                       aria-label={`${sound.label} countdown${selected ? ', selected' : ''}`}
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      className="apex-press flex min-w-0 flex-1 items-center gap-3 text-left"
                     >
-                      <span className="apex-program-icon"><Volume2 size={17} /></span>
+                      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
+                        selected
+                          ? 'bg-[var(--pastel-mint)] text-[var(--pastel-ink)]'
+                          : 'liquid-glass-subtle text-muted-foreground'
+                      }`}>
+                        <Volume2 size={17} />
+                      </span>
                       <span className="min-w-0 flex-1 text-left">
                         <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                           {sound.label}
-                          {selected && <span className="apex-current-badge"><Check size={10} /> ACTIVE</span>}
+                          {selected && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[var(--pastel-mint)] px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-[var(--pastel-ink)]">
+                              <Check size={10} strokeWidth={3} /> ACTIVE
+                            </span>
+                          )}
                         </span>
                         <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">{sound.description}</span>
                       </span>
-                      <span className={`apex-radio ${selected ? 'is-selected' : ''}`}>{selected && <span />}</span>
+                      <span className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors ${
+                        selected
+                          ? 'border-[var(--pastel-mint)] bg-[var(--pastel-mint)] text-[var(--pastel-ink)]'
+                          : 'border-border'
+                      }`}>
+                        {selected && <Check size={10} strokeWidth={3} />}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => previewRestCountdownSound(sound.id)}
                       aria-label={`Preview ${sound.label}`}
                       title={`Preview ${sound.label}`}
-                      className="apex-equipment-chip shrink-0"
+                      className="liquid-glass-subtle apex-press inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-foreground hover:border-white/25"
                     >
                       <Play size={12} /> Preview
                     </button>
@@ -372,9 +420,20 @@ export default function Profile() {
                   aria-label={`${accent.label} accent`}
                   aria-pressed={selected}
                   onClick={() => update({ accent: accent.key })}
-                  className={`apex-accent-option ${selected ? 'is-selected' : ''}`}
+                  className={`apex-press flex min-h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2.5 text-[11px] transition-all ${
+                    selected
+                      ? 'liquid-glass-subtle font-bold text-foreground ring-1 ring-[var(--pastel-butter)]/60'
+                      : 'border border-transparent font-medium text-muted-foreground hover:text-foreground'
+                  }`}
                 >
-                  <span className="apex-accent-swatch" style={{ background: accent.color }}>{selected && <Check size={14} color={accent.fg} strokeWidth={3} />}</span>
+                  <span
+                    className={`grid h-7 w-7 place-items-center rounded-full shadow-sm transition-transform ${
+                      selected ? 'scale-110 ring-2 ring-white/30' : ''
+                    }`}
+                    style={{ background: accent.color }}
+                  >
+                    {selected && <Check size={14} color={accent.fg} strokeWidth={3} />}
+                  </span>
                   <span>{accent.label}</span>
                 </button>
               );
@@ -384,46 +443,84 @@ export default function Profile() {
         <div className="mt-4">
           <p className="mb-2 text-xs font-medium text-muted-foreground">Workout illustration style</p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => update({ workoutVisualMode: 'badge' })} aria-pressed={(settings.workoutVisualMode || 'badge') === 'badge'} className={`p-3 rounded-xl border text-left transition-all ${(settings.workoutVisualMode || 'badge') === 'badge' ? 'border-brand bg-card shadow-sm ring-1 ring-brand/30' : 'border-border bg-card/40 opacity-75 hover:opacity-100'}`}>
+            <button
+              type="button"
+              onClick={() => update({ workoutVisualMode: 'badge' })}
+              aria-pressed={(settings.workoutVisualMode || 'badge') === 'badge'}
+              className={`apex-press rounded-2xl p-3.5 text-left transition-all ${
+                (settings.workoutVisualMode || 'badge') === 'badge'
+                  ? 'border border-[var(--pastel-butter)]/70 bg-[var(--pastel-butter)]/15 shadow-sm'
+                  : 'liquid-glass-subtle opacity-80 hover:opacity-100'
+              }`}
+            >
               <span className="block text-sm font-semibold">Hero Badge</span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5">High-contrast card beside title</span>
+              <span className="mt-0.5 block text-[11px] text-muted-foreground">High-contrast card beside title</span>
             </button>
-            <button type="button" onClick={() => update({ workoutVisualMode: 'watermark' })} aria-pressed={settings.workoutVisualMode === 'watermark'} className={`p-3 rounded-xl border text-left transition-all ${settings.workoutVisualMode === 'watermark' ? 'border-brand bg-card shadow-sm ring-1 ring-brand/30' : 'border-border bg-card/40 opacity-75 hover:opacity-100'}`}>
+            <button
+              type="button"
+              onClick={() => update({ workoutVisualMode: 'watermark' })}
+              aria-pressed={settings.workoutVisualMode === 'watermark'}
+              className={`apex-press rounded-2xl p-3.5 text-left transition-all ${
+                settings.workoutVisualMode === 'watermark'
+                  ? 'border border-[var(--pastel-butter)]/70 bg-[var(--pastel-butter)]/15 shadow-sm'
+                  : 'liquid-glass-subtle opacity-80 hover:opacity-100'
+              }`}
+            >
               <span className="block text-sm font-semibold">Watermark</span>
-              <span className="block text-[11px] text-muted-foreground mt-0.5">Graphic behind exercise title</span>
+              <span className="mt-0.5 block text-[11px] text-muted-foreground">Graphic behind exercise title</span>
             </button>
           </div>
         </div>
       </SettingsSection>
 
       <SettingsSection icon={Wrench} title="Tools" subtitle="Utilities for building your own training sessions.">
-        <button type="button" onClick={() => navigate('/build')} className="apex-settings-action">
-          <span className="apex-action-icon"><Dumbbell size={17} /></span>
+        <button
+          type="button"
+          onClick={() => navigate('/build')}
+          className="liquid-glass-subtle apex-press flex min-h-[64px] w-full items-center gap-3 rounded-2xl p-3 text-left transition-all hover:border-white/25"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--pastel-mint)]/20 text-foreground">
+            <Dumbbell size={17} />
+          </span>
           <span className="min-w-0 flex-1 text-left"><span className="block text-sm font-semibold">Routine builder</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Create and save a custom workout</span></span>
           <ChevronRight size={17} className="text-muted-foreground" />
         </button>
       </SettingsSection>
 
       <SettingsSection icon={Download} title="Data & backups" subtitle="Your training data lives in this browser. Export a backup before changing devices or clearing site data.">
-        <button type="button" onClick={doExport} disabled={exporting} className="apex-settings-action">
-          <span className="apex-action-icon"><Download size={17} /></span>
+        <button
+          type="button"
+          onClick={doExport}
+          disabled={exporting}
+          className="liquid-glass-subtle apex-press flex min-h-[64px] w-full items-center gap-3 rounded-2xl p-3 text-left transition-all hover:border-white/25 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--pastel-butter)]/20 text-foreground">
+            <Download size={17} />
+          </span>
           <span className="min-w-0 flex-1 text-left"><span className="block text-sm font-semibold">{exporting ? 'Preparing backup…' : 'Export backup'}</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Download your workouts and settings as JSON</span></span>
           <ChevronRight size={17} className="text-muted-foreground" />
         </button>
         <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportFile} />
-        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={importing} className="apex-settings-action mt-2">
-          <span className="apex-action-icon"><Upload size={17} /></span>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={importing}
+          className="liquid-glass-subtle apex-press mt-2 flex min-h-[64px] w-full items-center gap-3 rounded-2xl p-3 text-left transition-all hover:border-white/25 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--pastel-pink)]/20 text-foreground">
+            <Upload size={17} />
+          </span>
           <span className="min-w-0 flex-1 text-left"><span className="block text-sm font-semibold">{importing ? 'Importing backup…' : 'Restore backup'}</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Replace local data with a previous backup</span></span>
           <ChevronRight size={17} className="text-muted-foreground" />
         </button>
-        <button type="button" onClick={doClear} disabled={clearing} className="apex-settings-danger mt-3">
+        <button type="button" onClick={doClear} disabled={clearing} className="apex-settings-danger apex-press mt-3 rounded-xl hover:bg-destructive/10">
           <Trash2 size={16} /> {clearing ? 'Clearing data…' : 'Clear all local data'}
         </button>
       </SettingsSection>
 
-      <div className="mt-8 flex items-center justify-between border-t border-border/70 pt-4 text-[10px] text-muted-foreground">
-        <span>APEX · PERSONAL CALISTHENICS</span>
-        <span>OFFLINE-FIRST</span>
+      <div className="mt-8 flex items-center justify-between border-t border-border/50 pt-4 text-[11px] text-muted-foreground/80">
+        <span>APEX · Personal Calisthenics</span>
+        <span>Offline-first</span>
       </div>
     </div>
   );
@@ -433,23 +530,40 @@ function SettingsSection({ icon: Icon, title, subtitle, children }) {
   return (
     <section className="apex-settings-section">
       <div className="mb-3 flex items-start gap-3">
-        <span className="apex-settings-section-icon"><Icon size={16} /></span>
+        <span className="liquid-glass-subtle grid h-9 w-9 shrink-0 place-items-center rounded-xl text-foreground">
+          <Icon size={16} />
+        </span>
         <div className="min-w-0">
           <h2 className="text-sm font-bold tracking-tight">{title}</h2>
           <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{subtitle}</p>
         </div>
       </div>
-      <div className="apex-settings-card">{children}</div>
+      <div className="liquid-glass rounded-[22px] p-4 sm:p-[18px]">{children}</div>
     </section>
   );
 }
 
 function UnitToggle({ value, onChange }) {
   return (
-    <div className="apex-unit-toggle" aria-label="Weight unit">
-      {['kg', 'lb'].map((unit) => (
-        <button key={unit} type="button" onClick={() => onChange(unit)} aria-pressed={value === unit} className={value === unit ? 'is-selected' : ''}>{unit}</button>
-      ))}
+    <div className="liquid-glass-subtle flex h-12 items-center gap-1 rounded-xl p-1" aria-label="Weight unit">
+      {['kg', 'lb'].map((unit) => {
+        const selected = value === unit;
+        return (
+          <button
+            key={unit}
+            type="button"
+            onClick={() => onChange(unit)}
+            aria-pressed={selected}
+            className={`apex-press h-full min-w-[44px] rounded-lg text-xs font-bold uppercase transition-colors ${
+              selected
+                ? 'bg-[var(--pastel-butter)] text-[var(--pastel-ink)] shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {unit}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -462,7 +576,7 @@ function ToggleRow({ label, description, value, onChange, icon: Icon = Check }) 
       aria-checked={!!value}
       aria-label={`${label}: ${value ? 'On' : 'Off'}`}
       onClick={() => onChange(!value)}
-      className="apex-toggle-row"
+      className="apex-toggle-row apex-press"
     >
       <span className="apex-toggle-icon" aria-hidden="true"><Icon size={16} /></span>
       <span className="min-w-0 flex-1 text-left">
@@ -478,10 +592,19 @@ function ToggleRow({ label, description, value, onChange, icon: Icon = Check }) 
 
 function ThemeOption({ label, selected, icon: Icon, onClick }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={selected} className={`apex-theme-option ${selected ? 'is-selected' : ''}`}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`apex-press flex h-12 items-center gap-2.5 rounded-xl px-3.5 text-left text-xs transition-all ${
+        selected
+          ? 'border border-[var(--pastel-pink)] bg-[var(--pastel-pink)] font-bold text-[var(--pastel-ink)] shadow-sm'
+          : 'liquid-glass-subtle font-semibold text-muted-foreground hover:text-foreground'
+      }`}
+    >
       <Icon size={17} />
       <span>{label}</span>
-      {selected && <Check size={14} className="ml-auto" />}
+      {selected && <Check size={14} strokeWidth={2.5} className="ml-auto" />}
     </button>
   );
 }

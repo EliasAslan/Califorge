@@ -8,14 +8,15 @@ export default function PhaseHistoryWidget({ sessions, currentWeek, programId, o
   const peak = max > 0 ? weeks.find((w) => w.sets === max) : null;
 
   return (
-    <div className={`h-[200px] min-h-[200px] rounded-2xl border border-border bg-card/50 p-3.5 sm:p-5 flex flex-col ${className || ''}`}>
+    <div className={`h-[200px] min-h-[200px] rounded-2xl liquid-glass overflow-hidden p-3.5 sm:p-5 flex flex-col ${className || ''}`}>
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-white/35 via-white/15 to-transparent" />
       <div className="flex items-center justify-between mb-2.5">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold">Cycle volume</p>
+          <p className="text-[11px] text-muted-foreground font-medium">Cycle volume</p>
           <p className="text-sm font-semibold mt-0.5">Sets logged each week</p>
         </div>
         {peak && (
-          <span className="text-xs text-muted-foreground">
+          <span className="liquid-glass-subtle rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
             Peak <span className="font-bold tnum ml-1 text-foreground">W{peak.week}</span>
           </span>
         )}
@@ -30,7 +31,7 @@ export default function PhaseHistoryWidget({ sessions, currentWeek, programId, o
             <button
               key={w.week}
               onClick={() => onWeekClick(w.week)}
-              className="flex-1 flex flex-col items-center gap-2 h-full justify-end group"
+              className="flex-1 flex flex-col items-center gap-2 h-full justify-end group apex-press"
             >
               <span className="text-[10px] font-bold tnum" style={{ color: w.sets ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground) / 0.5)' }}>
                 {w.sets || ''}
@@ -42,12 +43,13 @@ export default function PhaseHistoryWidget({ sessions, currentWeek, programId, o
                   height: `${empty ? 8 : Math.max(12, h)}%`,
                   borderRadius: radii[w.week - 1],
                   background: w.isCurrent
-                    ? 'hsl(var(--foreground))'
+                    ? 'var(--pastel-butter)'
                     : w.sets
-                    ? 'hsl(var(--muted-foreground) / 0.5)'
+                    ? 'var(--pastel-pink)'
                     : 'transparent',
                   border: empty && !w.isCurrent ? '1.5px dashed hsl(var(--border))' : 'none',
-                  opacity: empty && !w.isCurrent ? 0.7 : 1,
+                  opacity: empty && !w.isCurrent ? 0.7 : w.isCurrent ? 1 : 0.72,
+                  boxShadow: w.isCurrent ? '0 0 14px rgba(242, 240, 168, 0.28)' : 'none',
                 }}
               />
               <span className="text-[10px] font-semibold tnum" style={{ color: w.isCurrent ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}>
