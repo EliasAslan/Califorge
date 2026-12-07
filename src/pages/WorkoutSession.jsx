@@ -7,7 +7,7 @@ import {
 import { categoryColor, getExercise, LIBRARY_EXERCISES, MODES } from '@/lib/programData';
 import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
 import {
-  formatTarget, getLastPerformance, formatLastPerformance, formatClock, getRepRecommendation, applyLoadToExerciseSets,
+  getLastPerformance, formatLastPerformance, formatClock, getRepRecommendation, applyLoadToExerciseSets,
 } from '@/lib/trainingLogic';
 import {
   loadActiveSession, saveActiveSession, clearActiveSession, loadWorkoutLayout, saveWorkoutLayout,
@@ -965,7 +965,7 @@ export default function WorkoutSession() {
         {!isRest && (
           <p className="mt-0.5 text-[10px] font-medium tabular-nums text-[var(--console-steel)]">
             {doneSets} of {totalSets} sets
-            {session.mode && session.mode !== 'full' ? ` (${MODES[session.mode]?.label})` : ''}
+            {session.mode !== 'full' && MODES[session.mode]?.label ? ` (${MODES[session.mode].label})` : ''}
           </p>
         )}
       </div>
@@ -1481,11 +1481,8 @@ export default function WorkoutSession() {
               )}
             </div>
 
+            {(lastPerf || nextLoad) && (
             <div className={`console-readout-row ${visualMode === 'watermark' && cur.sets.length <= 1 ? 'is-spaced' : ''}`}>
-              <div className="console-readout-cell">
-                <span className="console-readout-label">Target</span>
-                <span className="console-readout-value">{exDef ? formatTarget(exDef) : '—'}</span>
-              </div>
               {lastPerf && (
                 <div className="console-readout-cell">
                   <span className="console-readout-label">Last</span>
@@ -1499,6 +1496,7 @@ export default function WorkoutSession() {
                 </div>
               )}
             </div>
+            )}
           </section>
 
           <section className="console-input">
@@ -1519,10 +1517,6 @@ export default function WorkoutSession() {
           </section>
 
           <section className="console-tools" aria-label="Session tools">
-            <div className="console-tools-heading">
-              <span>Session tools</span>
-              <span>{lastPerf ? `Last time: ${lastPerf}` : 'First time logging this exercise'}</span>
-            </div>
             {rec?.text && (
               <p className="console-tools-coach">
                 <Info size={13} aria-hidden="true" />

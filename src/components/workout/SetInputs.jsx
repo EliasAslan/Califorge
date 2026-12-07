@@ -11,12 +11,13 @@ const formatRange = (target) => {
 };
 
 // Big tappable value. Before anything is logged it shows the target, dimmed,
-// so the field reads as "aim for this, tap to log".
+// so the field reads as "aim for this, tap to log". Once logged, the label
+// keeps the target so it is not lost.
 function Readout({ label, value, unit = '', target = null, onOpen, compact = false }) {
   const goal = formatRange(target);
   return (
     <button type="button" onClick={onOpen} className="block w-full text-left">
-      <span className="console-field-label">{value == null && goal ? `${label} · tap to log` : label}</span>
+      <span className="console-field-label">{!goal ? label : value == null ? `${label} target · tap to log` : `${label} · target ${goal}${unit}`}</span>
       <span className={compact ? 'console-value-compact' : 'console-value'}>
         {value == null ? (
           <span className="console-value-placeholder">
