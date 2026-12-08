@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ConsoleSheet from '@/components/workout/ConsoleSheet';
-import { haptic } from '@/lib/workoutFeedback';
+import { haptic, HAPTIC_INTENSITIES, getHapticIntensity, previewHaptic } from '@/lib/workoutFeedback';
+import { loadSettings, saveSettings } from '@/lib/storage';
 
 const ITEM_H = 44;
 const VISIBLE_ROWS = 7;
@@ -38,10 +39,12 @@ export default function WheelSheet({
   const draftRef = useRef(value ?? seed ?? min);
   const lastIndexRef = useRef(-1);
   const previousStepRef = useRef(step);
+  const initializingRef = useRef(false);
 
   const [draft, setDraft] = useState(value ?? seed ?? min);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
+  const [hapticLevel, setHapticLevel] = useState(() => (loadSettings().interfaceHaptics ? getHapticIntensity() : 'off'));
 
   draftRef.current = draft;
 
@@ -76,24 +79,37 @@ export default function WheelSheet({
   useEffect(() => {
     if (!open) return undefined;
     const initial = roundTo(value ?? seed ?? min, step, min, max);
+    const targetIdx = indexFor(initial);
     setDraft(initial);
     setTyping(false);
-    lastIndexRef.current = indexFor(initial);
+    setHapticLevel(loadSettings().interfaceHaptics ? getHapticIntensity() : 'off');
+    lastIndexRef.current = targetIdx;
+    initializingRef.current = true;
     let cancelled = false;
     let timer = 0;
+    let releaseTimer = 0;
     const centre = (attempt) => {
       if (cancelled) return;
       const element = scrollRef.current;
-      if (element) {
-        element.scrollTop = indexFor(initial) * ITEM_H;
+      if (element && element.clientHeight > 0) {
+        element.scrollTop = targetIdx * ITEM_H;
+        releaseTimer = setTimeout(() => {
+          if (!cancelled) {
+            if (scrollRef.current) scrollRef.current.scrollTop = targetIdx * ITEM_H;
+            initializingRef.current = false;
+          }
+        }, 120);
         return;
       }
-      if (attempt < 10) timer = setTimeout(() => centre(attempt + 1), 40);
+      if (attempt < 12) timer = setTimeout(() => centre(attempt + 1), 35);
+      else initializingRef.current = false;
     };
     centre(0);
     return () => {
       cancelled = true;
+      initializingRef.current = false;
       clearTimeout(timer);
+      clearTimeout(releaseTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -114,6 +130,7 @@ export default function WheelSheet({
   }, []);
 
   const handleScroll = () => {
+    if (initializingRef.current) return;
     if (settleRef.current) clearTimeout(settleRef.current);
     const element = scrollRef.current;
     if (element && values.length > 0) {
@@ -184,11 +201,27 @@ export default function WheelSheet({
   };
 
   const selectedIndex = indexFor(draft);
-  const usablePresets = presets.filter((preset) => preset && Number.isFinite(preset.value));
+  const usablePresets = presets
+    .map((preset) => (typeof preset === 'number'
+      ? { label: `${formatNumber(preset)}${unit ? ` ${unit}` : ''}`, value: preset }
+      : preset))
+    .filter((preset) => preset && Number.isFinite(preset.value));
+
+  const chooseHapticLevel = (levelId) => {
+    setHapticLevel(levelId);
+    const currentSettings = loadSettings();
+    saveSettings({
+      ...currentSettings,
+      interfaceHaptics: levelId !== 'off',
+      hapticIntensity: levelId === 'off' ? (currentSettings.hapticIntensity || 'medium') : levelId,
+    });
+    previewHaptic(levelId, 'tick');
+  };
 
   // Read the wheel position directly so a fast flick + tap can't commit the
   // value from one row ago while the debounce is still settling.
   function currentValue() {
+    if (initializingRef.current) return draftRef.current;
     const element = scrollRef.current;
     if (!element) return draftRef.current;
     const index = Math.max(0, Math.min(values.length - 1, Math.round(element.scrollTop / ITEM_H)));
@@ -196,6 +229,7 @@ export default function WheelSheet({
   }
 
   const commit = () => {
+    haptic('confirm');
     onCommit?.(currentValue());
     onOpenChange(false);
   };
@@ -326,6 +360,23 @@ export default function WheelSheet({
           ))}
         </div>
       )}
+
+      <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--console-line)] pt-3">
+        <span className="mr-auto text-[11px] font-semibold text-[var(--console-steel)]">
+          Vibration
+        </span>
+        {HAPTIC_INTENSITIES.map((level) => (
+          <button
+            key={level.id}
+            type="button"
+            onClick={() => chooseHapticLevel(level.id)}
+            aria-pressed={hapticLevel === level.id}
+            className={`console-chip min-w-[42px] px-2.5 text-[11px] ${hapticLevel === level.id ? 'is-on' : ''}`}
+          >
+            {level.label}
+          </button>
+        ))}
+      </div>
     </ConsoleSheet>
   );
 }

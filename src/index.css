@@ -1204,3 +1204,39 @@ html.theme-light .apex-segment button[aria-pressed="true"] { background: #fff; b
     transition: none !important;
   }
 }
+
+
+/* =========================================================
+   SEMANTIC COLOR GRADING SYSTEM (Matte, Non-Neon)
+   ========================================================= */
+:root {
+  --grade-novice: #9E98B3;
+  --grade-building: #B8D8EB;
+  --grade-solid: #C6E2CF;
+  --grade-strong: #F2F0A8;
+  --grade-elite: #F8CBE2;
+  --grade-caution: #E9A8B3;
+}
+
+html.theme-light {
+  --grade-novice: #6F6A82;
+  --grade-building: #3B6F8F;
+  --grade-solid: #2E6F4E;
+  --grade-strong: #8F7617;
+  --grade-elite: #9A3F6E;
+  --grade-caution: #B03F52;
+  --pastel-butter: #EFE992;
+  --pastel-pink: #F5BDD8;
+  --pastel-mint: #CBE4DF;
+}
+
+.grade-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}

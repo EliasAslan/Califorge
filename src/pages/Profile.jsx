@@ -8,7 +8,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { loadSettings, saveSettings, loadActiveSession, loadAllProgramWeeks, loadProgramCycleStarts, restoreLocalState, clearLocalData } from '@/lib/storage';
-import { COUNTDOWN_SOUNDS, previewRestCountdownSound, previewNotificationSound } from '@/lib/workoutFeedback';
+import { COUNTDOWN_SOUNDS, HAPTIC_INTENSITIES, previewHaptic, previewRestCountdownSound, previewNotificationSound } from '@/lib/workoutFeedback';
 import { requestNotificationPermission, getNotificationPermission, fireSessionReminder } from '@/lib/sessionReminders';
 import { PROGRAM_LIST } from '@/lib/programData';
 import { ACCENT_LIST, applyAppearance } from '@/lib/appearance';
@@ -274,7 +274,22 @@ export default function Profile() {
         </div>
         <ToggleRow label="Rest timer vibration" value={settings.restVibration} onChange={(value) => update({ restVibration: value })} />
         <ToggleRow label="Interface sounds" value={settings.interfaceSound} onChange={(value) => update({ interfaceSound: value })} />
-        <ToggleRow label="Haptics" value={settings.interfaceHaptics} onChange={(value) => update({ interfaceHaptics: value })} />
+        <ToggleRow label="Haptics" value={settings.interfaceHaptics} onChange={(value) => { update({ interfaceHaptics: value }); if (value) previewHaptic(settings.hapticIntensity || 'medium', 'selection'); }} />
+        <div className="apex-row">
+          <span className="apex-row-label">Vibration strength</span>
+          <Segment
+            label="Vibration strength"
+            value={settings.interfaceHaptics ? (settings.hapticIntensity || 'medium') : 'off'}
+            options={HAPTIC_INTENSITIES.map((item) => ({ value: item.id, label: item.label }))}
+            onChange={(id) => {
+              update({
+                interfaceHaptics: id !== 'off',
+                hapticIntensity: id === 'off' ? (settings.hapticIntensity || 'medium') : id,
+              });
+              previewHaptic(id, 'confirm');
+            }}
+          />
+        </div>
       </Group>
 
       <Group label="Appearance">

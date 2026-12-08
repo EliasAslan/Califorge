@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { triggerFeedback } from '@/lib/workoutFeedback';
+import { haptic, triggerFeedback } from '@/lib/workoutFeedback';
 import { ArrowRight, Check, ChevronDown, Flag, Play, Shuffle } from 'lucide-react';
 import { getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts, getSchedule, RECOVERY } from '@/lib/programData';
 import { routineMinutes, getWarmupItems, getCooldownItems, planSessionForTimeBudget } from '@/lib/routines';
@@ -11,6 +11,7 @@ import {
 } from '@/lib/storage';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
+import WheelSheet from '@/components/workout/WheelSheet';
 
 const DAY_SHORT = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MINUTE = 60 * 1000;
@@ -23,7 +24,7 @@ export default function Home() {
   const [week, setWeek] = useState(1);
   const [active, setActive] = useState(null);
   const [timeBudget, setTimeBudgetState] = useState(loadTimeBudget);
-  const [customMinutes, setCustomMinutes] = useState('');
+  const [timeSheetOpen, setTimeSheetOpen] = useState(false);
   const [workoutOverride, setWorkoutOverride] = useState(null);
   const [customWorkoutOverride, setCustomWorkoutOverride] = useState(null);
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
@@ -178,7 +179,7 @@ export default function Home() {
 
       {/* ── Session clock: what, how long, done by when ── */}
       {mode === 'planned' && (
-        <section aria-label="Today's session" className="surface mt-6 rounded-3xl p-5">
+        <section aria-label="Today's session" className="liquid-glass mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label">
               {isOptional ? 'Your pick for today' : `Today · ${recommendation?.scheduledDay || 'Planned'}`}
@@ -195,9 +196,12 @@ export default function Home() {
           {workout.subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{workout.subtitle}</p>}
 
           <div className="mt-6 flex items-end justify-between gap-3">
-            <BigFigure label="Session" value={`${warmupMin + timePlan.estimatedMinutes + cooldownMin}`} unit="min" />
+            <BigFigure label="Total session" value={`~${warmupMin + timePlan.estimatedMinutes + cooldownMin}`} unit="min" />
             <BigFigure label="Done by" value={formatTime(planned.end)} align="right" />
           </div>
+          <p className="mt-2 text-[11px] text-muted-foreground tabular-nums">
+            {warmupMin}m warm-up · {timePlan.estimatedMinutes}m workout · {cooldownMin}m cooldown
+          </p>
 
           <div className="mt-5">
             <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Training time">
@@ -207,7 +211,7 @@ export default function Home() {
                   <button
                     key={minutes}
                     type="button"
-                    onClick={() => { setTimeBudget(minutes); setCustomMinutes(''); }}
+                    onClick={() => { haptic('selection'); setTimeBudget(minutes); }}
                     aria-pressed={selected}
                     className={`apex-press h-10 rounded-xl text-[13px] font-semibold tabular-nums ${
                       selected ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
@@ -217,23 +221,16 @@ export default function Home() {
                   </button>
                 );
               })}
-              <label className={`flex h-10 items-center justify-center rounded-xl px-1.5 ${
-                !isPreset ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground'
-              }`}>
-                <input
-                  aria-label="Custom minutes"
-                  type="number"
-                  inputMode="numeric"
-                  min="10"
-                  max="120"
-                  placeholder={isPreset ? 'Other' : `${timeBudget}′`}
-                  value={customMinutes}
-                  onChange={(event) => setCustomMinutes(event.target.value)}
-                  onBlur={() => { if (customMinutes) setTimeBudget(customMinutes); setCustomMinutes(''); }}
-                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-                  className="w-full min-w-0 bg-transparent text-center text-[13px] font-semibold tabular-nums outline-none placeholder:text-current"
-                />
-              </label>
+              <button
+                type="button"
+                onClick={() => { haptic('selection'); setTimeSheetOpen(true); }}
+                aria-pressed={!isPreset}
+                className={`apex-press h-10 rounded-xl px-1.5 text-[13px] font-semibold tabular-nums ${
+                  !isPreset ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {isPreset ? 'Other' : `${timeBudget}′`}
+              </button>
             </div>
           </div>
           <PrimaryButton onClick={startWorkout} disabled={!exerciseIds.length}>
@@ -243,7 +240,7 @@ export default function Home() {
       )}
 
       {mode === 'active' && (
-        <section aria-label="Session in progress" className="surface mt-6 rounded-3xl p-5">
+        <section aria-label="Session in progress" className="liquid-glass mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label flex items-center gap-2">
               <LiveDot paused={active.paused} />
@@ -268,7 +265,7 @@ export default function Home() {
       )}
 
       {mode === 'done' && (
-        <section aria-label="Done for today" className="surface mt-6 rounded-3xl p-5">
+        <section aria-label="Done for today" className="liquid-glass mt-6 rounded-3xl p-5">
           <p className="apex-label flex items-center gap-2">
             <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)]"><Check size={10} strokeWidth={3.5} /></span>
             Done for today
@@ -288,7 +285,7 @@ export default function Home() {
       )}
 
       {mode === 'rest' && (
-        <section aria-label="Rest day" className="surface mt-6 rounded-3xl p-5">
+        <section aria-label="Rest day" className="liquid-glass mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label">Planned recovery</p>
             <SwapButton label="Train anyway" open={showWorkoutOptions} onClick={() => setShowWorkoutOptions((v) => !v)} />
@@ -297,12 +294,38 @@ export default function Home() {
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
             Muscles grow between sessions.{workout ? <> Next up: <span className="font-semibold text-foreground">{workout.name}</span>{recommendation?.nextWorkoutDay ? ` on ${recommendation.nextWorkoutDay}` : ''}.</> : null}
           </p>
+          <div className="mt-6 flex items-end justify-between gap-3">
+            <BigFigure label="Recovery" value={`${routineMinutes(RECOVERY)}`} unit="min" />
+            {workout && (
+              <BigFigure
+                label="Next up"
+                value={recommendation?.nextWorkoutDay ? recommendation.nextWorkoutDay.slice(0, 3) : 'Plan'}
+                align="right"
+              />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowWorkoutOptions((v) => !v)}
+            className="apex-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--pastel-mint)] text-[14px] font-bold text-[#1E1A2E]"
+          >
+            {showWorkoutOptions ? 'Hide workouts' : 'Train anyway · Pick a workout'}
+          </button>
         </section>
       )}
 
       {mode === 'empty' && (
-        <section className="surface mt-6 rounded-3xl p-5 text-sm text-muted-foreground">
-          No workout is scheduled. Pick one below or check your <Link to="/plan" className="font-semibold text-foreground underline underline-offset-4">plan</Link>.
+        <section aria-label="No workout scheduled" className="liquid-glass mt-6 rounded-3xl p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="apex-label">Open day</p>
+            <Link to="/plan" className="text-[12px] font-semibold text-muted-foreground hover:text-foreground">
+              View plan <ArrowRight size={12} className="ml-0.5 inline" />
+            </Link>
+          </div>
+          <h2 className="mt-1 text-[1.75rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Nothing scheduled</h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Pick any session below to train today, or take it as a recovery day.
+          </p>
         </section>
       )}
 
@@ -327,22 +350,34 @@ export default function Home() {
             {mode === 'planned' && (
               <>
                 {warmupItems.length > 0 && (
-                  <Stop
+                  <ChecklistStop
                     time={formatTime(planned.warmup)}
                     state={warmupDone ? 'done' : 'current'}
                     title="Warm-up"
                     meta={`${warmupMin} min · ${countDone(warmupItems, warmup)}/${warmupItems.length}`}
-                  >
-                    <ChecklistBody items={warmupItems} state={warmup} defaultOpen={!warmupDone} />
-                  </Stop>
+                    items={warmupItems}
+                    checklistState={warmup}
+                    defaultOpen={!warmupDone}
+                  />
                 )}
                 <Stop
                   time={formatTime(planned.workout)}
                   state={warmupDone || !warmupItems.length ? 'current' : 'next'}
                   title={workout.name}
                   meta={`~${timePlan.estimatedMinutes} min · ${exerciseIds.length} exercises`}
+                  hideRail
                 >
                   <Lineup plan={timePlan.exercisePlan} />
+                  {(warmupDone || !warmupItems.length) && (
+                    <button
+                      type="button"
+                      onClick={startWorkout}
+                      disabled={!exerciseIds.length}
+                      className="apex-press animate-drawer mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] text-[14px] font-bold text-[var(--brand-fg)] disabled:opacity-50"
+                    >
+                      <Play size={14} fill="currentColor" /> Start workout
+                    </button>
+                  )}
                 </Stop>
                 {cooldownItems.length > 0 && (
                   <Stop time={formatTime(planned.cooldown)} state="next" title="Cooldown" meta={`${cooldownMin} min`} />
@@ -383,33 +418,56 @@ export default function Home() {
                   meta={`${completedCount(todaySession)} sets · ${formatDuration(todaySession.durationSec) || '—'}`}
                 />
                 {cooldownItems.length > 0 && (
-                  <Stop
+                  <ChecklistStop
                     time={formatTime(doneTimes.cooldown)}
                     state={cooldownItems.every((item) => cooldown.completed.includes(routineItemKey(item))) ? 'done' : 'current'}
                     title="Cooldown"
                     meta={`${cooldownMin} min · pick one or two`}
-                  >
-                    <ChecklistBody items={cooldownItems} state={cooldown} defaultOpen />
-                  </Stop>
+                    items={cooldownItems}
+                    checklistState={cooldown}
+                    defaultOpen
+                  />
                 )}
                 <Stop time={formatTime(doneTimes.end)} state="finish" title="Recover & refuel" meta="Protein, water, sleep" last />
               </>
             )}
 
             {mode === 'rest' && (
-              <Stop
-                time={formatTime(t0)}
-                state={RECOVERY.every((item) => recovery.completed.includes(routineItemKey(item))) ? 'done' : 'current'}
-                title="Recovery flow"
-                meta={`${routineMinutes(RECOVERY)} min · ${countDone(RECOVERY, recovery)}/${RECOVERY.length}`}
-                last
-              >
-                <ChecklistBody items={RECOVERY} state={recovery} defaultOpen />
-              </Stop>
+              <>
+                <ChecklistStop
+                  time={formatTime(t0)}
+                  state={RECOVERY.every((item) => recovery.completed.includes(routineItemKey(item))) ? 'done' : 'current'}
+                  title="Recovery flow"
+                  meta={`${routineMinutes(RECOVERY)} min · ${countDone(RECOVERY, recovery)}/${RECOVERY.length}`}
+                  items={RECOVERY}
+                  checklistState={recovery}
+                  defaultOpen
+                />
+                <Stop
+                  time={formatTime(t0 + routineMinutes(RECOVERY) * MINUTE)}
+                  state="finish"
+                  title="Rest & refuel"
+                  meta="Hydrate, stretch, sleep"
+                  last
+                />
+              </>
             )}
           </ol>
         </section>
       )}
+      <WheelSheet
+        open={timeSheetOpen}
+        onOpenChange={setTimeSheetOpen}
+        title="Session time"
+        description="Warm-up, workout, and cooldown fit your time."
+        unit="min"
+        value={timeBudget}
+        min={10}
+        max={120}
+        step={1}
+        presets={[15, 25, 40, 60, 75, 90]}
+        onCommit={(value) => setTimeBudget(value)}
+      />
     </div>
   );
 }
@@ -454,61 +512,92 @@ function BigFigure({ label, value, unit, align = 'left' }) {
 }
 
 // One stop on the run sheet: clock time · node on the rail · content.
-function Stop({ time, state, title, meta, last = false, children }) {
+function Stop({ time, state, title, meta, last = false, hideRail = false, children }) {
   const railColor = state === 'done'
     ? 'color-mix(in srgb, var(--success) 55%, transparent)'
     : 'hsl(var(--border))';
   return (
-    <li className="grid grid-cols-[44px_28px_minmax(0,1fr)] gap-x-2">
-      <span className={`pt-[3px] text-right text-[12px] tabular-nums ${state === 'current' ? 'font-bold text-foreground' : 'font-semibold text-muted-foreground'}`}>
-        {time}
-      </span>
-      <span className="relative flex justify-center">
-        {!last && <span aria-hidden="true" className="absolute bottom-0 top-7 w-[2px] rounded-full" style={{ background: railColor }} />}
-        <StopNode state={state} />
-      </span>
-      <div className={`min-w-0 ${last ? 'pb-1' : 'pb-6'}`}>
-        <p className={`text-[15px] font-bold leading-tight ${state === 'next' || state === 'finish' ? 'text-muted-foreground' : 'text-foreground'}`}>{title}</p>
-        {meta && <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{meta}</p>}
-        {children}
+    <li className={last ? '' : 'pb-5'}>
+      <div className="grid grid-cols-[56px_28px_minmax(0,1fr)] gap-x-2">
+        <span className={`whitespace-nowrap pt-[3px] text-right text-[11.5px] tabular-nums ${state === 'current' ? 'font-bold text-foreground' : 'font-semibold text-muted-foreground'}`}>
+          {time}
+        </span>
+        <span className="relative flex justify-center">
+          {!last && !hideRail && (
+            <span aria-hidden="true" className="absolute -bottom-5 top-7 w-[2px] rounded-full transition-opacity duration-200" style={{ background: railColor }} />
+          )}
+          <StopNode state={state} />
+        </span>
+        <div className="min-w-0">
+          <p className={`text-[15px] font-bold leading-snug tracking-[-0.01em] ${state === 'next' || state === 'finish' ? 'text-muted-foreground' : 'text-foreground'}`}>{title}</p>
+          {meta && <p className="mt-0.5 truncate text-[12px] text-muted-foreground">{meta}</p>}
+        </div>
       </div>
+      {children && (
+        <div className="mt-2">
+          {children}
+        </div>
+      )}
     </li>
+  );
+}
+
+function ChecklistStop({ time, state, title, meta, items, checklistState, defaultOpen = false, last = false }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const allDone = items?.length > 0 && items.every((item) => checklistState.completed.includes(routineItemKey(item)));
+  const prevAllDone = React.useRef(allDone);
+
+  useEffect(() => {
+    if (!prevAllDone.current && allDone && open) {
+      haptic('stepComplete');
+      const timer = setTimeout(() => setOpen(false), 220);
+      prevAllDone.current = allDone;
+      return () => clearTimeout(timer);
+    }
+    prevAllDone.current = allDone;
+    return undefined;
+  }, [allDone, open]);
+
+  return (
+    <Stop time={time} state={state} title={title} meta={meta} last={last} hideRail={open}>
+      <ChecklistBody items={items} state={checklistState} open={open} onToggleOpen={() => setOpen((v) => !v)} />
+    </Stop>
   );
 }
 
 function StopNode({ state }) {
   if (state === 'done') {
     return (
-      <span className="relative z-10 grid h-6 w-6 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)]">
-        <Check size={13} strokeWidth={3} />
+      <span className="relative z-10 mt-0.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)] transition-all duration-300">
+        <Check size={11} strokeWidth={3} />
       </span>
     );
   }
   if (state === 'current') {
     return (
       <span
-        className="relative z-10 grid h-6 w-6 place-items-center rounded-full bg-[var(--brand)]"
+        className="relative z-10 grid h-7 w-7 place-items-center rounded-full bg-[var(--brand)] transition-all duration-300"
         style={{ boxShadow: '0 0 0 4px color-mix(in srgb, var(--brand) 16%, transparent)' }}
       >
-        <span className="h-2 w-2 rounded-full bg-[var(--brand-fg)]" />
+        <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-fg)]" />
       </span>
     );
   }
   if (state === 'finish') {
     return (
-      <span className="relative z-10 grid h-6 w-6 place-items-center rounded-full bg-secondary text-muted-foreground">
-        <Flag size={12} />
+      <span className="relative z-10 grid h-5 w-5 place-items-center rounded-full bg-secondary text-muted-foreground transition-all duration-300">
+        <Flag size={11} />
       </span>
     );
   }
   return (
-    <span className="relative z-10 mt-[5px] h-3.5 w-3.5 rounded-full border-2 border-muted-foreground/40 bg-background" />
+    <span className="relative z-10 mt-[5px] h-3.5 w-3.5 rounded-full border-2 border-muted-foreground/40 bg-background transition-all duration-300" />
   );
 }
 
 function Lineup({ plan }) {
   return (
-    <ol className="mt-3 divide-y divide-border/70 border-y border-border/70">
+    <ol className="liquid-glass-subtle divide-y divide-border/50 rounded-2xl px-3.5 py-1">
       {plan.map((item) => {
         const exercise = getExercise(item.id);
         if (!exercise) return null;
@@ -526,29 +615,28 @@ function Lineup({ plan }) {
   );
 }
 
-function ChecklistBody({ items, state, defaultOpen = false }) {
-  const [open, setOpen] = useState(defaultOpen);
+function ChecklistBody({ items, state, open, onToggleOpen }) {
   if (!items?.length) return null;
   return (
-    <div className="mt-2">
+    <div>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={onToggleOpen}
         aria-expanded={open}
-        className="inline-flex items-center gap-1 text-[12px] font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center gap-1 pl-[100px] text-[12px] font-semibold text-muted-foreground hover:text-foreground"
       >
         {open ? 'Hide list' : 'Show list'}
-        <ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={13} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <ul className="animate-drawer mt-2 divide-y divide-border/70 border-y border-border/70">
+        <ul className="animate-drawer liquid-glass-subtle mt-2.5 divide-y divide-border/50 rounded-2xl px-4 py-1">
           {items.map((item) => {
             const key = routineItemKey(item);
             const checked = state.completed.includes(key);
             return (
               <li key={key}>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input type="checkbox" checked={checked} onChange={() => state.toggle(key)} className="peer sr-only" />
+                  <input type="checkbox" checked={checked} onChange={() => { haptic('check'); state.toggle(key); }} className="peer sr-only" />
                   <span
                     aria-hidden="true"
                     className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--brand)] ${

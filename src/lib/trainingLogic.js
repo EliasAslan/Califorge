@@ -2,6 +2,7 @@
 import {
   PHASES, getExercise, getWorkout, getModeExercises,
   getSchedule, getWeeks, getActiveProgramId, getProgramWorkouts,
+  getAdjacentProgressionExercise,
 } from './programData';
 import { loadCurrentWeek, saveCurrentWeek, loadCycleStartAt, loadSettings } from './storage';
 import { getExerciseAlternativeIds, isExerciseEquipmentAvailable, OPTIONAL_WORKOUT_EXERCISES } from './exerciseAdaptations';
@@ -244,15 +245,48 @@ const median = (values) => {
 };
 const sessionTimestamp = (session) => new Date(session.date || session.finishedAt || session.startedAt || 0).getTime();
 
-// Seconds of actual work in one set, from the prescription alone.
-const baseWorkSeconds = (exercise) => {
-  const sides = exercise.perSide ? 2 : 1;
-  if (exercise.type === 'hold') return midpoint(exercise.targetSec) * sides + 15;
-  if (exercise.type === 'reps_hold') return midpoint(exercise.targetReps) * SECONDS_PER_REP + (exercise.holdSec || 0) + 15;
-  if (exercise.type === 'weighted') return midpoint(exercise.targetReps) * SECONDS_PER_REP * sides + 25;
-  return midpoint(exercise.targetReps) * SECONDS_PER_REP * sides + 15;
+// Tempo per rep varies by movement complexity and loading: heavy compound or
+// weighted movements take slightly longer per rep than high-rep accessories.
+const repTempoSeconds = (exercise) => {
+  if (!exercise) return SECONDS_PER_REP;
+  if (exercise.type === 'weighted') return 3.6;
+  const maxReps = Array.isArray(exercise.targetReps) ? (exercise.targetReps[1] ?? exercise.targetReps[0]) : 8;
+  if (maxReps <= 5) return 4.2;
+  if (maxReps >= 14) return 2.6;
+  return SECONDS_PER_REP;
 };
-const restSeconds = (exercise) => exercise.restSec ?? DEFAULT_REST_SEC;
+
+// Accurate seconds of work + setup for a single set of a specific exercise.
+export const estimateSetSeconds = (exercise, overrideValue = null) => {
+  if (!exercise) return 0;
+  const sides = exercise.perSide ? 2 : 1;
+  const sideSwitch = exercise.perSide ? 10 : 0;
+  const tempo = repTempoSeconds(exercise);
+  if (exercise.type === 'hold') {
+    const sec = Number.isFinite(overrideValue) && overrideValue > 0 ? overrideValue : midpoint(exercise.targetSec);
+    return Math.round(sec * sides + sideSwitch + 14);
+  }
+  if (exercise.type === 'reps_hold') {
+    const reps = Number.isFinite(overrideValue) && overrideValue > 0 ? overrideValue : midpoint(exercise.targetReps);
+    return Math.round(reps * tempo + (exercise.holdSec || 0) + sideSwitch + 14);
+  }
+  if (exercise.type === 'weighted') {
+    const reps = Number.isFinite(overrideValue) && overrideValue > 0 ? overrideValue : midpoint(exercise.targetReps);
+    return Math.round(reps * tempo * sides + sideSwitch + 24);
+  }
+  const reps = Number.isFinite(overrideValue) && overrideValue > 0 ? overrideValue : midpoint(exercise.targetReps);
+  return Math.round(reps * tempo * sides + sideSwitch + 14);
+};
+
+// Seconds of actual work in one set, from the prescription alone.
+const baseWorkSeconds = (exercise) => estimateSetSeconds(exercise);
+const restSeconds = (exercise, timeBudgetMin = Infinity) => {
+  const base = exercise.restSec ?? DEFAULT_REST_SEC;
+  if (Number.isFinite(timeBudgetMin) && timeBudgetMin <= 18) {
+    return Math.max(45, Math.round(base * 0.82));
+  }
+  return base;
+};
 
 // Your own pace: the median time from one logged set to the next (rest plus
 // the next set), taken from the last few sessions of this exercise. Older
@@ -286,13 +320,13 @@ export const getPersonalExerciseSecondsPerSet = (exerciseId, sessions = []) => {
   return { seconds: median(samples), sampleCount: samples.length };
 };
 
-const estimateExerciseSeconds = (exercise, sets, timeBudgetMin = Infinity, sessions = []) => {
+export const estimateExerciseSeconds = (exercise, sets, timeBudgetMin = Infinity, sessions = []) => {
   if (!exercise || sets <= 0) return 0;
   if (isPracticeType(exercise.type)) {
     return Math.min(parseMin(exercise.durationMin), Number(timeBudgetMin) || Infinity) * 60;
   }
   const work = baseWorkSeconds(exercise);
-  const base = sets * work + (sets - 1) * restSeconds(exercise) + TRANSITION_SEC;
+  const base = sets * work + (sets - 1) * restSeconds(exercise, timeBudgetMin) + TRANSITION_SEC;
   const personal = getPersonalExerciseSecondsPerSet(exercise.id, sessions);
   if (!personal) return base;
   // Trust your own pace more with every session it is based on.
@@ -467,12 +501,13 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   }
 
   // When there is still room, build volume by adding sets to priority strength
-  // movements. We cap the increase at +2 sets/exercise to avoid runaway volume.
+  // movements. Cap increases to avoid runaway volume even on 90–120 min budgets.
   if (mode === 'full' && budget >= 40) {
+    const maxBonusSets = budget >= 70 ? 3 : 2;
     let changed = true;
     while (changed) {
       changed = false;
-      for (const candidate of selected.filter((item) => !isPractice(item) && item.sets < item.baseSets + 2)) {
+      for (const candidate of selected.filter((item) => !isPractice(item) && item.sets < Math.min(6, item.baseSets + maxBonusSets))) {
         const nextSets = candidate.sets + 1;
         const nextSeconds = estimateExerciseSeconds(candidate.exercise, nextSets, Infinity, context.sessions || []);
         const delta = nextSeconds - candidate.seconds;
@@ -709,41 +744,69 @@ export const getRepRecommendation = (exerciseId, sessions, week, programId, opti
   const targets = nextSetTargets(analysis);
   const field = metric.field;
   const targetText = `${targets.join(' · ')}${unit}`;
+  const minVal = Math.min(...analysis.values);
+  const maxVal = Math.max(...analysis.values);
+  const extremeOver = minVal >= analysis.hi + Math.max(4, Math.round(analysis.hi * 0.5));
+  const extremeUnder = maxVal < Math.max(1, Math.floor(analysis.lo * 0.6));
+  const highDropoff = analysis.values.length >= 2 && (maxVal - minVal) >= Math.max(4, Math.round(analysis.hi * 0.5));
+  const nextProgEx = getAdjacentProgressionExercise(exerciseId, 1);
+  const prevProgEx = getAdjacentProgressionExercise(exerciseId, -1);
 
   if (phaseKey === 'consolidation' && analysis.allTop) {
-    return { text: 'Consolidation — hold this level and keep every rep clean.', targets: analysis.values, field };
+    return { text: 'Consolidation — hold this level and keep every rep clean.', targets: analysis.values, field, grade: 'solid' };
   }
 
   if (ex.type === 'weighted') {
     const load = analysis.load;
+    if (extremeOver && analysis.allTop) {
+      const jump = load < 10 ? 2.5 : 5;
+      const next = Number((load + jump).toFixed(2));
+      return { text: `Way above range (${minVal}+). Jump to +${formatKg(next)} kg and rebuild from ${analysis.lo}.`, weight: next, grade: 'elite' };
+    }
     if (analysis.allTop) {
       const next = Number((load + (load < 10 ? 1.25 : 2.5)).toFixed(2));
-      return { text: `Every set hit ${analysis.hi}. Go +${formatKg(next)} kg and start at ${analysis.lo}.`, weight: next };
+      return { text: `Every set hit ${analysis.hi}. Go +${formatKg(next)} kg and start at ${analysis.lo}.`, weight: next, grade: 'strong' };
+    }
+    if (extremeUnder && load > 0) {
+      const lighter = roundTo125(load * 0.85);
+      return { text: `Far below target (${range}). Drop to +${formatKg(lighter)} kg for clean reps.`, weight: lighter, grade: 'caution' };
     }
     if (analysis.mostlyShort && load > 0) {
       const lighter = roundTo125(load * 0.9);
-      return { text: `Reps fell short. Drop to +${formatKg(lighter)} kg and build back to ${range}.`, weight: lighter };
+      return { text: `Reps fell short. Drop to +${formatKg(lighter)} kg and build back to ${range}.`, weight: lighter, grade: 'caution' };
     }
-    if (load <= 0) return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}).`, targets, field };
-    return { text: `Stay at +${formatKg(load)} kg · aim ${targetText}.`, weight: load, targets, field };
+    if (highDropoff) {
+      return { text: `Big drop-off (${maxVal} → ${minVal}${unit}). Pace set 1 and take full rest · aim ${targetText}.`, weight: load, targets, field, grade: 'caution' };
+    }
+    if (load <= 0) return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}).`, targets, field, grade: 'building' };
+    return { text: `Stay at +${formatKg(load)} kg · aim ${targetText}.`, weight: load, targets, field, grade: 'solid' };
   }
 
   const levelIndex = levels.indexOf(analysis.level);
   if (analysis.allTop) {
+    if (nextProgEx) {
+      return { text: `Every set hit the top. Move up to ${nextProgEx.name} next.`, nextExerciseId: nextProgEx.id, grade: 'elite' };
+    }
     if (levelIndex >= 0 && levelIndex < levels.length - 1) {
-      return { text: `Every set hit the top. Try ${levels[levelIndex + 1]} next.` };
+      return { text: `Every set hit the top. Try ${levels[levelIndex + 1]} next.`, grade: 'elite' };
     }
     return ex.type === 'hold'
-      ? { text: `Every hold reached ${analysis.hi}s. Add 2–3s or a harder variation.` }
-      : { text: `Every set hit ${analysis.hi}. Add a rep, slow the tempo or a harder variation.` };
+      ? { text: `Every hold reached ${analysis.hi}s. Add 2–3s or a harder variation.`, grade: 'strong' }
+      : { text: `Every set hit ${analysis.hi}. Add a rep, slow the tempo or a harder variation.`, grade: 'strong' };
   }
-  if (analysis.mostlyShort) {
-    if (levelIndex > 0) {
-      return { text: `Fell short of ${range}. Use ${levels[levelIndex - 1]} to work inside the range.` };
+  if (extremeUnder || analysis.mostlyShort) {
+    if (prevProgEx) {
+      return { text: `Fell short of ${range}. Step back to ${prevProgEx.name} to work inside the range.`, prevExerciseId: prevProgEx.id, grade: 'caution' };
     }
-    return { text: `Fell short of ${range}. Rest a little longer and aim ${targetText}.`, targets, field };
+    if (levelIndex > 0) {
+      return { text: `Fell short of ${range}. Use ${levels[levelIndex - 1]} to work inside the range.`, grade: 'caution' };
+    }
+    return { text: `Fell short of ${range}. Rest a little longer and aim ${targetText}.`, targets, field, grade: 'caution' };
   }
-  return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}${unit}).`, targets, field };
+  if (highDropoff) {
+    return { text: `Big drop-off (${maxVal} → ${minVal}${unit}). Pace set 1 and rest fully · aim ${targetText}.`, targets, field, grade: 'caution' };
+  }
+  return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}${unit}).`, targets, field, grade: 'solid' };
 };
 
 // ── Formatting helpers ──────────────────────────────────────────────────────

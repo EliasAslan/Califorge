@@ -68,13 +68,35 @@ const UI_CUES = {
   ],
 };
 
+export const HAPTIC_INTENSITIES = [
+  { id: 'off', label: 'Off', scale: 0 },
+  { id: 'light', label: 'Light', scale: 0.6 },
+  { id: 'medium', label: 'Med', scale: 1 },
+  { id: 'strong', label: 'Strong', scale: 1.75 },
+];
+
 const HAPTIC_CUES = {
-  tick: [5],
-  selection: [8],
-  confirm: [12],
+  tick: [8],
+  selection: [10],
+  check: [12],
+  confirm: [14],
+  stepComplete: [16, 30, 22],
   setComplete: [18, 35, 12],
+  pr: [22, 35, 26, 35, 42],
   workoutStart: [18, 35, 24],
   workoutFinish: [35, 45, 30, 60, 70],
+};
+
+export const getHapticIntensity = () => {
+  const id = loadSettings().hapticIntensity;
+  return HAPTIC_INTENSITIES.some((item) => item.id === id) ? id : 'medium';
+};
+
+const scaleHapticPattern = (pattern, intensityId) => {
+  const level = HAPTIC_INTENSITIES.find((item) => item.id === intensityId) || HAPTIC_INTENSITIES[2];
+  if (!level || level.scale <= 0) return null;
+  if (level.scale === 1) return pattern;
+  return pattern.map((ms, index) => (index % 2 === 0 ? Math.max(4, Math.round(ms * level.scale)) : ms));
 };
 
 export const playUiSound = (cue = 'selection') => {
@@ -83,9 +105,12 @@ export const playUiSound = (cue = 'selection') => {
   if (notes) playTones(notes);
 };
 
-export const haptic = (cue = 'selection') => {
-  if (!loadSettings().interfaceHaptics) return;
-  const pattern = HAPTIC_CUES[cue] || HAPTIC_CUES.selection;
+export const haptic = (cue = 'selection', intensityOverride = null) => {
+  const settings = loadSettings();
+  if (!intensityOverride && !settings.interfaceHaptics) return;
+  const basePattern = HAPTIC_CUES[cue] || HAPTIC_CUES.selection;
+  const pattern = scaleHapticPattern(basePattern, intensityOverride || getHapticIntensity());
+  if (!pattern) return;
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(pattern);
@@ -93,6 +118,11 @@ export const haptic = (cue = 'selection') => {
   } catch {
     // Vibration is unavailable on some devices and browsers.
   }
+};
+
+export const previewHaptic = (intensityId, cue = 'confirm') => {
+  if (intensityId === 'off') return;
+  haptic(cue, intensityId);
 };
 
 export const triggerFeedback = (cue = 'selection') => {

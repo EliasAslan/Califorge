@@ -1211,9 +1211,31 @@ export default function WorkoutSession() {
       >
         <div className="space-y-4 pb-2">
           {rec?.text && (
-            <div>
-              <p className="text-[10px] font-semibold text-[var(--console-steel)]">Coach</p>
+            <div className="liquid-glass-subtle rounded-2xl p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold text-[var(--console-steel)]">Coach</p>
+                {rec.grade && (
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: `var(--grade-${rec.grade})` }}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
               <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{rec.text}</p>
+              {(rec.nextExerciseId || rec.prevExerciseId) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    switchExercise(rec.nextExerciseId || rec.prevExerciseId);
+                    setShowCue(false);
+                  }}
+                  className="apex-press mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--pastel-butter)] px-3 py-1.5 text-[11px] font-bold text-[#1E1A2E]"
+                >
+                  <ArrowLeftRight size={12} />
+                  Switch to {getExercise(rec.nextExerciseId || rec.prevExerciseId)?.name}
+                </button>
+              )}
             </div>
           )}
           {exDef?.notes && (
@@ -1518,10 +1540,23 @@ export default function WorkoutSession() {
 
           <section className="console-tools" aria-label="Session tools">
             {rec?.text && (
-              <p className="console-tools-coach">
-                <Info size={13} aria-hidden="true" />
-                <span>{rec.text}</span>
-              </p>
+              <div className="console-tools-coach">
+                <Info
+                  size={13}
+                  aria-hidden="true"
+                  style={rec.grade ? { color: `var(--grade-${rec.grade})` } : undefined}
+                />
+                <span className="flex-1">{rec.text}</span>
+                {(rec.nextExerciseId || rec.prevExerciseId) && (
+                  <button
+                    type="button"
+                    onClick={() => switchExercise(rec.nextExerciseId || rec.prevExerciseId)}
+                    className="apex-press shrink-0 rounded-full bg-[var(--pastel-butter)] px-2.5 py-1 text-[10px] font-bold text-[#1E1A2E]"
+                  >
+                    Switch
+                  </button>
+                )}
+              </div>
             )}
             <div className="console-tools-actions">
               <button type="button" onClick={() => setShowCue(true)} className="console-tool-button">
