@@ -1,5 +1,4 @@
 import { getExercise } from './programData';
-import { sessionsForExercise } from './trainingLogic';
 
 // Skill tracks map the app's individual progression exercises into a visual
 // tree and progression leaderboard. Legacy multi-level logs (e.g. pa_fl_hold
@@ -8,7 +7,7 @@ export const SKILL_TRACKS = [
   {
     id: 'front_lever',
     name: 'Front Lever',
-    visualId: 'frontlever',
+    visualId: 'fl_full',
     category: 'pull',
     unit: 's',
     levels: [
@@ -22,7 +21,7 @@ export const SKILL_TRACKS = [
   {
     id: 'planche',
     name: 'Planche',
-    visualId: 'planche',
+    visualId: 'pl_full',
     category: 'push',
     unit: 's',
     levels: [
@@ -36,25 +35,25 @@ export const SKILL_TRACKS = [
   {
     id: 'handstand',
     name: 'Handstand',
-    visualId: 'handstand',
+    visualId: 'hs_freestanding',
     category: 'skill',
     unit: 's',
     levels: [
       { label: 'Back-to-Wall', exerciseId: 'hs_wall_back', benchmark: 45 },
-      { label: 'Stomach-to-Wall', exerciseId: 'hs_wall_chest', benchmark: 45 },
+      { label: 'Chest-to-Wall', exerciseId: 'hs_wall_chest', benchmark: 45 },
       { label: 'Freestanding', exerciseId: 'hs_freestanding', legacyExerciseId: 'pa_handstand', benchmark: 30 },
     ],
   },
   {
     id: 'hspu',
     name: 'Handstand Push-up',
-    visualId: 'hspu',
+    visualId: 'hspu_freestanding',
     category: 'push',
     unit: ' reps',
     levels: [
       { label: 'Elevated Pike', exerciseId: 'hspu_pike', benchmark: 10 },
       { label: 'Back-to-Wall', exerciseId: 'hspu_wall_back', benchmark: 8 },
-      { label: 'Stomach-to-Wall', exerciseId: 'hspu_wall_chest', benchmark: 6 },
+      { label: 'Chest-to-Wall', exerciseId: 'hspu_wall_chest', benchmark: 6 },
       { label: 'Freestanding', exerciseId: 'hspu_freestanding', legacyExerciseId: 'pa_hspu', benchmark: 5 },
     ],
   },
@@ -65,15 +64,15 @@ export const SKILL_TRACKS = [
     category: 'pull',
     unit: ' reps',
     levels: [
-      { label: 'Explosive Pull-up', exerciseId: 'alt_explosive_pullup', benchmark: 8 },
-      { label: 'Weighted Pull-up', exerciseId: 'pb_weightedpull', benchmark: 6 },
-      { label: 'Muscle-up', exerciseId: 'pa_muscleup', benchmark: 5 },
+      { label: 'Explosive Pull-up', exerciseId: 'explosive_pullup', legacyExerciseId: 'alt_explosive_pullup', benchmark: 8 },
+      { label: 'Weighted Pull-up', exerciseId: 'weighted_pullup', legacyExerciseId: 'pb_weightedpull', benchmark: 6 },
+      { label: 'Muscle-up', exerciseId: 'muscleup', legacyExerciseId: 'pa_muscleup', benchmark: 5 },
     ],
   },
   {
     id: 'lsit',
     name: 'L-sit & Compression',
-    visualId: 'lsit',
+    visualId: 'lsit_full',
     category: 'core',
     unit: 's',
     levels: [
@@ -100,11 +99,10 @@ const getLevelStats = (lvl, unit, sessions) => {
   let totalSets = 0;
   const sessionDates = new Set();
 
-  const scan = (exerciseId, requireProgression = null) => {
-    if (!exerciseId) return;
-    const list = sessionsForExercise(exerciseId, sessions);
-    for (const s of list) {
-      const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
+  const scanRaw = (rawExerciseId, requireProgression = null) => {
+    if (!rawExerciseId) return;
+    for (const s of sessions || []) {
+      const entry = (s.exercises || []).find((e) => e.exerciseId === rawExerciseId);
       if (!entry) continue;
       for (const set of entry.sets || []) {
         if (!set.completed || set.skipped) continue;
@@ -120,9 +118,9 @@ const getLevelStats = (lvl, unit, sessions) => {
     }
   };
 
-  scan(lvl.exerciseId, null);
+  scanRaw(lvl.exerciseId, null);
   if (lvl.legacyExerciseId) {
-    scan(lvl.legacyExerciseId, lvl.progression || null);
+    scanRaw(lvl.legacyExerciseId, lvl.progression || null);
   }
 
   const benchmark = lvl.benchmark || 10;

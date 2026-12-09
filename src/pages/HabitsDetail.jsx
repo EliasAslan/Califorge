@@ -4,7 +4,8 @@ import { ChevronLeft } from 'lucide-react';
 import { getActiveProgramId } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { loadCurrentWeek } from '@/lib/storage';
-import { getCycleConsistency } from '@/lib/trainingLogic';
+import { getCycleConsistency, getTrainingHeatmap } from '@/lib/trainingLogic';
+import ActivityHeatmap from '@/components/progress/ActivityHeatmap';
 
 export default function HabitsDetail() {
   const navigate = useNavigate();
@@ -12,45 +13,111 @@ export default function HabitsDetail() {
   const programId = getActiveProgramId();
   const currentWeek = loadCurrentWeek(programId);
   const c = getCycleConsistency(sessions, currentWeek, programId);
-  const r = 52;
+  const heatmap = getTrainingHeatmap(sessions, { weeks: 16, programId });
+
+  const r = 46;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - c.percent / 100);
+  const offset = circ * (1 - Math.max(0, Math.min(100, c.percent)) / 100);
 
   return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
-      <button onClick={() => navigate('/progress')} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3">
+    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <button
+        type="button"
+        onClick={() => navigate('/progress')}
+        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
         <ChevronLeft size={18} /> Progress
       </button>
-      <h1 className="text-2xl font-bold tracking-tight">Habits</h1>
-      <p className="text-sm text-muted-foreground">Consistency across the 8-week cycle.</p>
 
-      <div className="rounded-2xl border border-border bg-card/50 p-5 mt-5 flex flex-col items-center">
-        <div className="relative w-32 h-32">
-          <svg viewBox="0 0 128 128" className="w-full h-full -rotate-90">
-            <circle cx="64" cy="64" r={r} fill="none" stroke="hsl(var(--border))" strokeWidth="10" />
-            <circle cx="64" cy="64" r={r} fill="none" stroke="hsl(var(--foreground))" strokeWidth="10" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-3xl font-bold tnum">{c.percent}%</span>
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">consistency</span>
+      <header>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Activity &amp; Habits</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Training cadence, active streaks, and 8-week cycle adherence.
+        </p>
+      </header>
+
+      {/* Consistency Ring + Streak Summary */}
+      <section className="surface mt-5 rounded-3xl p-5">
+        <div className="flex items-center gap-5">
+          <div className="relative h-28 w-28 shrink-0">
+            <svg viewBox="0 0 112 112" className="h-full w-full -rotate-90">
+              <circle cx="56" cy="56" r={r} fill="none" stroke="hsl(var(--border))" strokeWidth="9" />
+              <circle
+                cx="56"
+                cy="56"
+                r={r}
+                fill="none"
+                stroke="var(--brand)"
+                strokeWidth="9"
+                strokeLinecap="round"
+                strokeDasharray={circ}
+                strokeDashoffset={offset}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-extrabold leading-none tabular-nums">{c.percent}%</span>
+              <span className="mt-1 text-[10px] font-semibold text-muted-foreground">cycle rate</span>
+            </div>
+          </div>
+
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-3.5">
+            <div>
+              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{heatmap.currentStreak}</p>
+              <p className="mt-1 text-[11px] font-medium text-muted-foreground">Current streak</p>
+            </div>
+            <div>
+              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{heatmap.longestStreak}</p>
+              <p className="mt-1 text-[11px] font-medium text-muted-foreground">Best streak</p>
+            </div>
+            <div>
+              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{c.completed}/{c.planned}</p>
+              <p className="mt-1 text-[11px] font-medium text-muted-foreground">Cycle workouts</p>
+            </div>
+            <div>
+              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{heatmap.activeDays}</p>
+              <p className="mt-1 text-[11px] font-medium text-muted-foreground">Active days (16w)</p>
+            </div>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground mt-4 text-center">{c.completed} of {c.planned} planned workouts completed</p>
-      </div>
+      </section>
 
-      <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold mt-6 mb-2">Weekly breakdown</p>
-      <div className="space-y-1.5">
+      {/* 16-week Training Intensity Calendar */}
+      <section className="surface mt-3.5 rounded-3xl p-5">
+        <div className="mb-3.5 flex items-baseline justify-between gap-2">
+          <p className="apex-label">16-week intensity calendar</p>
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+            {heatmap.totalSessions} total {heatmap.totalSessions === 1 ? 'session' : 'sessions'}
+          </span>
+        </div>
+        <ActivityHeatmap heatmap={heatmap} showDayLabels showLegend cellSize="md" />
+      </section>
+
+      {/* Weekly Target Breakdown */}
+      <h2 className="mt-6 mb-2.5 text-sm font-bold text-muted-foreground">Cycle adherence by week</h2>
+      <div className="surface divide-y divide-border/60 rounded-3xl px-4">
         {c.byWeek.map((w) => {
-          const pct = w.planned ? Math.round((w.completed / w.planned) * 100) : 0;
+          const pct = w.planned ? Math.min(100, Math.round((w.completed / w.planned) * 100)) : 0;
+          const isCurrent = w.week === currentWeek;
           return (
-            <div key={w.week} className="flex items-center gap-3 p-3 rounded-xl border border-border bg-card/50">
-              <span className="text-xs font-bold tnum w-8" style={{ color: w.week === currentWeek ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}>
+            <div key={w.week} className="flex items-center gap-3 py-3">
+              <span
+                className="w-8 text-xs font-bold tabular-nums"
+                style={{ color: isCurrent ? 'var(--brand)' : 'hsl(var(--muted-foreground))' }}
+              >
                 W{w.week}
               </span>
-              <div className="flex-1 h-2 rounded-full bg-border overflow-hidden">
-                <div className="h-full rounded-full" style={{ width: `${pct}%`, background: 'hsl(var(--foreground))' }} />
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-border/80">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${pct}%`,
+                    background: isCurrent ? 'var(--brand)' : 'hsl(var(--foreground) / 0.65)',
+                  }}
+                />
               </div>
-              <span className="text-xs text-muted-foreground tnum w-10 text-right">{w.completed}/{w.planned}</span>
+              <span className="w-11 text-right text-xs font-semibold tabular-nums text-muted-foreground">
+                {w.completed}/{w.planned}
+              </span>
             </div>
           );
         })}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { BookOpen, Minus, Plus } from 'lucide-react';
+import ExerciseVisual from '@/components/ExerciseVisual';
 import { getExercise } from '@/lib/programData';
 import { formatTarget } from '@/lib/trainingLogic';
 import { playRestCountdownSound, playRestCompleteSound, vibrate } from '@/lib/workoutFeedback';
@@ -11,6 +12,7 @@ export default function RestState({
   nextSetIndex = 0,
   onDone,
   onAdjust,
+  onOpenCue = null,
   accent = '#3FB6F8',
 }) {
   const [remaining, setRemaining] = useState(() =>
@@ -76,18 +78,42 @@ export default function RestState({
 
         {nextExercise && (
           <div className="mt-8 border-t border-[var(--console-line)] pt-5">
-            <p className="text-[11px] font-medium text-[var(--console-steel)]">
-              Next set {nextSetIndex + 1} of {nextExercise.sets.length}
-            </p>
-            <p className="mt-1 text-[24px] font-bold leading-tight tracking-[-0.03em] text-[var(--console-chalk)]">
-              {nextExercise.name}
-            </p>
-            <p className="mt-0.5 text-[13px] text-[var(--console-steel)]">{nextExercise.variation}</p>
-            {nextDefinition && (
-              <p className="mt-2 text-[13px] text-[var(--console-steel)]">
-                Target <span className="font-semibold text-[var(--console-chalk)]">{formatTarget(nextDefinition)}</span>
-              </p>
-            )}
+            <div className="flex items-start gap-3.5">
+              <div className="h-16 w-16 shrink-0 rounded-2xl border border-[var(--console-line)] bg-[var(--console-surface)] p-1.5">
+                <ExerciseVisual
+                  visualId={nextExercise.visualId}
+                  category={nextExercise.category}
+                  className="h-full w-full"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-medium text-[var(--console-steel)]">
+                  Next · Set {nextSetIndex + 1} of {nextExercise.sets.length}
+                </p>
+                <p className="mt-0.5 text-[21px] font-bold leading-tight tracking-[-0.03em] text-[var(--console-chalk)]">
+                  {nextExercise.name}
+                </p>
+                <p className="mt-0.5 text-[12.5px] text-[var(--console-steel)]">{nextExercise.variation}</p>
+              </div>
+            </div>
+
+            <div className="mt-3.5 flex items-center justify-between gap-2">
+              {nextDefinition ? (
+                <p className="text-[13px] text-[var(--console-steel)]">
+                  Target <span className="font-semibold text-[var(--console-chalk)]">{formatTarget(nextDefinition)}</span>
+                </p>
+              ) : <span />}
+              {onOpenCue && (
+                <button
+                  type="button"
+                  onClick={onOpenCue}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--console-line)] px-2.5 text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:border-[var(--console-line-strong)] hover:text-[var(--console-chalk)]"
+                >
+                  <BookOpen size={13} />
+                  Form cue
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -97,14 +123,14 @@ export default function RestState({
           <button
             type="button"
             onClick={() => onAdjust(-30)}
-            className="flex h-11 items-center justify-center gap-1.5 border border-[var(--console-line)] text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
+            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--console-line)] text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
           >
             <Minus size={14} /> 30s
           </button>
           <button
             type="button"
             onClick={() => onAdjust(30)}
-            className="flex h-11 items-center justify-center gap-1.5 border border-[var(--console-line)] text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
+            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--console-line)] text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
           >
             <Plus size={14} /> 30s
           </button>

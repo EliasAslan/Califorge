@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { ChevronDown, Flame } from 'lucide-react';
-import { WARMUPS, categoryColor } from '@/lib/programData';
+import { WARMUPS } from '@/lib/programData';
 
 export default function WarmUp({ category }) {
   const [open, setOpen] = useState(false);
   const items = WARMUPS[category] || WARMUPS.skill;
-  const accent = categoryColor(category);
 
   return (
     <div className="mt-4 rounded-2xl border border-border bg-card/40 overflow-hidden">

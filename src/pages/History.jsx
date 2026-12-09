@@ -20,7 +20,7 @@ export default function History() {
 
   // group workouts by month
   const groups = [];
-  commentSessions.forEach((s) => {
+  sorted.forEach((s) => {
     const d = new Date(s.date);
     const key = `${d.getFullYear()}-${d.getMonth()}`;
     const label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -31,7 +31,7 @@ export default function History() {
 
   // collect every note (workout-level + per-exercise) as comment entries
   const comments = [];
-  sorted.forEach((s) => {
+  commentSessions.forEach((s) => {
     if (s.note?.trim()) {
       comments.push({ id: `${s.id}-w`, sessionId: s.id, date: s.date, workoutName: s.workoutName, workoutCategory: s.workoutCategory, text: s.note.trim(), exerciseName: null });
     }

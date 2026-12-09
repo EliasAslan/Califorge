@@ -4,42 +4,16 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetFooter } from '
 import {
   getCycleWeeks,
   getCycleConsistency,
-  getTrainingStats,
   getAllPersonalRecords,
   formatDuration,
 } from '@/lib/trainingLogic';
 import { getSkillTracksStatus } from '@/lib/skills';
 import ProgressSparkline from '@/components/ProgressSparkline';
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-const routeLabel = (id) => {
-  const labels = {
-    overview: 'Week detail',
-    cycle: 'Phase detail',
-    muscles: 'Muscle balance',
-    skills: 'Skill tree',
-    prs: 'Personal records',
-    weight: 'Bodyweight history',
-    consistency: 'Habits',
-    trainingTime: null,
-    attendance: 'Session history',
-  };
-  return labels[id];
-};
-
 const section = (title) => (
   <div className="mb-3 flex items-center gap-1.5">
     <span className="h-1 w-3 rounded-full bg-border" />
     <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{title}</h3>
-  </div>
-);
-
-const statRow = (label, value, unit = '') => (
-  <div className="flex items-baseline gap-1 mb-1.5">
-    <span className="text-[11px] text-muted-foreground">{label}</span>
-    <span className="text-sm font-semibold tnum">{value}</span>
-    <span className="text-[10px] text-muted-foreground">{unit}</span>
   </div>
 );
 
@@ -57,7 +31,6 @@ export default function ProgressDetailSheet({
 }) {
   const weeks = getCycleWeeks(sessions, currentWeek, programId);
   const consistency = getCycleConsistency(sessions, currentWeek, programId);
-  const stats = getTrainingStats(sessions);
   const prs = getAllPersonalRecords(sessions);
   const skillTracks = getSkillTracksStatus(sessions);
   const route = {
@@ -158,7 +131,7 @@ export default function ProgressDetailSheet({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold truncate">{t.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">Current: {cur}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">Current: {cur} · Next: {next}</p>
                     </div>
                   </div>
                   <span className="text-xs font-semibold tnum">{status.current + 1} / {t.levels.length}</span>

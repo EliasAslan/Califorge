@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, Plus } from 'lucide-react';
 import { categoryColor, MODES } from '@/lib/programData';
-import { getProgressionStatus, formatClock, getPhaseCompletion, maybeAdvanceWeek } from '@/lib/trainingLogic';
+import {
+  getProgressionStatus, formatClock, getPhaseCompletion, maybeAdvanceWeek,
+  collectExerciseSetTags, getBalanceInsights, buildFinisherExerciseEntry,
+} from '@/lib/trainingLogic';
 import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings, startNewCycle } from '@/lib/storage';
 import { useSessions, useCreateSession, useBodyweightEntries, useCreateBodyweightEntry } from '@/hooks/useTrainingData';
 import useConsoleChrome from '@/hooks/useConsoleChrome';
+import ExerciseVisual from '@/components/ExerciseVisual';
 import WeightWheelSheet from '@/components/workout/WeightWheelSheet';
 import { withViewTransition } from '@/lib/viewTransition';
 
@@ -38,6 +42,7 @@ export default function WorkoutSummary() {
   const [note, setNote] = useState('');
   const [weightSheetOpen, setWeightSheetOpen] = useState(false);
   const [weightLogged, setWeightLogged] = useState(false);
+  const [finisherDismissed, setFinisherDismissed] = useState(false);
   const { data: sessions = [] } = useSessions();
   const { data: bodyweightEntries = [] } = useBodyweightEntries();
   const { mutateAsync: createSession } = useCreateSession();
@@ -104,6 +109,37 @@ export default function WorkoutSummary() {
       };
       next.exercises[lastIndex].timingStartedAt = null;
     }
+    saveActiveSession(next);
+    withViewTransition(() => navigate('/workout'), 'console-out');
+  };
+
+  const insights = getBalanceInsights(sessions, {
+    equipment: settings.equipment || [],
+    activeSession: session,
+  });
+  const alreadyCompletedFinisher = session.exercises.some(
+    (entry) => entry.isFinisher && entry.sets.some((s) => s.completed && !s.skipped),
+  );
+  const finisherSuggestion = !finisherDismissed && !alreadyCompletedFinisher && doneSets > 0
+    ? insights.recommendedFinisher
+    : null;
+
+  const startFinisher = () => {
+    if (!finisherSuggestion?.exercise) return;
+    const entry = buildFinisherExerciseEntry(finisherSuggestion.exercise);
+    if (!entry) return;
+    const next = structuredClone(session);
+    next.finishedAt = null;
+    next.paused = false;
+    next.resumeAt = Date.now();
+    next.lastActivityAt = Date.now();
+    next.phase = 'work';
+    next.restEndsAt = null;
+    next.pendingNext = null;
+    next.exercises.push(entry);
+    const finisherIdx = next.exercises.length - 1;
+    next.cursor = { exerciseIndex: finisherIdx, setIndex: 0 };
+    next.exercises[finisherIdx].timingStartedAt = Date.now();
     saveActiveSession(next);
     withViewTransition(() => navigate('/workout'), 'console-out');
   };
@@ -188,6 +224,49 @@ export default function WorkoutSummary() {
             </div>
           </div>
 
+          {finisherSuggestion && (
+            <section
+              aria-label="Optional balance finisher"
+              className="mt-6 rounded-2xl border border-[var(--console-line)] bg-[var(--console-surface)] p-4"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="h-14 w-14 shrink-0 rounded-xl border border-[var(--console-line)] bg-[var(--console-bg)] p-1">
+                  <ExerciseVisual
+                    visualId={finisherSuggestion.exercise.visualId}
+                    category={finisherSuggestion.exercise.category}
+                    className="h-full w-full"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-semibold text-[var(--console-steel)]">Optional 2-min finisher</p>
+                  <p className="mt-0.5 text-[15px] font-bold tracking-tight text-[var(--console-chalk)]">
+                    {finisherSuggestion.exercise.name}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-snug text-[var(--console-steel)]">
+                    {finisherSuggestion.reason}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={startFinisher}
+                  disabled={saving || saved}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--console-chalk)] px-3 text-[12.5px] font-bold text-[var(--console-bg)] transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  <Plus size={14} /> Do 2-min finisher
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFinisherDismissed(true)}
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--console-line)] px-3.5 text-[12px] font-semibold text-[var(--console-steel)] hover:text-[var(--console-chalk)]"
+                >
+                  Skip
+                </button>
+              </div>
+            </section>
+          )}
+
           <div className="mt-10 border-t border-[var(--console-line)]">
             {session.exercises.map((exercise, index) => {
               const results = exercise.sets.filter((set) => set.completed && !set.skipped);
@@ -197,6 +276,7 @@ export default function WorkoutSummary() {
                 ...sessions,
                 { ...session, date: new Date().toISOString() },
               ]);
+              const tags = collectExerciseSetTags(results);
 
               return (
                 <div
@@ -227,6 +307,15 @@ export default function WorkoutSummary() {
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--console-steel)]">
                       {results.length} of {exercise.sets.length} sets
+                      {tags.map((tag) => (
+                        <span
+                          key={tag.id}
+                          className="font-semibold"
+                          style={{ color: tag.kind === 'tendon' ? 'var(--grade-caution)' : 'var(--console-steel)' }}
+                        >
+                          {' · '}{tag.label}
+                        </span>
+                      ))}
                     </p>
                   </div>
                 </div>

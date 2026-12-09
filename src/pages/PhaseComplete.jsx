@@ -165,9 +165,9 @@ export default function PhaseComplete() {
 function Stat({ icon: Icon, label, value, accent }) {
   return (
     <div className="p-3.5 rounded-xl border border-border bg-card/50 text-center">
-      <Icon size={15} className="mx-auto text-muted-foreground" />
+      <Icon size={15} className="mx-auto text-muted-foreground" style={accent ? { color: accent } : undefined} />
       <p className="text-xl font-bold tnum mt-1.5">{value}</p>
-      <p className="text-[10px] uppercase-wide text-muted-foreground font-semibold mt-0.5">{label}</p>
+      <p className="text-[10px] uppercase tracking-wide text-muted-foreground font-semibold mt-0.5">{label}</p>
     </div>
   );
 }

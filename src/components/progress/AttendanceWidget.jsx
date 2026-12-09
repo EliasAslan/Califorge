@@ -1,29 +1,29 @@
 import React from 'react';
-import { getCurrentCycleSessions } from '@/lib/trainingLogic';
-import Widget, { WidgetStat } from '@/components/progress/Widget';
+import { getTrainingHeatmap } from '@/lib/trainingLogic';
+import ActivityHeatmap from '@/components/progress/ActivityHeatmap';
+import Widget from '@/components/progress/Widget';
 
-// Current streak of consecutive trained days inside the active cycle.
-export default function AttendanceWidget({ sessions, programId, className }) {
-  const cycleSessions = getCurrentCycleSessions(sessions, programId);
-  const trainedDays = new Set();
-  cycleSessions.forEach((session) => {
-    const day = new Date(session.startedAt || session.date || session.finishedAt || 0);
-    if (Number.isFinite(day.getTime())) trainedDays.add(day.toDateString());
-  });
-
-  let streak = 0;
-  const cursor = new Date();
-  if (!trainedDays.has(cursor.toDateString())) cursor.setDate(cursor.getDate() - 1);
-  while (trainedDays.has(cursor.toDateString())) {
-    streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
+// Full-width 14-week training intensity heatmap with streak and intensity legend.
+export default function AttendanceWidget({ sessions, programId, onClick, className = '' }) {
+  const heatmap = getTrainingHeatmap(sessions, { weeks: 14, programId });
 
   return (
-    <Widget label="Streak" className={className}>
-      <div className="mt-auto">
-        <WidgetStat value={streak} unit={streak === 1 ? 'day' : 'days'} sub={`${cycleSessions.length} ${cycleSessions.length === 1 ? 'workout' : 'workouts'} this cycle`} />
+    <Widget label="Activity · 14 weeks" onClick={onClick} className={`p-5 ${className}`}>
+      <div className="mt-2 flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-[2rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+            {heatmap.currentStreak}
+          </span>
+          <span className="text-[12.5px] font-semibold text-muted-foreground">
+            day streak
+          </span>
+        </div>
+        <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
+          {heatmap.activeDays} active {heatmap.activeDays === 1 ? 'day' : 'days'}
+        </span>
       </div>
+
+      <ActivityHeatmap heatmap={heatmap} showDayLabels showLegend className="mt-4" />
     </Widget>
   );
 }

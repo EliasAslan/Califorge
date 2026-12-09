@@ -1,8 +1,8 @@
 import React from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, StickyNote, Dumbbell } from 'lucide-react';
-import { categoryColor, MODES } from '@/lib/programData';
-import { formatSetResult, formatDuration } from '@/lib/trainingLogic';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, StickyNote, Dumbbell } from 'lucide-react';
+import { categoryColor, getExercise, MODES } from '@/lib/programData';
+import { formatSetResult, formatDuration, collectExerciseSetTags } from '@/lib/trainingLogic';
 import { useSessions } from '@/hooks/useTrainingData';
 import ExerciseVisual from '@/components/ExerciseVisual';
 
@@ -63,8 +63,10 @@ export default function SessionDetail() {
         {session.exercises.map((e, index) => {
           const results = e.sets.filter((s) => s.completed && !s.skipped);
           const exNote = e.note?.trim();
-          return (
-            <div key={`${e.exerciseId}-${index}`} className="p-3 rounded-xl border border-border bg-card/40">
+          const tags = collectExerciseSetTags(results);
+          const exDef = getExercise(e.exerciseId);
+          const content = (
+            <>
               <div className="flex items-center gap-3">
                 <span className="w-10 h-10 rounded-lg flex items-center justify-center bg-background/60 shrink-0">
                   <ExerciseVisual visualId={e.visualId} category={e.category} />
@@ -79,7 +81,20 @@ export default function SessionDetail() {
                   <p className="text-xs text-muted-foreground tnum mt-0.5">
                     {results.length ? results.map((s) => formatSetResult(s, e.type, { hideProgression: !!e.progression })).join(' · ') : 'No completed sets'}
                   </p>
+                  {tags.length > 0 && (
+                    <p className="mt-1 text-[11px] font-semibold">
+                      {tags.map((tag, ti) => (
+                        <span
+                          key={tag.id}
+                          style={{ color: tag.kind === 'tendon' ? 'var(--grade-caution)' : 'hsl(var(--muted-foreground))' }}
+                        >
+                          {ti > 0 ? ' · ' : ''}{tag.label}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                 </div>
+                {exDef && <ChevronRight size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />}
               </div>
               {exNote && (
                 <p className="text-xs text-muted-foreground mt-2 pt-2 border-t border-border inline-flex items-start gap-1.5">
@@ -87,6 +102,19 @@ export default function SessionDetail() {
                   <span className="whitespace-pre-wrap">{exNote}</span>
                 </p>
               )}
+            </>
+          );
+          return exDef ? (
+            <Link
+              key={`${e.exerciseId}-${index}`}
+              to={`/progress/exercise/${exDef.id}`}
+              className="block p-3 rounded-xl border border-border bg-card/40 transition-colors hover:bg-card/65"
+            >
+              {content}
+            </Link>
+          ) : (
+            <div key={`${e.exerciseId}-${index}`} className="p-3 rounded-xl border border-border bg-card/40">
+              {content}
             </div>
           );
         })}

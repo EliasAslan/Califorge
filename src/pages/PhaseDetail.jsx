@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronDown } from 'lucide-react';
+import { ChevronLeft, ChevronDown, ChevronRight } from 'lucide-react';
 import { getWeeks, getActiveProgramId } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { loadCurrentWeek } from '@/lib/storage';
 import {
   getCycleWeeks, getPhaseForWeek, getWeekSessions, formatDuration, getCurrentCycleSessions,
 } from '@/lib/trainingLogic';
+import TrainingLoadChart from '@/components/progress/TrainingLoadChart';
 
 export default function PhaseDetail() {
   const navigate = useNavigate();
@@ -15,93 +16,112 @@ export default function PhaseDetail() {
   const currentWeek = loadCurrentWeek(programId);
   const programSessions = getCurrentCycleSessions(sessions, programId);
   const weeks = getCycleWeeks(sessions, currentWeek, programId);
-  const maxSets = Math.max(1, ...weeks.map((w) => w.sets));
   const phase = getPhaseForWeek(currentWeek, programId);
   const urlParams = new URLSearchParams(window.location.search);
   const initialWeek = Number(urlParams.get('week')) || currentWeek;
   const [open, setOpen] = useState(initialWeek);
 
   return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
-      <button onClick={() => navigate('/progress')} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3">
+    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <button
+        type="button"
+        onClick={() => navigate('/progress')}
+        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
         <ChevronLeft size={18} /> Progress
       </button>
-      <h1 className="text-2xl font-bold tracking-tight">This Phase</h1>
-      <p className="text-sm text-muted-foreground">{phase.label} · Week {currentWeek} / 8</p>
 
-      <div className="rounded-2xl border border-border bg-card/50 p-4 mt-5">
-        <div className="flex items-end justify-between gap-1.5 h-32">
-          {weeks.map((w) => {
-            const h = Math.round((w.sets / maxSets) * 100);
-            return (
-              <button
-                key={w.week}
-                onClick={() => setOpen(open === w.week ? -1 : w.week)}
-                className="flex-1 flex flex-col items-center gap-2 h-full justify-end"
-              >
-                <span className="text-[10px] font-bold tnum" style={{ color: w.sets ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}>
-                  {w.sets || ''}
-                </span>
-                <div
-                  className="w-full rounded-md transition-all"
-                  style={{
-                    height: `${Math.max(w.sets ? 10 : 3, h)}%`,
-                    background: w.isCurrent ? 'hsl(var(--foreground))' : w.sets ? 'hsl(var(--muted-foreground) / 0.5)' : 'hsl(var(--border))',
-                  }}
-                />
-                <span className="text-[10px] font-semibold tnum" style={{ color: w.isCurrent ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}>
-                  W{w.week}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-muted-foreground text-center mt-3">Bar height = total sets · tap a week for details</p>
+      <header>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Cycle Load</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {phase.label} · Week {currentWeek} of 8
+        </p>
+      </header>
+
+      <div className="mt-5">
+        <TrainingLoadChart
+          sessions={sessions}
+          currentWeek={currentWeek}
+          programId={programId}
+          selectedWeek={open > 0 ? open : currentWeek}
+          onWeekClick={(week) => setOpen(open === week ? -1 : week)}
+          showPhaseBands
+        />
       </div>
 
-      <div className="space-y-2 mt-4">
+      <div className="mt-4 space-y-2.5">
         {weeks.map((w) => {
           const meta = getWeeks(programId).find((x) => x.week === w.week);
           const isOpen = open === w.week;
           const ws = getWeekSessions(programSessions, w.week);
           return (
-            <div key={w.week} className={`rounded-xl border bg-card/50 overflow-hidden ${w.isCurrent ? 'border-foreground/30' : 'border-border'}`}>
-              <button onClick={() => setOpen(isOpen ? -1 : w.week)} className="w-full flex items-center justify-between p-3.5">
-                <div className="flex items-center gap-3">
+            <div
+              key={w.week}
+              className="surface overflow-hidden rounded-2xl"
+              style={w.isCurrent ? { borderColor: 'color-mix(in srgb, var(--brand) 55%, hsl(var(--border)))' } : undefined}
+            >
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? -1 : w.week)}
+                className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
+              >
+                <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold tnum"
-                    style={w.isCurrent ? { background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))' } : { background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-xs font-extrabold tabular-nums"
+                    style={
+                      w.isCurrent
+                        ? { background: 'var(--brand)', color: 'var(--accent-ink)' }
+                        : { background: 'hsl(var(--secondary))', color: 'hsl(var(--muted-foreground))' }
+                    }
                   >
                     W{w.week}
                   </span>
-                  <div className="text-left">
-                    <p className="text-sm font-semibold capitalize">{meta.phase}</p>
-                    <p className="text-xs text-muted-foreground">{w.workouts} workouts · {w.sets} sets · {formatDuration(w.durationSec) || '0s'}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-bold capitalize text-foreground">
+                      {meta?.phase || `Week ${w.week}`}
+                      {w.isCurrent && (
+                        <span className="ml-1.5 text-[11px] font-semibold normal-case" style={{ color: 'var(--brand)' }}>
+                          · Current
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                      {w.workouts} {w.workouts === 1 ? 'workout' : 'workouts'} · {w.sets} sets · {formatDuration(w.durationSec) || '0m'}
+                    </p>
                   </div>
                 </div>
-                <ChevronDown size={18} className={`text-muted-foreground transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown
+                  size={17}
+                  className={`shrink-0 text-muted-foreground transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`}
+                />
               </button>
+
               {isOpen && (
-                <div className="px-3.5 pb-3.5 border-t border-border">
+                <div className="border-t border-border/70 px-4 pb-3.5 pt-2.5">
                   {ws.length === 0 ? (
-                    <p className="text-xs text-muted-foreground py-3">No sessions logged this week.</p>
+                    <p className="py-2 text-xs text-muted-foreground">No sessions logged for Week {w.week} yet.</p>
                   ) : (
-                    <div className="space-y-1.5 pt-2">
+                    <div className="divide-y divide-border/60">
                       {ws.map((s) => {
-                        const sets = s.exercises.reduce((n, e) => n + e.sets.filter((x) => x.completed && !x.skipped).length, 0);
+                        const sets = s.exercises.reduce(
+                          (n, e) => n + e.sets.filter((x) => x.completed && !x.skipped).length,
+                          0,
+                        );
                         return (
                           <button
                             key={s.id}
+                            type="button"
                             onClick={() => navigate(`/history/${s.id}`)}
-                            className="w-full flex items-center justify-between p-2.5 rounded-lg bg-background/50 text-left"
+                            className="flex min-h-[48px] w-full items-center justify-between gap-3 py-2 text-left transition-opacity hover:opacity-80"
                           >
-                            <div>
-                              <p className="text-sm font-medium">{s.workoutName}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {sets} sets · {formatDuration(s.durationSec) || '0s'}
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-semibold text-foreground">{s.workoutName}</p>
+                              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                                {new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                {' · '}{sets} sets · {formatDuration(s.durationSec) || '0m'}
                               </p>
                             </div>
-                            <ChevronLeft size={16} className="text-muted-foreground rotate-180" />
+                            <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
                           </button>
                         );
                       })}

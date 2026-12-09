@@ -2,7 +2,7 @@
 import {
   PHASES, getExercise, getWorkout, getModeExercises,
   getSchedule, getWeeks, getActiveProgramId, getProgramWorkouts,
-  getAdjacentProgressionExercise,
+  getAdjacentProgressionExercise, normalizeExerciseId,
 } from './programData';
 import { loadCurrentWeek, saveCurrentWeek, loadCycleStartAt, loadSettings } from './storage';
 import { getExerciseAlternativeIds, isExerciseEquipmentAvailable, OPTIONAL_WORKOUT_EXERCISES } from './exerciseAdaptations';
@@ -292,13 +292,14 @@ const restSeconds = (exercise, timeBudgetMin = Infinity) => {
 // the next set), taken from the last few sessions of this exercise. Older
 // history without set timestamps falls back to exercise time / sets.
 export const getPersonalExerciseSecondsPerSet = (exerciseId, sessions = []) => {
-  const exercise = getExercise(exerciseId);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const exercise = getExercise(canonicalId);
   if (exercise && isPracticeType(exercise.type)) return null;
   const samples = (Array.isArray(sessions) ? sessions : [])
     .slice()
     .sort((x, y) => sessionTimestamp(y) - sessionTimestamp(x))
     .flatMap((session) => {
-      const entry = session.exercises?.find((item) => item.exerciseId === exerciseId);
+      const entry = session.exercises?.find((item) => normalizeExerciseId(item.exerciseId) === canonicalId);
       if (!entry) return [];
       const sets = Array.isArray(entry.sets) ? entry.sets : [];
       const done = sets.filter((set) => set.completed && !set.skipped);
@@ -352,16 +353,17 @@ export const estimateRemainingSessionSeconds = (session, sessions = []) =>
   }, 0);
 
 const resolveForEquipment = (originalId, equipment) => {
-  const original = getExercise(originalId);
+  const canonicalId = normalizeExerciseId(originalId);
+  const original = getExercise(canonicalId);
   if (!original) return null;
-  if (isExerciseEquipmentAvailable(originalId, equipment)) {
-    return { id: originalId, originalId };
+  if (isExerciseEquipmentAvailable(canonicalId, equipment)) {
+    return { id: canonicalId, originalId };
   }
-  const alternatives = getExerciseAlternativeIds(originalId);
+  const alternatives = getExerciseAlternativeIds(canonicalId);
   for (const alternativeId of alternatives) {
     const alternative = getExercise(alternativeId);
-    if (alternative && isExerciseEquipmentAvailable(alternativeId, equipment)) {
-      return { id: alternativeId, originalId };
+    if (alternative && isExerciseEquipmentAvailable(alternative.id, equipment)) {
+      return { id: alternative.id, originalId };
     }
   }
   return null;
@@ -576,25 +578,29 @@ export const getModeForTimeBudget = (minutes) => {
 };
 
 // ── Previous performance ─────────────────────────────────────────────────────
-export const sessionsForExercise = (exerciseId, sessions) =>
-  sessions
-    .filter((s) => s.exercises.some((e) => e.exerciseId === exerciseId))
+export const sessionsForExercise = (exerciseId, sessions) => {
+  const canonicalId = normalizeExerciseId(exerciseId);
+  return sessions
+    .filter((s) => s.exercises.some((e) => normalizeExerciseId(e.exerciseId) === canonicalId))
     .sort((a, b) => new Date(a.date) - new Date(b.date));
+};
 
 export const getPreviousSets = (exerciseId, sessions) => {
-  const list = sessionsForExercise(exerciseId, sessions);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const list = sessionsForExercise(canonicalId, sessions);
   if (!list.length) return null;
   const last = list[list.length - 1];
-  const entry = last.exercises.find((e) => e.exerciseId === exerciseId);
+  const entry = last.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId);
   return entry ? entry.sets.filter((x) => x.completed) : null;
 };
 
 // ── Personal records ────────────────────────────────────────────────────────
 export const getPersonalRecord = (exerciseId, sessions) => {
-  const ex = getExercise(exerciseId);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const ex = getExercise(canonicalId);
   let best = null;
-  sessionsForExercise(exerciseId, sessions).forEach((s) => {
-    const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
+  sessionsForExercise(canonicalId, sessions).forEach((s) => {
+    const entry = s.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId);
     if (!entry) return;
     entry.sets.forEach((set) => {
       if (!set.completed || set.skipped) return;
@@ -637,12 +643,13 @@ const isMaxEffort = (set) => String(set.rpe) === '10' || String(set.rir) === '0'
 
 // Summary of the most recent session at the given (or latest) level.
 const analyzeExerciseHistory = (exerciseId, sessions, level = undefined) => {
-  const ex = getExercise(exerciseId);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const ex = getExercise(canonicalId);
   if (!ex || isPracticeType(ex.type)) return null;
   const metric = progressionMetric(ex);
   if (!metric) return null;
-  const history = sessionsForExercise(exerciseId, sessions)
-    .map((session) => ({ session, entry: session.exercises.find((e) => e.exerciseId === exerciseId) }))
+  const history = sessionsForExercise(canonicalId, sessions)
+    .map((session) => ({ session, entry: session.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId) }))
     .filter(({ entry }) => workingSets(entry).some((set) => metric.read(set) != null));
   if (!history.length) return null;
   const latest = history[history.length - 1];
@@ -894,10 +901,11 @@ const isBetterMetric = (candidate, best) => {
 
 // ── Last performance (most recent session, performed sets only) ──────────────
 export const getLastPerformance = (exerciseId, sessions) => {
-  const list = sessionsForExercise(exerciseId, sessions);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const list = sessionsForExercise(canonicalId, sessions);
   if (!list.length) return null;
   const last = list[list.length - 1];
-  const entry = last.exercises.find((e) => e.exerciseId === exerciseId);
+  const entry = last.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId);
   if (!entry) return null;
   const done = entry.sets.filter((x) => x.completed && !x.skipped);
   if (!done.length) return null;
@@ -923,12 +931,13 @@ export const formatLastPerformance = (sets, type) => {
 
 // ── Recent best (best metric in the last n sessions) ──────────────────────────
 export const getRecentBest = (exerciseId, sessions, n = 3) => {
-  const ex = getExercise(exerciseId);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const ex = getExercise(canonicalId);
   if (!ex) return null;
-  const list = sessionsForExercise(exerciseId, sessions).slice(-n);
+  const list = sessionsForExercise(canonicalId, sessions).slice(-n);
   let best = null;
   list.forEach((s) => {
-    const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
+    const entry = s.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId);
     if (!entry) return;
     entry.sets.forEach((set) => {
       if (!set.completed || set.skipped) return;
@@ -959,11 +968,12 @@ export const getTrainingStats = (sessions) => {
 
 // ── Progress over time (best metric per session) ─────────────────────────────
 export const getExerciseTrend = (exerciseId, sessions) => {
-  const ex = getExercise(exerciseId);
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const ex = getExercise(canonicalId);
   if (!ex) return [];
-  return sessionsForExercise(exerciseId, sessions)
+  return sessionsForExercise(canonicalId, sessions)
     .map((s) => {
-      const entry = s.exercises.find((e) => e.exerciseId === exerciseId);
+      const entry = s.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId);
       if (!entry) return null;
       let best = null;
       entry.sets.forEach((set) => {
@@ -1021,7 +1031,7 @@ export const getCycleConsistency = (sessions, currentWeek, programId) => {
 
 export const getAllPersonalRecords = (sessions) => {
   const exerciseIds = [...new Set((sessions || []).flatMap((session) =>
-    (session.exercises || []).map((entry) => entry.exerciseId).filter(Boolean)
+    (session.exercises || []).map((entry) => normalizeExerciseId(entry.exerciseId)).filter(Boolean)
   ))];
 
   return exerciseIds
@@ -1031,7 +1041,7 @@ export const getAllPersonalRecords = (sessions) => {
       const list = sessionsForExercise(exerciseId, sessions);
       let best = null;
       list.forEach((session) => {
-        const entry = session.exercises.find((item) => item.exerciseId === exerciseId);
+        const entry = session.exercises.find((item) => normalizeExerciseId(item.exerciseId) === exerciseId);
         if (!entry) return;
         entry.sets.forEach((set) => {
           if (!set.completed || set.skipped) return;
@@ -1176,7 +1186,7 @@ export const getProgramImprovements = (sessions, programId) => {
     (a, b) => new Date(a.date || a.startedAt || a.finishedAt || 0) - new Date(b.date || b.startedAt || b.finishedAt || 0)
   );
   const exerciseIds = [...new Set(programSessions.flatMap((session) =>
-    (session.exercises || []).map((entry) => entry.exerciseId).filter(Boolean)
+    (session.exercises || []).map((entry) => normalizeExerciseId(entry.exerciseId)).filter(Boolean)
   ))];
   const out = [];
 
@@ -1188,7 +1198,7 @@ export const getProgramImprovements = (sessions, programId) => {
     const firstSession = list[0];
     const lastSession = list[list.length - 1];
     const bestOf = (session) => {
-      const entry = session.exercises.find((item) => item.exerciseId === exerciseId);
+      const entry = session.exercises.find((item) => normalizeExerciseId(item.exerciseId) === exerciseId);
       if (!entry) return null;
       let best = null;
       entry.sets.forEach((set) => {
@@ -1206,7 +1216,7 @@ export const getProgramImprovements = (sessions, programId) => {
     if (delta <= 0) return;
     const unit = ex.type === 'weighted' ? 'kg' : (ex.type === 'hold' || ex.type === 'reps_hold') ? 's' : 'reps';
     out.push({
-      exerciseId,
+      exerciseId: ex.id,
       name: ex.name,
       category: ex.category,
       visualId: ex.visualId,
@@ -1230,3 +1240,534 @@ export const missingFields = (type, set = {}) => {
   if (type === 'weighted' && set.weight == null) missing.push('weight');
   return missing;
 };
+
+// ── Post-Set Form & Tendon Tags ──────────────────────────────────────────────
+export const SET_TAGS = [
+  { id: 'clean', label: 'Clean line', kind: 'form' },
+  { id: 'grind', label: 'Grind', kind: 'form' },
+  { id: 'grip', label: 'Grip failed', kind: 'form' },
+  { id: 'wrist', label: 'Wrist tight', kind: 'tendon' },
+  { id: 'elbow', label: 'Elbow tweak', kind: 'tendon' },
+  { id: 'shoulder', label: 'Shoulder tight', kind: 'tendon' },
+];
+
+const SET_TAG_MAP = Object.fromEntries(SET_TAGS.map((tag) => [tag.id, tag]));
+
+export const getSetTagMeta = (id) => SET_TAG_MAP[id] || null;
+
+// Unique tags logged across an exercise's completed sets (ordered canonically).
+export const collectExerciseSetTags = (sets = []) => {
+  const seen = new Set();
+  (sets || []).forEach((set) => {
+    if (!Array.isArray(set?.tags)) return;
+    set.tags.forEach((tag) => {
+      if (SET_TAG_MAP[tag]) seen.add(tag);
+    });
+  });
+  return SET_TAGS.filter((tag) => seen.has(tag.id));
+};
+
+// ── Weak-Link, Push/Pull Balance & Tendon Health Insights ────────────────────
+const STRAIGHT_ARM_IDS = new Set([
+  'hs_wall_back', 'hs_wall_chest', 'hs_freestanding',
+  'pl_lean', 'pl_tuck', 'pl_adv_tuck', 'pl_straddle', 'pl_full',
+  'fl_tuck', 'fl_adv_tuck', 'fl_straddle', 'fl_half_lay', 'fl_full',
+  'ring_support_hold', 'pppu',
+]);
+
+const REAR_DELT_IDS = new Set([
+  'band_facepull', 'rear_delt_ring_rows', 'ring_rear_delt_flyes',
+  'prone_w_raise', 'prone_ytw', 'wall_slide',
+]);
+
+const pickAvailableFinisher = (candidates, equipment, excludeIds = new Set()) => {
+  for (const id of candidates) {
+    const canonical = normalizeExerciseId(id);
+    if (excludeIds.has(canonical)) continue;
+    const ex = getExercise(canonical);
+    if (!ex) continue;
+    if (!equipment?.length || isExerciseEquipmentAvailable(canonical, equipment)) {
+      return ex;
+    }
+  }
+  return null;
+};
+
+export const getBalanceInsights = (
+  sessions = [],
+  { equipment = null, activeSession = null, nowMs = Date.now(), windowDays = 14 } = {},
+) => {
+  const ownedEquipment = equipment || loadSettings().equipment || [];
+  const cutoff = nowMs - windowDays * 86400000;
+  const combined = [...(sessions || [])];
+  if (activeSession) {
+    combined.push({ ...activeSession, date: activeSession.date || new Date(nowMs).toISOString(), _isActive: true });
+  }
+
+  const recent = combined.filter((s) => {
+    const ts = new Date(s.date || s.finishedAt || s.startedAt || 0).getTime();
+    return Number.isFinite(ts) && ts >= cutoff;
+  });
+
+  const byCat = { push: 0, pull: 0, legs: 0, core: 0, skill: 0, prehab: 0 };
+  let rearDeltSets = 0;
+  let straightArmSessions = 0;
+  let prehabSessions = 0;
+  const tendonMap = new Map(); // tagId -> { id, label, count, exercises: Set<string> }
+
+  const activeDoneIds = new Set();
+  if (activeSession) {
+    (activeSession.exercises || []).forEach((entry) => {
+      const done = (entry.sets || []).some((s) => s.completed && !s.skipped);
+      if (done) activeDoneIds.add(normalizeExerciseId(entry.exerciseId));
+    });
+  }
+
+  recent.forEach((session) => {
+    let hadStraightArm = false;
+    let hadPrehab = false;
+    (session.exercises || []).forEach((entry) => {
+      const id = normalizeExerciseId(entry.exerciseId);
+      const ex = getExercise(id);
+      const cat = entry.category || ex?.category;
+      const doneSets = (entry.sets || []).filter((s) => s.completed && !s.skipped);
+      if (!doneSets.length) return;
+
+      if (cat && cat in byCat) byCat[cat] += doneSets.length;
+      if (STRAIGHT_ARM_IDS.has(id)) hadStraightArm = true;
+      if (cat === 'prehab' || id === 'wrist_prehab' || id === 'wall_slide' || id === 'prone_ytw') hadPrehab = true;
+      if (REAR_DELT_IDS.has(id)) rearDeltSets += doneSets.length;
+
+      doneSets.forEach((set) => {
+        (set.tags || []).forEach((tagId) => {
+          const meta = SET_TAG_MAP[tagId];
+          if (!meta || meta.kind !== 'tendon') return;
+          if (!tendonMap.has(tagId)) {
+            tendonMap.set(tagId, { id: tagId, label: meta.label, count: 0, exercises: new Set() });
+          }
+          const rec = tendonMap.get(tagId);
+          rec.count += 1;
+          rec.exercises.add(entry.name || ex?.name || id);
+        });
+      });
+    });
+    if (hadStraightArm) straightArmSessions += 1;
+    if (hadPrehab) prehabSessions += 1;
+  });
+
+  const tendonSignals = [...tendonMap.values()]
+    .map((item) => ({ ...item, exercises: [...item.exercises] }))
+    .sort((a, b) => b.count - a.count);
+
+  const pushSets = byCat.push;
+  const pullSets = byCat.pull;
+  const ratio = pullSets > 0 ? Number((pushSets / pullSets).toFixed(2)) : (pushSets > 0 ? null : 1);
+  const enoughData = recent.length >= 2 || (pushSets + pullSets) >= 6;
+
+  const alerts = [];
+  let recommendedFinisher = null;
+  let finisherReason = '';
+
+  const activeHadStraightArmPush = activeSession && (activeSession.exercises || []).some((entry) => {
+    const id = normalizeExerciseId(entry.exerciseId);
+    const done = (entry.sets || []).some((s) => s.completed && !s.skipped);
+    return done && (STRAIGHT_ARM_IDS.has(id) || (entry.category || getExercise(id)?.category) === 'push');
+  });
+  const activeHadPrehab = activeDoneIds.has('wrist_prehab') || activeDoneIds.has('wall_slide') || activeDoneIds.has('prone_ytw');
+
+  // 1. Tendon signal alert (highest safety priority)
+  const topTendon = tendonSignals[0];
+  if (topTendon && (topTendon.count >= 2 || (activeSession && topTendon.count >= 1))) {
+    const candidates = topTendon.id === 'shoulder'
+      ? ['band_facepull', 'wall_slide', 'prone_ytw', 'rear_delt_ring_rows']
+      : ['wrist_prehab', 'band_facepull', 'prone_ytw', 'wall_slide'];
+    const ex = pickAvailableFinisher(candidates, ownedEquipment, activeDoneIds);
+    alerts.push({
+      id: `tendon_${topTendon.id}`,
+      severity: 'caution',
+      title: `${topTendon.label} flagged ${topTendon.count}×`,
+      detail: `Logged on ${topTendon.exercises.slice(0, 2).join(', ')}. Keep next warm-up thorough and consider 2 min of joint prep.`,
+      targetExerciseId: ex?.id || null,
+    });
+    if (!recommendedFinisher && ex) {
+      recommendedFinisher = ex;
+      finisherReason = `${topTendon.label} showed up in your sets — finish with 2 min of low-load joint prep.`;
+    }
+  }
+
+  // 2. Push/pull imbalance alert
+  if (enoughData && pushSets >= 6 && (pullSets === 0 || pushSets / Math.max(1, pullSets) > 1.35)) {
+    const ex = pickAvailableFinisher(
+      ['band_facepull', 'rear_delt_ring_rows', 'prone_w_raise', 'ring_rows', 'prone_ytw'],
+      ownedEquipment,
+      activeDoneIds,
+    );
+    alerts.push({
+      id: 'push_heavy',
+      severity: 'caution',
+      title: `Push ahead of pull (${pushSets} vs ${pullSets} sets)`,
+      detail: 'Add rear-delt or horizontal pulling work to keep shoulders balanced over the next few sessions.',
+      targetExerciseId: ex?.id || null,
+    });
+    if (!recommendedFinisher && ex) {
+      recommendedFinisher = ex;
+      finisherReason = `Pushing is ahead of pulling (${pushSets} vs ${pullSets} sets in 14d) — 2 quick sets balance your shoulders.`;
+    }
+  } else if (enoughData && pullSets >= 6 && (pushSets === 0 || pullSets / Math.max(1, pushSets) > 1.5)) {
+    const ex = pickAvailableFinisher(['scap_pushup', 'pushup', 'wall_slide'], ownedEquipment, activeDoneIds);
+    alerts.push({
+      id: 'pull_heavy',
+      severity: 'info',
+      title: `Pull ahead of push (${pullSets} vs ${pushSets} sets)`,
+      detail: 'Pulling volume is leading this fortnight — keep scapular pushing and overhead mobility active.',
+      targetExerciseId: ex?.id || null,
+    });
+  }
+
+  // 3. Missed wrist/joint prehab on straight-arm / push skill days
+  if ((straightArmSessions >= 2 && prehabSessions === 0) || (activeHadStraightArmPush && !activeHadPrehab && prehabSessions === 0)) {
+    const ex = pickAvailableFinisher(['wrist_prehab', 'wall_slide', 'prone_ytw'], ownedEquipment, activeDoneIds);
+    alerts.push({
+      id: 'prehab_gap',
+      severity: 'info',
+      title: 'No wrist or shoulder prehab logged',
+      detail: 'Straight-arm holds and heavy pushing load wrists and elbows quickly — 2 minutes of prep pays off.',
+      targetExerciseId: ex?.id || null,
+    });
+    if (!recommendedFinisher && ex) {
+      recommendedFinisher = ex;
+      finisherReason = 'You trained straight-arm / pushing work without prehab — wrap up with 2 min of joint prep.';
+    }
+  }
+
+  // 4. Low rear-delt coverage on pushing-active weeks
+  if (enoughData && pushSets >= 8 && rearDeltSets === 0 && !alerts.some((a) => a.id === 'push_heavy')) {
+    const ex = pickAvailableFinisher(['band_facepull', 'rear_delt_ring_rows', 'prone_w_raise', 'prone_ytw'], ownedEquipment, activeDoneIds);
+    alerts.push({
+      id: 'rear_delt_gap',
+      severity: 'info',
+      title: 'Zero rear-delt / scapular work in 14d',
+      detail: 'Adding 2 light sets of face pulls or prone raises keeps external rotation strong.',
+      targetExerciseId: ex?.id || null,
+    });
+    if (!recommendedFinisher && ex) {
+      recommendedFinisher = ex;
+      finisherReason = 'No rear-delt work logged recently — finish with 2 light sets while warmed up.';
+    }
+  }
+
+  let status = 'balanced';
+  if (!enoughData && tendonSignals.length === 0) status = 'baseline';
+  else if (alerts.some((a) => a.severity === 'caution')) status = 'caution';
+  else if (alerts.length > 0) status = 'watch';
+
+  return {
+    windowDays,
+    sessionCount: recent.length,
+    byCat,
+    pushSets,
+    pullSets,
+    rearDeltSets,
+    prehabSessions,
+    straightArmSessions,
+    ratio,
+    status,
+    alerts,
+    tendonSignals,
+    recommendedFinisher: recommendedFinisher
+      ? { exercise: recommendedFinisher, reason: finisherReason }
+      : null,
+  };
+};
+
+// Build a quick 2-min finisher exercise entry to append to a session from WorkoutSummary.
+export const buildFinisherExerciseEntry = (definition) => {
+  if (!definition) return null;
+  const now = Date.now();
+  const isPrehab = definition.type === 'prehab' || definition.category === 'prehab';
+  const setCount = isPrehab ? 1 : 2;
+  const sets = Array.from({ length: setCount }, (_, index) => ({
+    id: `finisher_${now}_${index}`,
+    index,
+    targetReps: definition.targetReps ? [...definition.targetReps] : null,
+    targetSec: definition.targetSec ? [...definition.targetSec] : null,
+    holdSec: definition.holdSec ?? null,
+    actualReps: null,
+    actualSec: null,
+    weight: null,
+    rpe: null,
+    rir: null,
+    tags: [],
+    progression: null,
+    completed: false,
+    skipped: false,
+    completedAt: null,
+  }));
+  return {
+    exerciseId: definition.id,
+    originalId: definition.id,
+    plannedExerciseId: null,
+    name: definition.name,
+    variation: definition.variation,
+    visualId: definition.visualId,
+    category: definition.category,
+    type: definition.type,
+    perSide: !!definition.perSide,
+    durationMin: isPrehab ? 2 : (definition.durationMin || null),
+    restSec: isPrehab ? null : Math.min(45, definition.restSec || 45),
+    rpe: definition.rpe || null,
+    rir: definition.rir || null,
+    progression: null,
+    note: '',
+    durationMs: 0,
+    timingStartedAt: null,
+    isFinisher: true,
+    sets,
+  };
+};
+
+// ── Progress Visual Analytics Helpers ────────────────────────────────────────
+const localDateKey = (date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+// Build a Monday-aligned multi-week training intensity grid (e.g., 10w = 70d or 16w = 112d)
+// plus active/longest streak counts from local calendar days.
+export const getTrainingHeatmap = (
+  sessions = [],
+  { weeks = 10, nowMs = Date.now(), programId = null } = {},
+) => {
+  const source = programId ? getProgramSessions(sessions, programId) : (sessions || []);
+  const byDay = new Map();
+  let totalSessions = 0;
+
+  source.forEach((session) => {
+    const sets = (session.exercises || []).reduce(
+      (n, e) => n + (e.sets || []).filter((s) => s.completed && !s.skipped).length,
+      0,
+    );
+    if (!sets) return;
+    const raw = new Date(session.date || session.finishedAt || session.startedAt || 0);
+    if (!Number.isFinite(raw.getTime())) return;
+    const key = localDateKey(raw);
+    const prev = byDay.get(key) || { sets: 0, workouts: 0, durationSec: 0 };
+    byDay.set(key, {
+      sets: prev.sets + sets,
+      workouts: prev.workouts + 1,
+      durationSec: prev.durationSec + (session.durationSec || 0),
+    });
+    totalSessions += 1;
+  });
+
+  const today = new Date(nowMs);
+  today.setHours(0, 0, 0, 0);
+  const todayKey = localDateKey(today);
+  const todayDow = (today.getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const endOfGrid = new Date(today);
+  endOfGrid.setDate(endOfGrid.getDate() + (6 - todayDow));
+
+  const totalDays = Math.max(1, weeks) * 7;
+  const startOfGrid = new Date(endOfGrid);
+  startOfGrid.setDate(startOfGrid.getDate() - (totalDays - 1));
+
+  const gridDays = [];
+  let activeDays = 0;
+  let maxDaySets = 0;
+
+  for (let i = 0; i < totalDays; i += 1) {
+    const d = new Date(startOfGrid);
+    d.setDate(startOfGrid.getDate() + i);
+    const key = localDateKey(d);
+    const info = byDay.get(key) || { sets: 0, workouts: 0, durationSec: 0 };
+    const isFuture = d.getTime() > today.getTime();
+    if (!isFuture && info.sets > 0) {
+      activeDays += 1;
+      if (info.sets > maxDaySets) maxDaySets = info.sets;
+    }
+    gridDays.push({
+      dateKey: key,
+      date: d,
+      sets: isFuture ? 0 : info.sets,
+      workouts: isFuture ? 0 : info.workouts,
+      durationSec: isFuture ? 0 : info.durationSec,
+      isToday: key === todayKey,
+      isFuture,
+      intensity: 0,
+    });
+  }
+
+  const ceiling = Math.max(12, maxDaySets);
+  gridDays.forEach((cell) => {
+    if (cell.isFuture || cell.sets <= 0) {
+      cell.intensity = 0;
+    } else if (cell.sets >= ceiling * 0.72) {
+      cell.intensity = 3;
+    } else if (cell.sets >= ceiling * 0.36) {
+      cell.intensity = 2;
+    } else {
+      cell.intensity = 1;
+    }
+  });
+
+  const columns = [];
+  for (let w = 0; w < weeks; w += 1) {
+    columns.push(gridDays.slice(w * 7, w * 7 + 7));
+  }
+
+  // Current streak (consecutive trained calendar days ending today or yesterday)
+  let currentStreak = 0;
+  const cursor = new Date(today);
+  if (!byDay.has(localDateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  while (byDay.has(localDateKey(cursor))) {
+    currentStreak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  // Longest streak across all logged sessions
+  const sortedKeys = [...byDay.keys()].sort();
+  let longestStreak = 0;
+  let run = 0;
+  let prevTs = null;
+  sortedKeys.forEach((key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    const ts = new Date(y, m - 1, d).getTime();
+    if (prevTs != null && Math.round((ts - prevTs) / 86400000) === 1) {
+      run += 1;
+    } else {
+      run = 1;
+    }
+    if (run > longestStreak) longestStreak = run;
+    prevTs = ts;
+  });
+
+  return {
+    weeks: columns,
+    days: gridDays,
+    activeDays,
+    totalSessions,
+    currentStreak,
+    longestStreak,
+  };
+};
+
+// Normalized push / pull / core / legs heat map load + joint tendon signal counts
+// for the anatomical body map visual. Skill holds contribute visually to their
+// primary muscle zone while keeping pure category totals intact.
+const SKILL_ZONE_HINTS = {
+  hs_wall_back: 'push',
+  hs_wall_chest: 'push',
+  hs_freestanding: 'push',
+  pl_lean: 'push',
+  pl_tuck: 'push',
+  pl_adv_tuck: 'push',
+  pl_straddle: 'push',
+  pl_full: 'push',
+  fl_tuck: 'pull',
+  fl_adv_tuck: 'pull',
+  fl_straddle: 'pull',
+  fl_half_lay: 'pull',
+  fl_full: 'pull',
+  lsit_tuck: 'core',
+  lsit_full: 'core',
+  lsit_vsit: 'core',
+};
+
+export const getMuscleZoneLoad = (
+  sessions = [],
+  { windowDays = 14, programId = null, nowMs = Date.now(), cycleOnly = false } = {},
+) => {
+  const base = cycleOnly && programId
+    ? getCurrentCycleSessions(sessions, programId)
+    : programId
+      ? getProgramSessions(sessions, programId)
+      : (sessions || []);
+  const cutoff = windowDays ? nowMs - windowDays * 86400000 : -Infinity;
+  const filtered = windowDays
+    ? base.filter((s) => {
+        const ts = new Date(s.date || s.finishedAt || s.startedAt || 0).getTime();
+        return Number.isFinite(ts) && ts >= cutoff;
+      })
+    : base;
+
+  const byCat = { push: 0, pull: 0, legs: 0, core: 0 };
+  const zoneLoad = { push: 0, pull: 0, legs: 0, core: 0 };
+  const tendonFlags = { wrist: 0, elbow: 0, shoulder: 0 };
+
+  filtered.forEach((session) => {
+    (session.exercises || []).forEach((entry) => {
+      const id = normalizeExerciseId(entry.exerciseId);
+      const def = getExercise(id);
+      const cat = entry.category || def?.category;
+      const doneSets = (entry.sets || []).filter((s) => s.completed && !s.skipped);
+      if (!doneSets.length) return;
+
+      if (cat && cat in byCat) {
+        byCat[cat] += doneSets.length;
+        zoneLoad[cat] += doneSets.length;
+      } else if (cat === 'skill' && SKILL_ZONE_HINTS[id]) {
+        zoneLoad[SKILL_ZONE_HINTS[id]] += doneSets.length;
+      }
+
+      doneSets.forEach((set) => {
+        (set.tags || []).forEach((tagId) => {
+          if (tagId in tendonFlags) tendonFlags[tagId] += 1;
+        });
+      });
+    });
+  });
+
+  const maxLoad = Math.max(1, zoneLoad.push, zoneLoad.pull, zoneLoad.legs, zoneLoad.core);
+  const intensity = {
+    push: zoneLoad.push ? Number((zoneLoad.push / maxLoad).toFixed(2)) : 0,
+    pull: zoneLoad.pull ? Number((zoneLoad.pull / maxLoad).toFixed(2)) : 0,
+    legs: zoneLoad.legs ? Number((zoneLoad.legs / maxLoad).toFixed(2)) : 0,
+    core: zoneLoad.core ? Number((zoneLoad.core / maxLoad).toFixed(2)) : 0,
+  };
+  const totalSets = byCat.push + byCat.pull + byCat.legs + byCat.core;
+
+  return { byCat, zoneLoad, intensity, totalSets, tendonFlags };
+};
+
+// Chronological bodyweight series with rolling moving average and period bounds.
+export const getBodyweightSeries = (
+  entries = [],
+  { unit = 'kg', range = 'all', windowSize = 5, nowMs = Date.now() } = {},
+) => {
+  const convert = (kg) => (unit === 'lb' ? kg * 2.2046226218 : kg);
+  const cutoff = range === '30d'
+    ? nowMs - 30 * 86400000
+    : range === '90d'
+      ? nowMs - 90 * 86400000
+      : -Infinity;
+
+  const sorted = [...(entries || [])]
+    .map((entry) => ({
+      id: entry.id || entry.date,
+      date: entry.date,
+      ts: new Date(entry.date || 0).getTime(),
+      value: Number(convert(Number(entry.weightKg || 0)).toFixed(2)),
+    }))
+    .filter((item) => Number.isFinite(item.ts) && item.value > 0 && item.ts >= cutoff)
+    .sort((a, b) => a.ts - b.ts);
+
+  const points = sorted.map((item, idx) => {
+    const start = Math.max(0, idx - (windowSize - 1));
+    const slice = sorted.slice(start, idx + 1);
+    const avg = slice.reduce((sum, p) => sum + p.value, 0) / slice.length;
+    return { ...item, avg: Number(avg.toFixed(2)) };
+  });
+
+  const latest = points[points.length - 1] || null;
+  const previous = points.length > 1 ? points[points.length - 2] : null;
+  const delta = latest && previous ? Number((latest.value - previous.value).toFixed(2)) : null;
+  const values = points.map((p) => p.value);
+  const min = values.length ? Math.min(...values) : null;
+  const max = values.length ? Math.max(...values) : null;
+  const mean = values.length ? Number((values.reduce((s, v) => s + v, 0) / values.length).toFixed(2)) : null;
+
+  return { points, latest, previous, delta, min, max, mean };
+};
+

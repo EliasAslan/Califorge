@@ -111,7 +111,6 @@ export default function WheelSheet({
       clearTimeout(timer);
       clearTimeout(releaseTimer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   // Changing the step keeps the current value and re-centres the wheel.
@@ -122,7 +121,6 @@ export default function WheelSheet({
     setDraft(rounded);
     const frame = requestAnimationFrame(() => scrollToIndex(indexFor(rounded), 'auto'));
     return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, min, max]);
 
   useEffect(() => () => {

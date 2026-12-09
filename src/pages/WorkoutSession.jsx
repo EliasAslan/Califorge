@@ -15,8 +15,8 @@ import {
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import useConsoleChrome from '@/hooks/useConsoleChrome';
-import ExerciseVisual from '@/components/ExerciseVisual';
-import SetInputs, { missingFields, EffortRow } from '@/components/workout/SetInputs';
+import ExerciseVisual, { getWatermarkLayout, hasPoseMotion } from '@/components/ExerciseVisual';
+import SetInputs, { missingFields, EffortRow, SetTagsRow } from '@/components/workout/SetInputs';
 import WorkoutListLayout from '@/components/workout/WorkoutListLayout';
 import ProgressionSelector from '@/components/workout/ProgressionSelector';
 import VariationSwitcher from '@/components/workout/VariationSwitcher';
@@ -71,7 +71,10 @@ export default function WorkoutSession() {
   const [sheet, setSheet] = useState(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showCue, setShowCue] = useState(false);
+  const [cueExerciseIndex, setCueExerciseIndex] = useState(null);
+  const [cuePhaseMode, setCuePhaseMode] = useState('auto');
   const [showNote, setShowNote] = useState(false);
+  const [noteTarget, setNoteTarget] = useState(null);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
   const [pickerMode, setPickerMode] = useState('replace');
   const [reorderMode, setReorderMode] = useState(false);
@@ -283,6 +286,8 @@ export default function WorkoutSession() {
   const isSkill = cur.type === 'skill' || cur.type === 'prehab';
 
   const exDef = getExercise(cur.exerciseId);
+  const activeVisualId = exDef?.visualId || cur.visualId;
+  const watermarkLayout = getWatermarkLayout(activeVisualId);
   const lastPerfData = getLastPerformance(cur.exerciseId, sessions);
   const lastPerf = lastPerfData ? formatLastPerformance(lastPerfData.sets, lastPerfData.type) : null;
   const rec = getRepRecommendation(cur.exerciseId, sessions, session.week, session.programId, {
@@ -303,10 +308,31 @@ export default function WorkoutSession() {
 
   const update = (patch) => updateAt(targetCursor.exerciseIndex, targetCursor.setIndex, patch);
 
+  const openNoteFor = (exerciseIndex, setIndex = null) => {
+    setNoteTarget({ exerciseIndex, setIndex });
+    setShowNote(true);
+  };
+
+  const noteExerciseIndex = noteTarget?.exerciseIndex ?? targetCursor.exerciseIndex;
+  const noteExercise = session.exercises[noteExerciseIndex] || cur;
+  const resolveNoteSetIndex = () => {
+    if (!noteExercise?.sets?.length) return 0;
+    if (noteTarget?.setIndex != null && noteExercise.sets[noteTarget.setIndex]) return noteTarget.setIndex;
+    if (noteExerciseIndex === targetCursor.exerciseIndex && noteExercise.sets[targetCursor.setIndex]) {
+      return targetCursor.setIndex;
+    }
+    const lastCompleted = [...noteExercise.sets].map((s, i) => (s.completed && !s.skipped ? i : -1)).filter((i) => i >= 0).pop();
+    return lastCompleted != null ? lastCompleted : 0;
+  };
+  const noteSetIndex = resolveNoteSetIndex();
+  const noteSet = noteExercise?.sets?.[noteSetIndex] || set;
+
   const updateExerciseNote = (text) => {
     setSession((prev) => {
       const next = structuredClone(prev);
-      next.exercises[targetCursor.exerciseIndex].note = text;
+      if (next.exercises[noteExerciseIndex]) {
+        next.exercises[noteExerciseIndex].note = text;
+      }
       return next;
     });
   };
@@ -433,6 +459,7 @@ export default function WorkoutSession() {
         actualSec: null,
         rpe: null,
         rir: null,
+        tags: [],
         completed: false,
         skipped: false,
         completedAt: null,
@@ -519,6 +546,7 @@ export default function WorkoutSession() {
         weight: template.weight ?? null,
         rpe: null,
         rir: null,
+        tags: [],
         completed: false,
         skipped: false,
         completedAt: null,
@@ -693,6 +721,29 @@ export default function WorkoutSession() {
     triggerFeedback('selection');
     setMissingAt(null);
     advance({ completed: true, skipped: true, completedAt: Date.now() }, { exerciseIndex, setIndex });
+  };
+
+  const uncompleteSetAt = (exerciseIndex, setIndex) => {
+    if (paused) return;
+    triggerFeedback('selection');
+    setMissingAt(null);
+    setSession((prev) => {
+      const next = structuredClone(prev);
+      const target = next.exercises?.[exerciseIndex]?.sets?.[setIndex];
+      if (!target) return prev;
+      target.completed = false;
+      target.skipped = false;
+      target.completedAt = null;
+      next.cursor = { exerciseIndex, setIndex };
+      next.lastActivityAt = Date.now();
+      return next;
+    });
+  };
+
+  const openCueFor = (exerciseIndex = targetCursor.exerciseIndex) => {
+    setCueExerciseIndex(exerciseIndex);
+    setCuePhaseMode('auto');
+    setShowCue(true);
   };
 
   const finishWorkout = () => {
@@ -1198,86 +1249,150 @@ export default function WorkoutSession() {
         />
       )}
 
-      <ConsoleSheet
-        open={showCue}
-        onOpenChange={setShowCue}
-        title={cur.name}
-        description="Form cue and exercise details"
-        footer={
-          <button type="button" onClick={() => setShowCue(false)} className="console-primary">
-            Done
-          </button>
-        }
-      >
-        <div className="space-y-4 pb-2">
-          {rec?.text && (
-            <div className="liquid-glass-subtle rounded-2xl p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold text-[var(--console-steel)]">Coach</p>
-                {rec.grade && (
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ background: `var(--grade-${rec.grade})` }}
-                    aria-hidden="true"
-                  />
-                )}
+      {(() => {
+        const cueIdx = cueExerciseIndex != null && session.exercises[cueExerciseIndex]
+          ? cueExerciseIndex
+          : targetCursor.exerciseIndex;
+        const cueEx = session.exercises[cueIdx] || cur;
+        const cueDef = getExercise(cueEx.exerciseId);
+        const cueVisualId = cueDef?.visualId || cueEx.visualId;
+        const cueAccent = categoryColor(cueEx.category);
+        const cueAnimated = hasPoseMotion(cueVisualId);
+        const isCurrentCue = cueIdx === targetCursor.exerciseIndex;
+        const cueRec = isCurrentCue ? rec : null;
+
+        return (
+          <ConsoleSheet
+            open={showCue}
+            onOpenChange={(open) => {
+              setShowCue(open);
+              if (!open) setCueExerciseIndex(null);
+            }}
+            title={cueEx.name}
+            description="Form cue and exercise details"
+            footer={
+              <button type="button" onClick={() => setShowCue(false)} className="console-primary">
+                Done
+              </button>
+            }
+          >
+            <div className="space-y-4 pb-2">
+              <div className="rounded-2xl border border-[var(--console-line)] bg-[var(--console-surface-2)] p-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="h-24 w-24 shrink-0 rounded-xl border border-[var(--console-line)] bg-[var(--console-bg)] p-1.5">
+                    <ExerciseVisual
+                      visualId={cueVisualId}
+                      category={cueEx.category}
+                      phaseMode={cuePhaseMode}
+                      className="h-full w-full"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-bold capitalize" style={{ color: cueAccent }}>{cueEx.category}</p>
+                    <p className="mt-0.5 text-[14px] font-bold text-[var(--console-chalk)]">{cueEx.name}</p>
+                    {cueEx.variation && (
+                      <p className="mt-0.5 text-[12px] text-[var(--console-steel)]">{cueEx.variation}</p>
+                    )}
+                    {cueAnimated && (
+                      <div className="mt-2.5 inline-flex gap-1 rounded-lg border border-[var(--console-line)] bg-[var(--console-bg)] p-0.5" role="group" aria-label="Movement phase">
+                        {[
+                          { id: 'auto', label: 'Auto' },
+                          { id: 'start', label: 'Start' },
+                          { id: 'peak', label: 'Peak' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={cuePhaseMode === opt.id}
+                            onClick={() => setCuePhaseMode(opt.id)}
+                            className={`rounded-md px-2 py-1 text-[10.5px] font-semibold transition-colors ${
+                              cuePhaseMode === opt.id
+                                ? 'bg-[var(--console-chalk)] text-[var(--console-bg)]'
+                                : 'text-[var(--console-steel)] hover:text-[var(--console-chalk)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-              <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{rec.text}</p>
-              {(rec.nextExerciseId || rec.prevExerciseId) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    switchExercise(rec.nextExerciseId || rec.prevExerciseId);
-                    setShowCue(false);
-                  }}
-                  className="apex-press mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--pastel-butter)] px-3 py-1.5 text-[11px] font-bold text-[#1E1A2E]"
-                >
-                  <ArrowLeftRight size={12} />
-                  Switch to {getExercise(rec.nextExerciseId || rec.prevExerciseId)?.name}
-                </button>
+              {cueRec?.text && (
+                <div className="surface-subtle rounded-2xl p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold text-[var(--console-steel)]">Coach</p>
+                    {cueRec.grade && (
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ background: `var(--grade-${cueRec.grade})` }}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{cueRec.text}</p>
+                  {(cueRec.nextExerciseId || cueRec.prevExerciseId) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        switchExercise(cueRec.nextExerciseId || cueRec.prevExerciseId);
+                        setShowCue(false);
+                      }}
+                      className="apex-press mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--pastel-butter)] px-3 py-1.5 text-[11px] font-bold text-[#1E1A2E]"
+                    >
+                      <ArrowLeftRight size={12} />
+                      Switch to {getExercise(cueRec.nextExerciseId || cueRec.prevExerciseId)?.name}
+                    </button>
+                  )}
+                </div>
+              )}
+              {cueDef?.notes && (
+                <div>
+                  <p className="text-[10px] font-semibold text-[var(--console-steel)]">Form cue</p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{cueDef.notes}</p>
+                </div>
+              )}
+              {cueDef?.muscles?.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-semibold text-[var(--console-steel)]">Muscles</p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">
+                    {cueDef.muscles.join(', ')}
+                  </p>
+                </div>
+              )}
+              {cueDef?.equipment?.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-semibold text-[var(--console-steel)]">Equipment</p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">
+                    {cueDef.equipment.join(', ')}
+                  </p>
+                </div>
+              )}
+              {isCurrentCue && (
+                <>
+                  <VariationSwitcher
+                    originalId={cur.originalId || cur.exerciseId}
+                    currentId={cur.exerciseId}
+                    onSwitch={switchExercise}
+                    equipment={availableEquipment}
+                  />
+                  <button
+                    type="button"
+                    onClick={openExercisePicker}
+                    disabled={!cur.sets.some((s) => !s.completed)}
+                    className="group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-35"
+                  >
+                    <ArrowLeftRight size={13} className="shrink-0 opacity-75 transition-transform group-hover:rotate-180" />
+                    <span className="flex-1">Choose a different exercise</span>
+                    <span className="text-[10px] font-medium opacity-60">Replace</span>
+                  </button>
+                </>
               )}
             </div>
-          )}
-          {exDef?.notes && (
-            <div>
-              <p className="text-[10px] font-semibold text-[var(--console-steel)]">Form cue</p>
-              <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{exDef.notes}</p>
-            </div>
-          )}
-          {exDef?.muscles?.length > 0 && (
-            <div>
-              <p className="text-[10px] font-semibold text-[var(--console-steel)]">Muscles</p>
-              <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">
-                {exDef.muscles.join(', ')}
-              </p>
-            </div>
-          )}
-          {exDef?.equipment?.length > 0 && (
-            <div>
-              <p className="text-[10px] font-semibold text-[var(--console-steel)]">Equipment</p>
-              <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">
-                {exDef.equipment.join(', ')}
-              </p>
-            </div>
-          )}
-          <VariationSwitcher
-            originalId={cur.originalId || cur.exerciseId}
-            currentId={cur.exerciseId}
-            onSwitch={switchExercise}
-            equipment={availableEquipment}
-          />
-          <button
-            type="button"
-            onClick={openExercisePicker}
-            disabled={!cur.sets.some((s) => !s.completed)}
-            className="group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-35"
-          >
-            <ArrowLeftRight size={13} className="shrink-0 opacity-75 transition-transform group-hover:rotate-180" />
-            <span className="flex-1">Choose a different exercise</span>
-            <span className="text-[10px] font-medium opacity-60">Replace</span>
-          </button>
-        </div>
-      </ConsoleSheet>
+          </ConsoleSheet>
+        );
+      })()}
 
       <ConsoleSheet
         open={showExercisePicker}
@@ -1334,22 +1449,49 @@ export default function WorkoutSession() {
 
       <ConsoleSheet
         open={showNote}
-        onOpenChange={setShowNote}
-        title="Exercise note"
-        description="A short note for this exercise"
+        onOpenChange={(open) => {
+          setShowNote(open);
+          if (!open) setNoteTarget(null);
+        }}
+        title={noteExercise?.name ? `${noteExercise.name} · Note` : 'Exercise note'}
+        description="Optional feel tags and a short note for this exercise"
         footer={
-          <button type="button" onClick={() => setShowNote(false)} className="console-primary">
+          <button
+            type="button"
+            onClick={() => {
+              setShowNote(false);
+              setNoteTarget(null);
+            }}
+            className="console-primary"
+          >
             Done
           </button>
         }
       >
-        <textarea
-          value={cur.note || ''}
-          onChange={(event) => updateExerciseNote(event.target.value)}
-          placeholder="How did this feel? Anything to remember…"
-          rows={6}
-          className="w-full resize-none border border-[var(--console-line)] bg-transparent p-3 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
-        />
+        <div className="space-y-4">
+          {noteSet && (
+            <div className="border-b border-[var(--console-line)] pb-3">
+              <p className="mb-1 text-[11px] font-semibold text-[var(--console-steel)]">
+                Optional · Set {noteSetIndex + 1} feel &amp; joints
+              </p>
+              <SetTagsRow
+                set={noteSet}
+                update={(patch) => updateAt(noteExerciseIndex, noteSetIndex, patch)}
+                disabled={paused}
+              />
+            </div>
+          )}
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold text-[var(--console-steel)]">Notes</p>
+            <textarea
+              value={noteExercise?.note || ''}
+              onChange={(event) => updateExerciseNote(event.target.value)}
+              placeholder="Anything to remember for next time…"
+              rows={5}
+              className="w-full resize-none border border-[var(--console-line)] bg-transparent p-3 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
+            />
+          </div>
+        </div>
       </ConsoleSheet>
     </>
   );
@@ -1369,6 +1511,54 @@ export default function WorkoutSession() {
     return prev.actualReps != null ? `${prev.actualReps}` : null;
   };
 
+  const guidedPrimaryField = cur.type === 'hold' ? 'hold' : 'reps';
+  const guidedStep = loadExerciseIncrement(cur.exerciseId, guidedPrimaryField, DEFAULT_STEP[guidedPrimaryField]);
+  const guidedPrevValue = (() => {
+    if (guidedPrimaryField === 'reps') {
+      if (Number.isFinite(set.suggestedReps)) return set.suggestedReps;
+      const priorSet = cur.sets.slice(0, targetCursor.setIndex).reverse().find((s) => s.completed && !s.skipped && Number.isFinite(s.actualReps));
+      if (priorSet) return priorSet.actualReps;
+      const lastSlot = lastPerfData?.sets?.[targetCursor.setIndex]?.actualReps ?? lastPerfData?.sets?.[0]?.actualReps;
+      return Number.isFinite(lastSlot) ? lastSlot : null;
+    }
+    const priorSet = cur.sets.slice(0, targetCursor.setIndex).reverse().find((s) => s.completed && !s.skipped && Number.isFinite(s.actualSec));
+    if (priorSet) return priorSet.actualSec;
+    const lastSlot = lastPerfData?.sets?.[targetCursor.setIndex]?.actualSec ?? lastPerfData?.sets?.[0]?.actualSec;
+    return Number.isFinite(lastSlot) ? lastSlot : null;
+  })();
+
+  const handleGuidedStep = (field, delta) => {
+    if (paused) return;
+    triggerFeedback('selection');
+    const key = FIELD_KEY[field];
+    const currentVal = set[key];
+    const fallbackSeed = field === 'reps'
+      ? (set.suggestedReps ?? first(set.targetReps) ?? 0)
+      : (first(set.targetSec) ?? first(set.holdSec) ?? 0);
+    const base = currentVal != null ? currentVal : Math.max(0, fallbackSeed - delta);
+    const nextVal = Math.max(0, Math.min(FIELD_MAX[field], Number((base + delta).toFixed(2))));
+    update({
+      [key]: nextVal,
+      ...(field === 'reps' ? { suggestedReps: null } : {}),
+    });
+  };
+
+  const handleGuidedMatchPrev = (field, val) => {
+    if (paused) return;
+    triggerFeedback('selection');
+    update({
+      [FIELD_KEY[field]]: val,
+      ...(field === 'reps' ? { suggestedReps: null } : {}),
+    });
+  };
+
+  const handleCommitHold = (seconds) => {
+    if (paused) return;
+    update({ actualSec: seconds });
+  };
+
+  const upNextExercise = session.exercises[targetCursor.exerciseIndex + 1] || null;
+
   // ── LIST: editable overview ──
   if (layout === 'list') {
     return (
@@ -1384,7 +1574,16 @@ export default function WorkoutSession() {
             openSheet={openSheet}
             updateAt={updateAt}
             onCompleteAt={completeSetAt}
+            onUncompleteAt={uncompleteSetAt}
             onSkipAt={skipSetAt}
+            onOpenCue={openCueFor}
+            onOpenNote={openNoteFor}
+            onFinishWorkout={finishWorkout}
+            restEndsAt={session.restEndsAt}
+            restTotalSec={justFinished?.restSec || 90}
+            onAdjustRest={adjustRest}
+            onFinishRest={finishRest}
+            now={now}
             reorderMode={reorderMode}
             onMoveExercise={moveExerciseInSession}
             onAddSet={addSetAt}
@@ -1428,17 +1627,35 @@ export default function WorkoutSession() {
               nextSetIndex={nextSetIndex}
               onDone={finishRest}
               onAdjust={adjustRest}
+              onOpenCue={() => openCueFor(targetCursor.exerciseIndex)}
               accent={accent}
             />
           ) : (
             <>
-              <main className="min-h-0 flex-1 overflow-y-auto">
-                <section className={`console-hero ${visualMode === 'watermark' ? 'console-hero-watermark' : 'console-hero-badge-mode'}`}>
+              <main className="console-focus-main">
+                <section
+                  className={`console-hero ${visualMode === 'watermark' ? 'console-hero-watermark' : 'console-hero-badge-mode'}`}
+                  style={
+                    visualMode === 'watermark'
+                      ? {
+                          '--wm-top': watermarkLayout.top,
+                          '--wm-right': watermarkLayout.right,
+                          '--wm-size': watermarkLayout.size,
+                          '--wm-opacity': String(watermarkLayout.opacity),
+                          '--wm-title-max': watermarkLayout.titleMax,
+                        }
+                      : undefined
+                  }
+                >
             {visualMode === 'watermark' ? (
               <>
                 <div className="console-watermark-stage">
-                  <div className="console-watermark" aria-hidden="true">
-                    <ExerciseVisual visualId={cur.visualId} category={cur.category} className="h-full w-full" />
+                  <div
+                    className="console-watermark"
+                    data-wm-mask={watermarkLayout.mask || 'none'}
+                    aria-hidden="true"
+                  >
+                    <ExerciseVisual visualId={activeVisualId} category={cur.category} className="h-full w-full" />
                   </div>
                   <div className="console-watermark-title">
                     <h1 className="console-title">{cur.name}</h1>
@@ -1447,14 +1664,16 @@ export default function WorkoutSession() {
                 <div className="console-watermark-meta">
                   <span className="console-signal" aria-hidden="true" />
                   <p className="console-category">{cur.category}</p>
-                  <p className="mt-1 text-[13px] text-[var(--console-steel)]">{cur.variation}</p>
+                  {cur.variation && cur.variation.toLowerCase() !== cur.name.toLowerCase() && (
+                    <p className="mt-1 text-[13px] text-[var(--console-steel)]">{cur.variation}</p>
+                  )}
                 </div>
               </>
             ) : (
               <div className="console-hero-body">
                 <div className="console-hero-with-badge">
                   <div className="console-hero-badge" aria-hidden="true">
-                    <ExerciseVisual visualId={cur.visualId} category={cur.category} className="h-full w-full" />
+                    <ExerciseVisual visualId={activeVisualId} category={cur.category} className="h-full w-full" />
                   </div>
                   <div className="console-hero-copy">
                     <span className="console-signal" aria-hidden="true" />
@@ -1472,36 +1691,49 @@ export default function WorkoutSession() {
                 value={set.progression}
                 onChange={updateProgression}
                 accent={accent}
-                compact={['frontlever', 'flrow', 'ringrow'].includes(cur.visualId)}
+                compact={Boolean(watermarkLayout.compactLadder) || ['fl_tuck', 'fl_adv_tuck', 'fl_straddle', 'fl_half_lay', 'fl_full', 'feet_elev_row', 'prone_lat_hold', 'prone_w_raise', 'prone_ytw', 'hollow', 'dead_bug', 'reverse_crunch', 'frontlever', 'flrow', 'ringrow'].includes(activeVisualId)}
               />
             )}
 
             <div className="console-setbar">
-              <p className="console-set-context">
-                Set {targetCursor.setIndex + 1} of {cur.sets.length}
-                <span>{set.completed ? (set.skipped ? ' · skipped' : ' · logged') : ''}</span>
-              </p>
-              {cur.sets.length > 1 && (
-                <div className="console-set-dots" aria-label={`${cur.name} set progress`}>
-                  {cur.sets.map((rowSet, index) => {
-                    const isCurrent = index === targetCursor.setIndex;
-                    return (
-                      <button
-                        key={rowSet.id || index}
-                        type="button"
-                        className={`console-set-dot ${rowSet.completed ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
-                        aria-label={`Go to set ${index + 1}${rowSet.completed ? ', completed' : ''}`}
-                        aria-current={isCurrent ? 'step' : undefined}
-                        disabled={paused}
-                        onClick={() => selectSetInList(targetCursor.exerciseIndex, index)}
-                      >
-                        <span />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="min-w-0">
+                <p className="console-set-context">
+                  Set {targetCursor.setIndex + 1} of {cur.sets.length}
+                  <span>{set.completed ? (set.skipped ? ' · skipped' : ' · logged') : ''}</span>
+                </p>
+                <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--console-steel)] tnum">
+                  Exercise {targetCursor.exerciseIndex + 1} of {session.exercises.length}
+                  {upNextExercise ? ` · Next: ${upNextExercise.name}` : ' · Final exercise'}
+                </p>
+              </div>
             </div>
+
+            {cur.sets.length > 1 && (
+              <div className="console-set-bars" role="tablist" aria-label={`${cur.name} sets`}>
+                {cur.sets.map((rowSet, index) => {
+                  const isCurrent = index === targetCursor.setIndex;
+                  const stateLabel = rowSet.completed
+                    ? (rowSet.skipped ? 'skipped' : 'completed')
+                    : isCurrent
+                      ? 'current'
+                      : 'upcoming';
+                  return (
+                    <button
+                      key={rowSet.id || index}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      aria-label={`Set ${index + 1} of ${cur.sets.length}, ${stateLabel}`}
+                      disabled={paused}
+                      onClick={() => selectSetInList(targetCursor.exerciseIndex, index)}
+                      className={`console-set-bar ${rowSet.completed ? 'is-done' : ''} ${rowSet.skipped ? 'is-skipped' : ''} ${isCurrent ? 'is-current' : ''}`}
+                    >
+                      <span className="console-set-bar-fill" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {(lastPerf || nextLoad) && (
             <div className={`console-readout-row ${visualMode === 'watermark' && cur.sets.length <= 1 ? 'is-spaced' : ''}`}>
@@ -1522,7 +1754,17 @@ export default function WorkoutSession() {
           </section>
 
           <section className="console-input">
-            <SetInputs exercise={cur} set={set} onOpen={openSheet} />
+            <SetInputs
+              exercise={cur}
+              set={set}
+              onOpen={openSheet}
+              onStep={handleGuidedStep}
+              step={guidedStep}
+              prevValue={guidedPrevValue}
+              onMatchPrev={handleGuidedMatchPrev}
+              onCommitHold={handleCommitHold}
+              disabled={paused}
+            />
             <EffortRow exercise={cur} set={set} update={update} />
             {showMissing && missing.length > 0 && (
               <div className="console-warning">
@@ -1551,19 +1793,35 @@ export default function WorkoutSession() {
                   <button
                     type="button"
                     onClick={() => switchExercise(rec.nextExerciseId || rec.prevExerciseId)}
-                    className="apex-press shrink-0 rounded-full bg-[var(--pastel-butter)] px-2.5 py-1 text-[10px] font-bold text-[#1E1A2E]"
+                    className="apex-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--console-chalk)]"
                   >
                     Switch
                   </button>
                 )}
               </div>
             )}
-            <div className="console-tools-actions">
-              <button type="button" onClick={() => setShowCue(true)} className="console-tool-button">
-                <Info size={15} aria-hidden="true" /> Form cue
+            <div className="console-tools-links">
+              <button
+                type="button"
+                onClick={() => openCueFor(targetCursor.exerciseIndex)}
+                className="console-tool-link"
+              >
+                <Info size={14} aria-hidden="true" />
+                <span>Form cue</span>
               </button>
-              <button type="button" onClick={() => setShowNote(true)} className="console-tool-button">
-                <StickyNote size={15} aria-hidden="true" /> Note
+              <span className="console-tool-sep" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => openNoteFor(targetCursor.exerciseIndex, targetCursor.setIndex)}
+                className="console-tool-link"
+              >
+                <StickyNote size={14} aria-hidden="true" />
+                <span>
+                  Note
+                  {((set?.tags?.length || 0) + (cur.note?.trim() ? 1 : 0)) > 0
+                    ? ` · ${(set?.tags?.length || 0) + (cur.note?.trim() ? 1 : 0)}`
+                    : ''}
+                </span>
               </button>
             </div>
           </section>

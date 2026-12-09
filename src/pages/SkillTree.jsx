@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Check, Lock, Trophy, ChevronRight } from 'lucide-react';
+import { ChevronLeft, Check, Lock, ChevronRight } from 'lucide-react';
+import { getExercise } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { SKILL_TRACKS, getSkillTracksStatus, getSkillLeaderboard } from '@/lib/skills';
 import { haptic } from '@/lib/workoutFeedback';
@@ -12,26 +13,27 @@ export default function SkillTree() {
   const [activeTrackId, setActiveTrackId] = useState('front_lever');
   const tracks = getSkillTracksStatus(sessions);
   const { track: activeTrack, rows } = getSkillLeaderboard(activeTrackId, sessions);
+  const loggedCount = rows.filter((r) => r.achieved).length;
 
   return (
-    <div className="apex-page animate-stagger px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <button
         type="button"
         onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ChevronLeft size={18} /> Progress
       </button>
 
       <header>
-        <h1 className="text-[1.8rem] font-extrabold leading-tight tracking-[-0.03em]">Skills & Leaderboards</h1>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Skill Tracks</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Every progression is tracked as its own exercise with personal benchmarks and grades.
+          Live progression tiers, personal bests, and benchmark mastery across every skill tree.
         </p>
       </header>
 
-      {/* Track Selector Pills */}
-      <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Skill tracks">
+      {/* Segmented track selector */}
+      <div className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Skill tracks">
         {SKILL_TRACKS.map((t) => {
           const selected = t.id === activeTrackId;
           return (
@@ -41,10 +43,10 @@ export default function SkillTree() {
               role="tab"
               aria-selected={selected}
               onClick={() => { haptic('selection'); setActiveTrackId(t.id); }}
-              className={`apex-press shrink-0 rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${
+              className={`apex-press min-h-[40px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-colors ${
                 selected
-                  ? 'bg-[var(--pastel-butter)] text-[#1E1A2E]'
-                  : 'liquid-glass-subtle text-muted-foreground hover:text-foreground'
+                  ? 'bg-foreground text-background'
+                  : 'surface text-muted-foreground hover:text-foreground'
               }`}
             >
               {t.name}
@@ -53,76 +55,73 @@ export default function SkillTree() {
         })}
       </div>
 
-      {/* Progression Leaderboard Card */}
-      <section aria-label={`${activeTrack.name} leaderboard`} className="liquid-glass mt-4 rounded-3xl p-5">
-        <div className="flex items-center justify-between gap-3">
+      {/* Active Track Leaderboard */}
+      <section aria-label={`${activeTrack.name} progression tiers`} className="surface mt-4 rounded-3xl p-5">
+        <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-4">
           <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-background/55">
-              <ExerciseVisual visualId={activeTrack.visualId} category={activeTrack.category} />
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-1.5">
+              <ExerciseVisual visualId={activeTrack.visualId} category={activeTrack.category} className="h-full w-full" />
             </span>
             <div>
-              <p className="flex items-center gap-1.5 text-[11px] font-bold text-muted-foreground">
-                <Trophy size={12} className="text-[var(--grade-strong)]" />
-                Progression leaderboard
-              </p>
-              <h2 className="text-lg font-extrabold tracking-tight">{activeTrack.name}</h2>
+              <p className="apex-label">Progression ladder</p>
+              <h2 className="mt-0.5 text-lg font-extrabold tracking-tight">{activeTrack.name}</h2>
             </div>
           </div>
-          <span className="rounded-full bg-secondary/80 px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
-            {rows.filter((r) => r.achieved).length}/{rows.length} logged
+          <span className="text-xs font-bold tabular-nums text-muted-foreground">
+            {loggedCount}/{rows.length} mastered
           </span>
         </div>
 
-        <ol className="mt-4 space-y-2.5">
+        <ol className="mt-3 divide-y divide-border/60">
           {rows.map((row) => {
             const gradeColor = `var(${row.grade.colorVar})`;
+            const exDef = getExercise(row.exerciseId);
+            const visualId = exDef?.visualId || activeTrack.visualId;
             return (
               <li key={row.exerciseId}>
                 <Link
-                  to={`/exercise/${row.exerciseId}`}
-                  className="liquid-glass-subtle apex-press block rounded-2xl p-3.5 transition-colors hover:border-white/20"
+                  to={`/progress/exercise/${row.exerciseId}`}
+                  className="apex-press block py-3.5 transition-opacity hover:opacity-85"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-extrabold tabular-nums"
-                        style={
-                          row.achieved
-                            ? { background: gradeColor, color: '#1E1A2E' }
-                            : { background: 'hsl(var(--secondary))', color: 'hsl(var(--muted-foreground))' }
-                        }
-                      >
-                        {row.tier}
-                      </span>
+                      <div className="relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-1">
+                        <ExerciseVisual visualId={visualId} category={activeTrack.category} className="h-full w-full" />
+                        <span
+                          className="absolute -left-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-md text-[10px] font-extrabold tabular-nums"
+                          style={
+                            row.achieved
+                              ? { background: gradeColor, color: '#141518' }
+                              : { background: 'hsl(var(--secondary))', color: 'hsl(var(--muted-foreground))' }
+                          }
+                        >
+                          {row.tier}
+                        </span>
+                      </div>
+
                       <div className="min-w-0">
-                        <p className="truncate text-[14px] font-bold text-foreground">{row.exerciseName}</p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          Target {row.benchmarkLabel} · {row.sessionCount > 0 ? `${row.sessionCount} session${row.sessionCount === 1 ? '' : 's'}` : row.difficulty}
+                        <p className="truncate text-[14.5px] font-bold text-foreground">{row.exerciseName}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                          Target {row.benchmarkLabel} · {row.sessionCount > 0 ? `${row.sessionCount} ${row.sessionCount === 1 ? 'session' : 'sessions'}` : row.difficulty}
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-2">
                       <div className="text-right">
                         <p className="text-[15px] font-extrabold tabular-nums text-foreground">{row.bestLabel}</p>
-                        <span
-                          className="grade-pill mt-0.5"
-                          style={{
-                            background: `color-mix(in srgb, ${gradeColor} 18%, transparent)`,
-                            color: gradeColor,
-                          }}
-                        >
+                        <p className="mt-0.5 text-[11px] font-bold" style={{ color: gradeColor }}>
                           {row.grade.label}
-                        </span>
+                        </p>
                       </div>
-                      <ChevronRight size={15} className="text-muted-foreground/70" />
+                      <ChevronRight size={15} className="text-muted-foreground" />
                     </div>
                   </div>
 
                   {/* Mastery bar */}
-                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-background/50">
+                  <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-border/80">
                     <div
-                      className="h-full rounded-full transition-[width] duration-500"
+                      className="h-full rounded-full transition-[width] duration-300"
                       style={{
                         width: `${row.pct}%`,
                         background: gradeColor,
@@ -136,33 +135,38 @@ export default function SkillTree() {
         </ol>
       </section>
 
-      {/* All Skill Trees Overview */}
-      <h2 className="mt-7 text-sm font-bold text-muted-foreground">All skill tracks</h2>
-      <div className="mt-3 space-y-3.5">
+      {/* All Skill Tracks Overview */}
+      <h2 className="mt-7 mb-3 text-sm font-bold text-muted-foreground">All skill tracks</h2>
+      <div className="space-y-3">
         {tracks.map((t) => {
           const cur = t.status.current;
+          const activeLevel = cur >= 0 ? t.levels[cur] : t.levels[0];
+          const activeEx = activeLevel ? getExercise(activeLevel.exerciseId) : null;
           return (
             <button
               key={t.id}
               type="button"
               onClick={() => { haptic('selection'); setActiveTrackId(t.id); }}
-              className={`liquid-glass apex-press block w-full rounded-3xl p-4 text-left transition-colors ${
-                t.id === activeTrackId ? 'border-[var(--pastel-butter)]/40' : ''
-              }`}
+              className="surface apex-press block w-full rounded-3xl p-4 text-left transition-colors"
+              style={
+                t.id === activeTrackId
+                  ? { borderColor: 'color-mix(in srgb, var(--brand) 60%, hsl(var(--border)))' }
+                  : undefined
+              }
             >
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-background/60">
-                    <ExerciseVisual visualId={t.visualId} category={t.category} />
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-1">
+                    <ExerciseVisual visualId={activeEx?.visualId || t.visualId} category={t.category} className="h-full w-full" />
                   </span>
                   <div>
-                    <p className="text-[15px] font-bold">{t.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {cur >= 0 ? `Current: ${t.levels[cur].label} (${t.status.details[cur].bestLabel})` : 'Not started'}
+                    <p className="text-[15px] font-bold text-foreground">{t.name}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                      {cur >= 0 ? `${t.levels[cur].label} · ${t.status.details[cur].bestLabel}` : 'Not started'}
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-muted-foreground">
+                <span className="text-xs font-bold tabular-nums text-muted-foreground">
                   {t.status.achieved.filter(Boolean).length}/{t.levels.length}
                 </span>
               </div>
@@ -180,14 +184,14 @@ export default function SkillTree() {
                           style={{ background: i <= cur ? gradeColor : 'hsl(var(--border))' }}
                         />
                       )}
-                      <div className="flex shrink-0 flex-col items-center gap-1.5" style={{ width: 62 }}>
+                      <div className="flex shrink-0 flex-col items-center gap-1.5" style={{ width: 60 }}>
                         <div
-                          className="flex h-8 w-8 items-center justify-center rounded-full transition-transform"
+                          className="flex h-8 w-8 items-center justify-center rounded-full"
                           style={
                             achieved
-                              ? { background: gradeColor, color: '#1E1A2E' }
+                              ? { background: gradeColor, color: '#141518' }
                               : isCurrent
-                                ? { border: '2px solid var(--brand)', color: 'var(--brand)', background: 'color-mix(in srgb, var(--brand) 14%, transparent)' }
+                                ? { border: '2px solid var(--brand)', color: 'var(--brand)' }
                                 : { border: '1.5px solid hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }
                           }
                         >

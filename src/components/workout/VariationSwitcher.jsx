@@ -14,7 +14,7 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
   // Planche, Handstand, HSPU, L-sit), show all separate progression exercises
   // as direct-switch pills so each tier is logged as its own exercise.
   const groupExercises = getProgressionGroupExercises(current.progressionGroup || original.progressionGroup)
-    .filter((ex) => ex.id === currentId || isExerciseEquipmentAvailable(ex.id, equipment));
+    .filter((ex) => ex.id === current.id || isExerciseEquipmentAvailable(ex.id, equipment));
 
   if (groupExercises.length >= 2) {
     return (
@@ -27,7 +27,7 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
         </div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
           {groupExercises.map((ex) => {
-            const active = ex.id === currentId;
+            const active = ex.id === current.id;
             return (
               <button
                 key={ex.id}
@@ -50,13 +50,13 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
   }
 
   const options = [original, ...getExerciseAlternatives(original.id)]
-    .filter((exercise) => exercise.id === currentId || isExerciseEquipmentAvailable(exercise.id, equipment));
+    .filter((exercise) => exercise.id === current.id || isExerciseEquipmentAvailable(exercise.id, equipment));
   if (options.length < 2) return null;
 
   const ranked = [...options].sort(
     (a, b) => (DIFF_RANK[a.difficulty] ?? 1) - (DIFF_RANK[b.difficulty] ?? 1),
   );
-  const curIdx = ranked.findIndex((option) => option.id === currentId);
+  const curIdx = ranked.findIndex((option) => option.id === current.id);
   if (curIdx < 0) return null;
 
   const previous = curIdx > 0 ? ranked[curIdx - 1] : null;

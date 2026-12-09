@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
+import { CATEGORIES } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { getAllPersonalRecords } from '@/lib/trainingLogic';
+import { haptic } from '@/lib/workoutFeedback';
 import ExerciseVisual from '@/components/ExerciseVisual';
 
 const TYPE_LABEL = {
-  weighted: 'Max weight',
+  weighted: 'Max load',
   hold: 'Longest hold',
   reps_hold: 'Best hold + reps',
   reps: 'Max reps',
@@ -14,73 +16,147 @@ const TYPE_LABEL = {
   prehab: 'Best',
 };
 
+const FILTER_TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'push', label: 'Push' },
+  { id: 'pull', label: 'Pull' },
+  { id: 'legs', label: 'Legs' },
+  { id: 'core', label: 'Core' },
+  { id: 'skill', label: 'Skill' },
+];
+
 export default function PersonalRecords() {
   const navigate = useNavigate();
   const { data: sessions = [] } = useSessions();
+  const [filter, setFilter] = useState('all');
   const records = getAllPersonalRecords(sessions);
+  const filtered = filter === 'all'
+    ? records
+    : records.filter((pr) => pr.category === filter);
+  const featured = records[0] || null;
 
   return (
-    <div className="apex-page animate-stagger px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <button
         type="button"
         onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ChevronLeft size={18} /> Progress
       </button>
 
-      <div className="flex items-end justify-between gap-3">
+      <header className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-[1.8rem] font-extrabold leading-tight tracking-[-0.03em]">Personal Records</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {records.length} record{records.length === 1 ? '' : 's'} across all tracked exercises.
+          <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Personal Records</h1>
+          <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+            {records.length} {records.length === 1 ? 'record' : 'records'} across tracked movements.
           </p>
         </div>
         <Link
           to="/progress/skills"
-          className="liquid-glass-subtle apex-press inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-foreground"
+          className="surface apex-press inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-foreground"
         >
-          <Trophy size={13} className="text-[var(--grade-strong)]" /> Leaderboards
+          <Trophy size={13} style={{ color: 'var(--brand)' }} aria-hidden="true" />
+          Skill tracks
         </Link>
-      </div>
+      </header>
 
       {records.length === 0 ? (
-        <div className="liquid-glass mt-5 rounded-3xl p-6 text-center">
-          <p className="text-sm font-semibold text-foreground">No records logged yet</p>
+        <section className="surface mt-5 rounded-3xl p-6 text-center">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-border/70 bg-background/60 p-2 opacity-70">
+            <ExerciseVisual visualId="pullup" category="pull" animate={false} className="h-full w-full" />
+          </div>
+          <p className="mt-4 text-sm font-bold text-foreground">No records logged yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Complete a workout to start setting PRs across your progressions.
+            Finish a workout to start tracking best reps, holds, and added loads.
           </p>
           <Link
             to="/"
-            className="apex-press mt-4 inline-flex h-10 items-center justify-center rounded-full bg-[var(--pastel-butter)] px-5 text-xs font-bold text-[#1E1A2E]"
+            className="apex-press mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-foreground px-5 text-xs font-bold text-background"
           >
             Go to Today
           </Link>
-        </div>
+        </section>
       ) : (
-        <div className="mt-5 space-y-2.5">
-          {records.map((pr) => (
+        <>
+          {/* Featured Latest PR Spotlight */}
+          {featured && (
             <Link
-              key={pr.exerciseId}
-              to={`/exercise/${pr.exerciseId}`}
-              className="liquid-glass apex-press flex items-center gap-3 rounded-2xl p-3.5"
+              to={`/progress/exercise/${featured.exerciseId}`}
+              className="surface apex-press mt-5 flex items-center gap-4 rounded-3xl p-5"
             >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-background/60">
-                <ExerciseVisual visualId={pr.visualId} category={pr.category} />
-              </span>
+              <div className="grid h-20 w-20 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-2">
+                <ExerciseVisual visualId={featured.visualId} category={featured.category} className="h-full w-full" />
+              </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-bold text-foreground">{pr.name}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {TYPE_LABEL[pr.type] || 'Best'} · {new Date(pr.record.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                <p className="apex-label">Latest record</p>
+                <p className="mt-1 truncate text-lg font-extrabold tracking-tight text-foreground">{featured.name}</p>
+                <p className="mt-1 text-[1.45rem] font-extrabold leading-none tabular-nums" style={{ color: 'var(--brand)' }}>
+                  {featured.record.label}
+                </p>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {TYPE_LABEL[featured.type] || 'Best'} · {new Date(featured.record.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                 </p>
               </div>
-              <span className="grade-pill shrink-0 bg-[var(--pastel-butter)]/15 text-[var(--pastel-butter)] tabular-nums">
-                {pr.record.label}
-              </span>
-              <ChevronRight size={15} className="shrink-0 text-muted-foreground/70" />
+              <ChevronRight size={17} className="shrink-0 text-muted-foreground" />
             </Link>
-          ))}
-        </div>
+          )}
+
+          {/* Category filter tabs */}
+          <div className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Filter records by category">
+            {FILTER_TABS.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => { haptic('selection'); setFilter(tab.id); }}
+                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                    active
+                      ? 'bg-foreground text-background'
+                      : 'surface text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {filtered.length === 0 ? (
+            <p className="surface mt-3 rounded-2xl p-5 text-center text-xs text-muted-foreground">
+              No {filter} records logged yet.
+            </p>
+          ) : (
+            <div className="surface mt-3 divide-y divide-border/60 rounded-3xl px-4">
+              {filtered.map((pr) => (
+                <Link
+                  key={pr.exerciseId}
+                  to={`/progress/exercise/${pr.exerciseId}`}
+                  className="apex-press flex min-h-[64px] items-center gap-3 py-3"
+                >
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-1">
+                    <ExerciseVisual visualId={pr.visualId} category={pr.category} className="h-full w-full" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14.5px] font-bold text-foreground">{pr.name}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {CATEGORIES[pr.category]?.label || pr.category}
+                      {' · '}{TYPE_LABEL[pr.type] || 'Best'}
+                      {' · '}{new Date(pr.record.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[14.5px] font-extrabold tabular-nums text-foreground">
+                    {pr.record.label}
+                  </span>
+                  <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
+                </Link>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

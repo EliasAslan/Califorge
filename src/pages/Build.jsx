@@ -144,15 +144,15 @@ export default function Build() {
         </div>
 
         {filtered.length ? (
-          <div className="space-y-1.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {filtered.map((exercise) => (
               <button
                 key={exercise.id}
                 type="button"
                 onClick={() => navigate(`/build/exercise/${exercise.id}`)}
-                className="w-full flex items-center gap-3 p-3 rounded-xl border border-border bg-card/40 hover:bg-card/60 transition-colors text-left"
+                className="w-full flex items-center gap-3 p-3 rounded-xl border border-border bg-card/40 hover:bg-card/65 transition-colors text-left"
               >
-                <span className="w-10 h-10 rounded-lg flex items-center justify-center bg-background/60 shrink-0">
+                <span className="w-12 h-12 rounded-xl border border-border/70 flex items-center justify-center bg-background/70 p-1 shrink-0">
                   <ExerciseVisual visualId={exercise.visualId} category={exercise.category} />
                 </span>
                 <div className="flex-1 min-w-0">
@@ -297,7 +297,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
                         <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Move ${exercise.name} up`} className="w-11 h-11 rounded-xl border border-border flex items-center justify-center disabled:opacity-25 shrink-0">
                           <ChevronUp size={18} />
                         </button>
-                        <button type="button" onClick={() => move(index, 1)} disabled={index === selectedExercises.length - 1} aria-label={`Move ${exercise.name} down`} className="w-8 h-8 rounded-md border border-border flex items-center justify-center disabled:opacity-25">
+                        <button type="button" onClick={() => move(index, 1)} disabled={index === selectedExercises.length - 1} aria-label={`Move ${exercise.name} down`} className="w-11 h-11 rounded-xl border border-border flex items-center justify-center disabled:opacity-25 shrink-0">
                           <ChevronDown size={18} />
                         </button>
                         <button type="button" onClick={() => toggle(exercise.id)} aria-label={`Remove ${exercise.name}`} className="w-11 h-11 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0">
@@ -353,7 +353,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
                         className={`w-full flex items-center gap-2.5 p-3 rounded-xl border text-left transition-colors ${isSelected ? 'bg-foreground/[0.04]' : 'border-border bg-background/30 hover:bg-background/70'}`}
                         style={isSelected ? { borderColor: `${color}88` } : {}}
                       >
-                        <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-background/70 shrink-0">
+                        <span className="w-11 h-11 rounded-xl border border-border/60 flex items-center justify-center bg-background/70 p-1 shrink-0">
                           <ExerciseVisual visualId={exercise.visualId} category={exercise.category} />
                         </span>
                         <span className="flex-1 min-w-0">

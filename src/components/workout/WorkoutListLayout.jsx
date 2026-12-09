@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Pause, Play, ArrowUp, ArrowDown, Plus, Trash2 } from 'lucide-react';
+import { Check, Pause, Play, ArrowUp, ArrowDown, Plus, Trash2, Info, Minus, Flag, StickyNote } from 'lucide-react';
+import ExerciseVisual from '@/components/ExerciseVisual';
 import SetInputs, { missingFields, EffortRow } from '@/components/workout/SetInputs';
 import { getExercise, categoryColor } from '@/lib/programData';
-
+import { getSetTagMeta } from '@/lib/trainingLogic';
 import { haptic } from '@/lib/workoutFeedback';
 
 // Which number a set row logs directly; the rest live in the expanded editor.
@@ -43,7 +44,16 @@ export default function WorkoutListLayout({
   openSheet,
   updateAt,
   onCompleteAt,
+  onUncompleteAt,
   onSkipAt,
+  onOpenCue,
+  onOpenNote,
+  onFinishWorkout,
+  restEndsAt = null,
+  restTotalSec = 90,
+  onAdjustRest,
+  onFinishRest,
+  now = Date.now(),
   reorderMode = false,
   onMoveExercise,
   onAddSet,
@@ -73,6 +83,11 @@ export default function WorkoutListLayout({
     onSelectSet(exerciseIndex, setIndex);
   };
 
+  const showRestBar = session.phase === 'rest' && restEndsAt && !paused;
+  const restRemaining = showRestBar ? Math.max(0, Math.ceil((restEndsAt - now) / 1000)) : 0;
+  const restDisplay = `${Math.floor(restRemaining / 60)}:${String(restRemaining % 60).padStart(2, '0')}`;
+  const restPct = restTotalSec > 0 ? Math.max(0, Math.min(100, (restRemaining / restTotalSec) * 100)) : 0;
+
   return (
     <>
       {renderTopBar()}
@@ -88,203 +103,330 @@ export default function WorkoutListLayout({
       </div>
 
       <div className={`console-stage ${animate ? 'console-stage-enter' : ''}`}>
-        <div className="min-h-0 flex-1 overflow-y-auto pt-2">
+        <div className="min-h-0 flex-1 overflow-y-auto pt-2 pb-4">
 
-        {session.exercises.map((exercise, exerciseIndex) => {
-          const definition = getExercise(exercise.exerciseId);
-          const accent = categoryColor(exercise.category);
-          const completed = exercise.sets.filter((s) => s.completed).length;
-          const isSkill = exercise.type === 'skill' || exercise.type === 'prehab';
-          const isExerciseCurrent = activeEi === exerciseIndex;
+          {session.exercises.map((exercise, exerciseIndex) => {
+            const definition = getExercise(exercise.exerciseId);
+            const accent = categoryColor(exercise.category);
+            const completed = exercise.sets.filter((s) => s.completed).length;
+            const isSkill = exercise.type === 'skill' || exercise.type === 'prehab';
+            const isExerciseCurrent = activeEi === exerciseIndex;
+            const visualId = definition?.visualId || exercise.visualId;
 
-          return (
-            <section
-              key={`${exercise.exerciseId}-${exerciseIndex}`}
-              className="console-list-exercise"
-            >
-              <div className="console-list-exercise-head">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span aria-hidden="true" className="h-4 w-[3px] shrink-0 rounded-full" style={{ background: accent }} />
-                  <h3 className="min-w-0 truncate text-[16px] font-bold tracking-[-0.02em] text-[var(--console-chalk)]">
-                    {exercise.name}
-                  </h3>
-                  {isExerciseCurrent && <span className="console-list-current-label">Now</span>}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="console-list-exercise-count">
-                    {completed}/{exercise.sets.length}
-                  </span>
-                  {reorderMode && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Move ${exercise.name} up`}
-                        title="Move up"
-                        disabled={exerciseIndex === 0}
-                        onClick={() => onMoveExercise?.(exerciseIndex, -1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--console-line)] text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-25"
-                      >
-                        <ArrowUp size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Move ${exercise.name} down`}
-                        title="Move down"
-                        disabled={exerciseIndex === session.exercises.length - 1}
-                        onClick={() => onMoveExercise?.(exerciseIndex, 1)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--console-line)] text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-25"
-                      >
-                        <ArrowDown size={15} />
-                      </button>
+            return (
+              <section
+                key={`${exercise.exerciseId}-${exerciseIndex}`}
+                className="console-list-exercise"
+              >
+                <div className="console-list-exercise-head">
+                  <button
+                    type="button"
+                    onClick={() => onOpenCue?.(exerciseIndex)}
+                    className="group flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    aria-label={`${exercise.name} form cue and details`}
+                  >
+                    <div
+                      className="relative h-9 w-9 shrink-0 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-0.5 transition-colors group-hover:border-[var(--console-line-strong)]"
+                      style={{ borderLeftWidth: '2.5px', borderLeftColor: accent }}
+                    >
+                      <ExerciseVisual visualId={visualId} category={exercise.category} className="h-full w-full" />
                     </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="console-set-table" role="table" aria-label={`${exercise.name} sets`}>
-                <div className="console-set-head" role="row">
-                  <span role="columnheader">Set</span>
-                  <span role="columnheader">Previous</span>
-                  <span role="columnheader">Target</span>
-                  <span role="columnheader">{primaryLabel(exercise.type)}</span>
-                  <span role="columnheader" className="sr-only">Done</span>
-                </div>
-                {exercise.sets.map((rowSet, setIndex) => {
-                  const key = `${exerciseIndex}-${setIndex}`;
-                  const isCurrent = activeEi === exerciseIndex && activeSi === setIndex;
-                  const isExpanded = expandedKey === key;
-                  const isDone = rowSet.completed && !rowSet.skipped;
-                  const isSkipped = rowSet.completed && rowSet.skipped;
-                  const missing =
-                    missingAt === `${exerciseIndex}:${setIndex}`
-                      ? missingFields(exercise.type, rowSet)
-                      : [];
-                  const value = loggedValue(rowSet, exercise.type);
-                  const previous = previousFor?.(exerciseIndex, setIndex);
-
-                  return (
-                    <div key={rowSet.id || setIndex} className={`console-set-item ${isExpanded ? 'is-open' : ''}`}>
-                      <div
-                        role="row"
-                        className={`console-set-row ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''} ${isSkipped ? 'is-skipped' : ''}`}
-                      >
-                        <button
-                          type="button"
-                          role="cell"
-                          onClick={() => handleRow(exerciseIndex, setIndex)}
-                          aria-expanded={isExpanded}
-                          aria-label={`Set ${setIndex + 1}: ${isExpanded ? 'hide' : 'show'} details`}
-                          className="console-set-num"
-                        >
-                          {setIndex + 1}
-                        </button>
-                        <span role="cell" className="console-set-muted truncate">{previous || '—'}</span>
-                        <span role="cell" className="console-set-muted truncate">{definition ? shortTarget(definition) : '—'}</span>
-                        <button
-                          type="button"
-                          role="cell"
-                          disabled={paused}
-                          onClick={() => {
-                            onSelectSet(exerciseIndex, setIndex);
-                            openSheet(primaryField(exercise.type), exerciseIndex, setIndex);
-                          }}
-                          aria-label={`Set ${setIndex + 1} ${primaryLabel(exercise.type)}: ${value ?? 'not logged'}`}
-                          className={`console-set-value ${value == null ? 'is-empty' : ''}`}
-                        >
-                          {isSkipped ? 'Skip' : value ?? '—'}
-                        </button>
-                        <button
-                          type="button"
-                          role="cell"
-                          disabled={paused || rowSet.completed}
-                          onClick={() => onCompleteAt(exerciseIndex, setIndex)}
-                          aria-label={rowSet.completed ? `Set ${setIndex + 1} logged` : `Complete set ${setIndex + 1}`}
-                          className={`console-set-check ${isDone ? 'is-done' : ''}`}
-                        >
-                          <Check size={15} strokeWidth={2.8} />
-                        </button>
-                        {reorderMode && (
-                          <button
-                            type="button"
-                            aria-label={`Delete set ${setIndex + 1} from ${exercise.name}`}
-                            title="Delete set"
-                            disabled={exercise.sets.length <= 1}
-                            onClick={() => onRemoveSet?.(exerciseIndex, setIndex)}
-                            className="console-set-delete"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="min-w-0 truncate text-[15.5px] font-bold tracking-[-0.02em] text-[var(--console-chalk)]">
+                          {exercise.name}
+                        </h3>
+                        {isExerciseCurrent && (
+                          <span className="console-list-current-label" style={{ color: accent }}>Now</span>
                         )}
                       </div>
-                      <div
-                        className={'console-list-editor-wrap ' + (isExpanded ? 'is-open' : '')}
-                        aria-hidden={!isExpanded}
-                        inert={!isExpanded}
-                      >
-                        <div className="console-list-editor">
-                        <div className="pb-3 pt-1">
-                          {(exercise.type === 'weighted' || exercise.type === 'reps_hold') && (
-                            <SetInputs
-                              exercise={exercise}
-                              set={rowSet}
-                              variant="list"
-                              onOpen={(field) => openSheet(field, exerciseIndex, setIndex)}
-                            />
-                          )}
-                          <EffortRow
-                            exercise={exercise}
-                            set={rowSet}
-                            update={(patch) => updateAt(exerciseIndex, setIndex, patch)}
-                          />
+                      {exercise.variation && exercise.variation.toLowerCase() !== exercise.name.toLowerCase() && (
+                        <p className="truncate text-[11px] text-[var(--console-steel)]">
+                          {exercise.variation}
+                        </p>
+                      )}
+                    </div>
+                    <Info size={14} className="shrink-0 text-[var(--console-steel)] opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                  </button>
 
-                          {missing.length > 0 && (
-                            <div className="console-warning">
-                              <span>No {missing.join(' or ')} entered.</span>
-                              <button
-                                type="button"
-                                onClick={() => onCompleteAt(exerciseIndex, setIndex, true)}
-                                className="shrink-0 border-b border-[#E3B56B] text-[12px] font-semibold text-[#E3B56B]"
-                              >
-                                Log anyway
-                              </button>
-                            </div>
-                          )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {!reorderMode && onOpenNote && (() => {
+                      const tagCount = exercise.sets.reduce((n, s) => n + (s.tags?.length || 0), 0);
+                      const hasNote = !!exercise.note?.trim() || tagCount > 0;
+                      const expandedSet = expandedKey?.startsWith(`${exerciseIndex}-`)
+                        ? Number(expandedKey.split('-')[1])
+                        : null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onOpenNote(exerciseIndex, Number.isFinite(expandedSet) ? expandedSet : null)}
+                          aria-label={`Note and optional feel for ${exercise.name}`}
+                          className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold transition-colors"
+                          style={{
+                            color: hasNote ? 'var(--console-chalk)' : 'var(--console-steel)',
+                          }}
+                        >
+                          <StickyNote size={14} aria-hidden="true" />
+                          {hasNote && <span className="tabular-nums">{tagCount + (exercise.note?.trim() ? 1 : 0)}</span>}
+                        </button>
+                      );
+                    })()}
+                    <span className="console-list-exercise-count">
+                      {completed}/{exercise.sets.length}
+                    </span>
+                    {reorderMode && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Move ${exercise.name} up`}
+                          title="Move up"
+                          disabled={exerciseIndex === 0}
+                          onClick={() => onMoveExercise?.(exerciseIndex, -1)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--console-line)] text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-25"
+                        >
+                          <ArrowUp size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move ${exercise.name} down`}
+                          title="Move down"
+                          disabled={exerciseIndex === session.exercises.length - 1}
+                          onClick={() => onMoveExercise?.(exerciseIndex, 1)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--console-line)] text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-25"
+                        >
+                          <ArrowDown size={15} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
-                          {!paused && !rowSet.completed && !isSkill && (
+                <div className="console-set-table" role="table" aria-label={`${exercise.name} sets`}>
+                  <div className="console-set-head" role="row">
+                    <span role="columnheader">Set</span>
+                    <span role="columnheader">Previous</span>
+                    <span role="columnheader">Target</span>
+                    <span role="columnheader">{primaryLabel(exercise.type)}</span>
+                    <span role="columnheader" className="sr-only">Done</span>
+                  </div>
+                  {exercise.sets.map((rowSet, setIndex) => {
+                    const key = `${exerciseIndex}-${setIndex}`;
+                    const isCurrent = activeEi === exerciseIndex && activeSi === setIndex;
+                    const isExpanded = expandedKey === key;
+                    const isDone = rowSet.completed && !rowSet.skipped;
+                    const isSkipped = rowSet.completed && rowSet.skipped;
+                    const missing =
+                      missingAt === `${exerciseIndex}:${setIndex}`
+                        ? missingFields(exercise.type, rowSet)
+                        : [];
+                    const value = loggedValue(rowSet, exercise.type);
+                    const previous = previousFor?.(exerciseIndex, setIndex);
+                    const rowTags = (rowSet.tags || []).map(getSetTagMeta).filter(Boolean);
+
+                    return (
+                      <div key={rowSet.id || setIndex} className={`console-set-item ${isExpanded ? 'is-open' : ''}`}>
+                        <div
+                          role="row"
+                          className={`console-set-row ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''} ${isSkipped ? 'is-skipped' : ''}`}
+                        >
+                          <button
+                            type="button"
+                            role="cell"
+                            onClick={() => handleRow(exerciseIndex, setIndex)}
+                            aria-expanded={isExpanded}
+                            aria-label={`Set ${setIndex + 1}: ${isExpanded ? 'hide' : 'show'} details`}
+                            className="console-set-num"
+                          >
+                            {setIndex + 1}
+                          </button>
+                          <span role="cell" className="console-set-muted truncate">{previous || '—'}</span>
+                          <span role="cell" className="console-set-muted truncate">{definition ? shortTarget(definition) : '—'}</span>
+                          <button
+                            type="button"
+                            role="cell"
+                            disabled={paused}
+                            onClick={() => {
+                              onSelectSet(exerciseIndex, setIndex);
+                              openSheet(primaryField(exercise.type), exerciseIndex, setIndex);
+                            }}
+                            aria-label={`Set ${setIndex + 1} ${primaryLabel(exercise.type)}: ${value ?? 'not logged'}`}
+                            className={`console-set-value ${value == null ? 'is-empty' : ''}`}
+                          >
+                            {isSkipped ? 'Skip' : value ?? '—'}
+                          </button>
+                          <button
+                            type="button"
+                            role="cell"
+                            disabled={paused}
+                            onClick={() => {
+                              if (rowSet.completed) onUncompleteAt?.(exerciseIndex, setIndex);
+                              else onCompleteAt(exerciseIndex, setIndex);
+                            }}
+                            aria-label={rowSet.completed ? `Undo set ${setIndex + 1}` : `Complete set ${setIndex + 1}`}
+                            title={rowSet.completed ? 'Tap to undo' : 'Complete set'}
+                            className={`console-set-check ${isDone ? 'is-done' : ''}`}
+                          >
+                            <Check size={15} strokeWidth={2.8} />
+                          </button>
+                          {reorderMode && (
                             <button
                               type="button"
-                              onClick={() => onSkipAt(exerciseIndex, setIndex)}
-                              className="console-text-action mt-1"
+                              aria-label={`Delete set ${setIndex + 1} from ${exercise.name}`}
+                              title="Delete set"
+                              disabled={exercise.sets.length <= 1}
+                              onClick={() => onRemoveSet?.(exerciseIndex, setIndex)}
+                              className="console-set-delete"
                             >
-                              Skip this set
+                              <Trash2 size={14} />
                             </button>
                           )}
                         </div>
+
+                        {!isExpanded && rowTags.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pb-1.5 pl-9 text-[10.5px] font-semibold">
+                            {rowTags.map((tag, ti) => (
+                              <span
+                                key={tag.id}
+                                style={{ color: tag.kind === 'tendon' ? 'var(--grade-caution)' : 'var(--console-steel)' }}
+                              >
+                                {ti > 0 ? '· ' : ''}{tag.label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div
+                          className={'console-list-editor-wrap ' + (isExpanded ? 'is-open' : '')}
+                          aria-hidden={!isExpanded}
+                          inert={!isExpanded ? '' : undefined}
+                        >
+                          <div className="console-list-editor">
+                            <div className="pb-3 pt-1">
+                              {(exercise.type === 'weighted' || exercise.type === 'reps_hold') && (
+                                <SetInputs
+                                  exercise={exercise}
+                                  set={rowSet}
+                                  variant="list"
+                                  onOpen={(field) => openSheet(field, exerciseIndex, setIndex)}
+                                />
+                              )}
+                              <EffortRow
+                                exercise={exercise}
+                                set={rowSet}
+                                update={(patch) => updateAt(exerciseIndex, setIndex, patch)}
+                              />
+
+                              {missing.length > 0 && (
+                                <div className="console-warning">
+                                  <span>No {missing.join(' or ')} entered.</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onCompleteAt(exerciseIndex, setIndex, true)}
+                                    className="shrink-0 border-b border-[#E3B56B] text-[12px] font-semibold text-[#E3B56B]"
+                                  >
+                                    Log anyway
+                                  </button>
+                                </div>
+                              )}
+
+                              {!paused && !rowSet.completed && !isSkill && (
+                                <button
+                                  type="button"
+                                  onClick={() => onSkipAt(exerciseIndex, setIndex)}
+                                  className="console-text-action mt-1"
+                                >
+                                  Skip this set
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+
+                {!paused && (
+                  <button
+                    type="button"
+                    onClick={() => onAddSet?.(exerciseIndex)}
+                    className={`mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] ${
+                      reorderMode
+                        ? 'border border-dashed border-[var(--console-line)] hover:border-[var(--console-steel)]'
+                        : 'border border-transparent hover:bg-[var(--console-surface)]'
+                    }`}
+                  >
+                    <Plus size={13} /> Add set
+                  </button>
+                )}
+              </section>
+            );
+          })}
+        </div>
+
+        {showRestBar && (
+          <div className="console-overview-rest" role="status" aria-live="off">
+            <div className="console-overview-rest-bar">
+              <span style={{ transform: `scaleX(${restPct / 100})` }} />
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <div className="flex items-baseline gap-2">
+                <span className="text-[11px] font-semibold text-[var(--console-steel)]">Rest</span>
+                <span className="tnum text-[18px] font-extrabold tracking-tight text-[var(--console-chalk)]">
+                  {restDisplay}
+                </span>
               </div>
-              {reorderMode && (
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onAddSet?.(exerciseIndex)}
-                  className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[var(--console-line)] text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:border-[var(--console-steel)] hover:text-[var(--console-chalk)]"
+                  onClick={() => onAdjustRest?.(-30)}
+                  aria-label="Subtract 30 seconds"
+                  className="console-overview-rest-btn"
                 >
-                  <Plus size={14} /> Add set
+                  <Minus size={12} />30s
                 </button>
-              )}
-            </section>
-          );
-        })}
-        </div>
+                <button
+                  type="button"
+                  onClick={() => onAdjustRest?.(30)}
+                  aria-label="Add 30 seconds"
+                  className="console-overview-rest-btn"
+                >
+                  <Plus size={12} />30s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFinishRest?.()}
+                  className="console-overview-rest-skip"
+                >
+                  Skip
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <footer className="console-action console-list-footer">
           {paused ? (
             <button type="button" onClick={togglePause} className="console-primary">
               <Play size={17} fill="currentColor" /> Resume workout
             </button>
+          ) : doneSets > 0 && onFinishWorkout ? (
+            <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
+              <button
+                type="button"
+                onClick={togglePause}
+                className="console-secondary-button !min-h-[48px]"
+              >
+                <Pause size={14} className="mr-1.5" /> Pause
+              </button>
+              <button
+                type="button"
+                onClick={onFinishWorkout}
+                className="console-primary !h-[48px]"
+              >
+                <Flag size={15} /> Finish workout
+              </button>
+            </div>
           ) : (
             <button
               type="button"

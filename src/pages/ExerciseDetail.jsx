@@ -1,11 +1,14 @@
-import React from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, TrendingUp, Heart } from 'lucide-react';
-import { getExercise, getProgressionGroupExercises, categoryColor } from '@/lib/programData';
-import { formatTarget, getPersonalRecord, getProgressionStatus, sessionsForExercise, formatSetResult, getExerciseTrend, estimateSetSeconds } from '@/lib/trainingLogic';
+import { getExercise, getProgressionGroupExercises, categoryColor, normalizeExerciseId } from '@/lib/programData';
+import {
+  formatTarget, getPersonalRecord, getProgressionStatus, sessionsForExercise,
+  formatSetResult, getExerciseTrend, estimateSetSeconds, collectExerciseSetTags,
+} from '@/lib/trainingLogic';
 import { getEnjoymentFor, setEnjoymentFor } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
-import ExerciseVisual from '@/components/ExerciseVisual';
+import ExerciseVisual, { hasPoseMotion } from '@/components/ExerciseVisual';
 import ProgressSparkline from '@/components/ProgressSparkline';
 
 const STATUS_GRADE = {
@@ -18,13 +21,33 @@ const STATUS_GRADE = {
 export default function ExerciseDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { data: sessions = [] } = useSessions();
+  const [phaseMode, setPhaseMode] = useState('auto');
+
+  const routePrefix = pathname.startsWith('/build/')
+    ? '/build/exercise'
+    : pathname.startsWith('/progress/')
+      ? '/progress/exercise'
+      : '/exercise';
+  const fallbackBackPath = pathname.startsWith('/build/') ? '/build' : '/progress';
+  const goBack = () => {
+    if (window.history.state?.idx > 0) {
+      navigate(-1);
+    } else {
+      navigate(fallbackBackPath);
+    }
+  };
+
+  useEffect(() => {
+    setPhaseMode('auto');
+  }, [id]);
 
   const ex = getExercise(id);
   if (!ex) {
     return (
       <div className="apex-page px-5 pt-10">
-        <button type="button" onClick={() => navigate(-1)} className="text-sm font-semibold text-muted-foreground hover:text-foreground">← Back</button>
+        <button type="button" onClick={goBack} className="text-sm font-semibold text-muted-foreground hover:text-foreground">← Back</button>
         <p className="mt-6 text-muted-foreground">Exercise not found.</p>
       </div>
     );
@@ -44,20 +67,38 @@ export default function ExerciseDetail() {
     <div className="apex-page animate-stagger px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <button
         type="button"
-        onClick={() => navigate(-1)}
+        onClick={goBack}
         className="apex-press mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ChevronLeft size={16} /> Back
       </button>
 
       <div className="flex items-start gap-4">
-        <div className="liquid-glass-subtle flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl">
-          <ExerciseVisual visualId={ex.visualId} category={ex.category} />
+        <div className="liquid-glass-subtle flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl p-1.5">
+          <ExerciseVisual visualId={ex.visualId} category={ex.category} phaseMode={phaseMode} className="h-full w-full" />
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="text-xs font-bold capitalize" style={{ color: accent }}>{ex.category}</p>
           <h1 className="mt-0.5 text-xl font-extrabold leading-tight tracking-tight">{ex.name}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{ex.variation}</p>
+          {hasPoseMotion(ex.visualId) && (
+            <div className="apex-segment mt-2.5" role="group" aria-label="Movement phase">
+              {[
+                { id: 'auto', label: 'Auto' },
+                { id: 'start', label: 'Start' },
+                { id: 'peak', label: 'Peak' },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={phaseMode === opt.id}
+                  onClick={() => setPhaseMode(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -69,7 +110,7 @@ export default function ExerciseDetail() {
             return (
               <Link
                 key={sib.id}
-                to={`/exercise/${sib.id}`}
+                to={`${routePrefix}/${sib.id}`}
                 replace
                 className={`apex-press shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
                   active
@@ -166,16 +207,31 @@ export default function ExerciseDetail() {
       ) : (
         <div className="space-y-2">
           {history.map((s) => {
-            const entry = s.exercises.find((e) => e.exerciseId === ex.id);
+            const entry = s.exercises.find((e) => normalizeExerciseId(e.exerciseId) === ex.id);
             const sets = entry ? entry.sets.filter((x) => x.completed && !x.skipped) : [];
+            const tags = collectExerciseSetTags(sets);
             return (
-              <div key={s.id} className="liquid-glass-subtle flex items-center gap-3 rounded-2xl p-3.5">
-                <p className="w-16 shrink-0 text-xs text-muted-foreground">{formatDate(s.date)}</p>
-                <p className="tnum flex-1 text-sm font-semibold">{sets.map((x) => formatSetResult(x, ex.type, { hideProgression: !!entry?.progression })).join(' · ') || '—'}</p>
-                {entry?.progression && (
-                  <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-foreground">{entry.progression}</span>
+              <div key={s.id} className="liquid-glass-subtle rounded-2xl p-3.5">
+                <div className="flex items-center gap-3">
+                  <p className="w-16 shrink-0 text-xs text-muted-foreground">{formatDate(s.date)}</p>
+                  <p className="tnum flex-1 text-sm font-semibold">{sets.map((x) => formatSetResult(x, ex.type, { hideProgression: !!entry?.progression })).join(' · ') || '—'}</p>
+                  {entry?.progression && (
+                    <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-foreground">{entry.progression}</span>
+                  )}
+                  <span className="text-[10px] text-muted-foreground">Wk {s.week}</span>
+                </div>
+                {tags.length > 0 && (
+                  <p className="mt-1.5 pl-[76px] text-[11px] font-semibold">
+                    {tags.map((tag, ti) => (
+                      <span
+                        key={tag.id}
+                        style={{ color: tag.kind === 'tendon' ? 'var(--grade-caution)' : 'hsl(var(--muted-foreground))' }}
+                      >
+                        {ti > 0 ? ' · ' : ''}{tag.label}
+                      </span>
+                    ))}
+                  </p>
                 )}
-                <span className="text-[10px] text-muted-foreground">Wk {s.week}</span>
               </div>
             );
           })}

@@ -1,12 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Plus, Scale } from 'lucide-react';
+import { ChevronLeft, Plus } from 'lucide-react';
 import { loadSettings, saveSettings } from '@/lib/storage';
 import { useBodyweightEntries, useCreateBodyweightEntry } from '@/hooks/useTrainingData';
+import { getBodyweightSeries } from '@/lib/trainingLogic';
+import { haptic } from '@/lib/workoutFeedback';
+import BodyweightAreaChart from '@/components/progress/BodyweightAreaChart';
 import WeightWheelSheet from '@/components/workout/WeightWheelSheet';
 
-const toDisplay = (kg, unit) => unit === 'lb' ? kg * 2.2046226218 : kg;
-const toKg = (value, unit) => unit === 'lb' ? value / 2.2046226218 : value;
+const toDisplay = (kg, unit) => (unit === 'lb' ? kg * 2.2046226218 : kg);
+const toKg = (value, unit) => (unit === 'lb' ? value / 2.2046226218 : value);
+
+const RANGES = [
+  { id: '30d', label: '30d' },
+  { id: '90d', label: '90d' },
+  { id: 'all', label: 'All' },
+];
 
 export default function WeightProgress() {
   const navigate = useNavigate();
@@ -14,14 +23,12 @@ export default function WeightProgress() {
   const { data: entries = [] } = useBodyweightEntries();
   const { mutateAsync: createEntry } = useCreateBodyweightEntry();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const latest = entries[entries.length - 1];
-  const fallback = Number(loadSettings().bodyweight) || (unit === 'lb' ? 154 : 70);
-  const currentValue = latest ? toDisplay(latest.weightKg, unit) : fallback;
+  const [range, setRange] = useState('90d');
 
-  const values = useMemo(() => entries.slice().reverse().slice(0, 12), [entries]);
-  const max = Math.max(1, ...values.map((entry) => toDisplay(entry.weightKg, unit)));
-  const min = Math.min(...values.map((entry) => toDisplay(entry.weightKg, unit)), max);
-  const range = Math.max(0.5, max - min);
+  const allSeries = useMemo(() => getBodyweightSeries(entries, { unit, range: 'all', windowSize: 5 }), [entries, unit]);
+  const ranged = useMemo(() => getBodyweightSeries(entries, { unit, range, windowSize: 5 }), [entries, unit, range]);
+  const fallback = Number(loadSettings().bodyweight) || (unit === 'lb' ? 154 : 70);
+  const currentValue = allSeries.latest ? allSeries.latest.value : fallback;
 
   const save = async (value) => {
     await createEntry({
@@ -32,74 +39,151 @@ export default function WeightProgress() {
     saveSettings({ ...loadSettings(), bodyweight: Number(value.toFixed(1)) });
   };
 
+  const historyRows = [...entries]
+    .sort((a, b) => new Date(b.date) - new Date(a.date))
+    .slice(0, 24);
+
   return (
-    <main className="px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8">
-      <button type="button" onClick={() => navigate('/progress')} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <button
+        type="button"
+        onClick={() => navigate('/progress')}
+        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
         <ChevronLeft size={18} /> Progress
       </button>
-      <header className="flex items-start justify-between gap-3">
+
+      <header className="flex items-end justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Tracking</p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Bodyweight</h1>
-          <p className="mt-1 text-xs text-muted-foreground">One entry per day. Your history stays private on this device.</p>
+          <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Bodyweight</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Stored locally on this device · smoothed 5-entry trend.
+          </p>
         </div>
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-card text-muted-foreground"><Scale size={19} /></span>
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          className="apex-press inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-foreground px-3.5 text-xs font-bold text-background"
+        >
+          <Plus size={15} /> Log weight
+        </button>
       </header>
 
-      <section className="mt-5 rounded-2xl border border-border bg-card/55 p-4">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Latest entry</p>
-        <div className="mt-2 flex items-end justify-between gap-3">
-          <p className="text-[2.7rem] font-extrabold leading-none tracking-tight tabular-nums">{latest ? currentValue.toFixed(1) : '—'}<span className="ml-1 text-base font-semibold text-muted-foreground">{unit}</span></p>
-          <button type="button" onClick={() => setSheetOpen(true)} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-foreground px-3 text-xs font-bold text-background">
-            <Plus size={15} /> Log weight
-          </button>
+      {/* Hero Latest Reading + Range Bounds */}
+      <section className="surface mt-5 rounded-3xl p-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <div>
+            <p className="apex-label">Latest weigh-in</p>
+            <p className="mt-2 text-[2.4rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+              {allSeries.latest ? allSeries.latest.value.toFixed(1) : '—'}
+              <span className="ml-1.5 text-base font-semibold text-muted-foreground">{unit}</span>
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
+              {allSeries.latest
+                ? `${new Date(allSeries.latest.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${allSeries.delta != null ? ` · ${allSeries.delta > 0 ? '+' : ''}${allSeries.delta.toFixed(1)} ${unit} vs prev` : ''}`
+                : 'No entries logged yet'}
+            </p>
+          </div>
         </div>
-        <p className="mt-2 text-[10px] text-muted-foreground">{latest ? new Date(latest.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'No entries yet'}</p>
+
+        {ranged.points.length > 0 && (
+          <div className="mt-4 grid grid-cols-3 gap-3 border-t border-border/70 pt-4">
+            <div>
+              <p className="text-[15px] font-extrabold tabular-nums">{ranged.min?.toFixed(1)} {unit}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Low ({range})</p>
+            </div>
+            <div>
+              <p className="text-[15px] font-extrabold tabular-nums">{ranged.mean?.toFixed(1)} {unit}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Average</p>
+            </div>
+            <div>
+              <p className="text-[15px] font-extrabold tabular-nums">{ranged.max?.toFixed(1)} {unit}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">High ({range})</p>
+            </div>
+          </div>
+        )}
       </section>
 
-      <section className="mt-4 rounded-2xl border border-border bg-card/40 p-4">
-        <div className="flex items-center justify-between">
+      {/* Area + Moving Average Trend Chart */}
+      <section className="surface mt-3.5 rounded-3xl p-5">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Recent trend</p>
-            <p className="mt-1 text-sm font-semibold">Last {values.length} entries</p>
+            <p className="apex-label">Trend curve</p>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {ranged.points.length} {ranged.points.length === 1 ? 'entry' : 'entries'} · solid line = 5-log average
+            </p>
           </div>
-          <span className="text-[10px] text-muted-foreground">{entries.length} total</span>
-        </div>
-        {values.length > 1 ? (
-          <div className="mt-4 flex h-28 items-end gap-2">
-            {values.slice().reverse().map((entry, index) => {
-              const value = toDisplay(entry.weightKg, unit);
-              const height = 18 + ((value - min) / range) * 72;
+
+          <div
+            className="inline-flex items-center rounded-xl border border-border/80 bg-background/60 p-0.5"
+            role="tablist"
+            aria-label="Bodyweight timeframe"
+          >
+            {RANGES.map((r) => {
+              const active = range === r.id;
               return (
-                <div key={entry.id} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                  <span className="text-[9px] font-semibold tabular-nums text-muted-foreground">{value.toFixed(1)}</span>
-                  <span className={`w-full rounded-t-md ${index === values.length - 1 ? 'bg-foreground' : 'bg-muted-foreground/45'}`} style={{ height: `${height}%` }} />
-                  <span className="text-[8px] text-muted-foreground">{new Date(entry.date).toLocaleDateString(undefined, { day: 'numeric', month: 'numeric' })}</span>
-                </div>
+                <button
+                  key={r.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => { haptic('selection'); setRange(r.id); }}
+                  className={`min-h-[30px] rounded-[9px] px-2.5 text-[11.5px] font-bold transition-colors ${
+                    active ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {r.label}
+                </button>
               );
             })}
           </div>
+        </div>
+
+        {ranged.points.length > 1 ? (
+          <div className="mt-4">
+            <BodyweightAreaChart points={ranged.points} unit={unit} />
+          </div>
         ) : (
-          <p className="mt-3 rounded-xl bg-background/50 px-3 py-5 text-center text-xs text-muted-foreground">Log a few days to see your trend here.</p>
+          <p className="mt-4 rounded-2xl border border-dashed border-border/80 px-4 py-7 text-center text-xs text-muted-foreground">
+            Log at least two days in this window to draw your smoothed trend curve.
+          </p>
         )}
       </section>
 
-      <section className="mt-4">
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">History</p>
-        {entries.length ? (
-          <div className="divide-y divide-border/60 rounded-xl border border-border/70 bg-card/30 px-3">
-            {entries.slice().reverse().slice(0, 20).map((entry) => (
-              <div key={entry.id} className="flex items-center justify-between py-3">
-                <span className="text-xs text-muted-foreground">{new Date(entry.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-                <span className="text-sm font-bold tabular-nums">{toDisplay(entry.weightKg, unit).toFixed(1)} {unit}</span>
+      {/* Weigh-in History */}
+      <h2 className="mt-6 mb-2.5 text-sm font-bold text-muted-foreground">Weigh-in history</h2>
+      {historyRows.length > 0 ? (
+        <div className="surface divide-y divide-border/60 rounded-3xl px-4">
+          {historyRows.map((entry, idx) => {
+            const val = toDisplay(entry.weightKg, unit);
+            const prev = historyRows[idx + 1] ? toDisplay(historyRows[idx + 1].weightKg, unit) : null;
+            const diff = prev != null ? val - prev : null;
+            return (
+              <div key={entry.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {new Date(entry.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                </span>
+                <div className="flex items-baseline gap-2.5 tabular-nums">
+                  {diff != null && Math.abs(diff) >= 0.05 && (
+                    <span className="text-[11px] font-semibold text-muted-foreground">
+                      {diff > 0 ? '+' : ''}{diff.toFixed(1)}
+                    </span>
+                  )}
+                  <span className="text-sm font-extrabold text-foreground">
+                    {val.toFixed(1)} {unit}
+                  </span>
+                </div>
               </div>
-            ))}
-          </div>
-        ) : (
-          <p className="rounded-xl border border-dashed border-border px-3 py-5 text-center text-xs text-muted-foreground">Your weigh-ins will appear here.</p>
-        )}
-      </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="surface rounded-2xl p-6 text-center text-xs text-muted-foreground">
+          Your weigh-ins will appear here once logged.
+        </div>
+      )}
+
       <WeightWheelSheet open={sheetOpen} onOpenChange={setSheetOpen} value={currentValue} unit={unit} onCommit={save} />
-    </main>
+    </div>
   );
 }

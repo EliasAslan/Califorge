@@ -1,6 +1,13 @@
 import { loadSettings } from './storage';
 import { ACCENTS } from './appearance';
-import { ADDITIONAL_EXERCISES, getExerciseAlternativeIds } from './exerciseAdaptations';
+import {
+  ADDITIONAL_EXERCISES,
+  LEGACY_EXERCISE_ALIASES,
+  normalizeExerciseId,
+  getExerciseAlternativeIds,
+} from './exerciseAdaptations';
+
+export { LEGACY_EXERCISE_ALIASES, normalizeExerciseId };
 
 // ── Phases ──────────────────────────────────────────────────────────────────
 export const PHASES = {
@@ -36,7 +43,7 @@ export const PHASES = {
   },
 };
 
-// ── Skill program weeks (existing) ───────────────────────────────────────────
+// ── Skill program weeks ──────────────────────────────────────────────────────
 export const WEEKS = [
   { week: 1, phase: 'accumulation', note: 'Learn movements and establish baselines.' },
   { week: 2, phase: 'accumulation', note: 'Build consistency, prioritize technique.' },
@@ -102,707 +109,497 @@ export const HYP_SCHEDULE = [
   { day: 'Sunday',    short: 'SUN', workoutId: 'lower_b' },
 ];
 
-// ── Exercises ──────────────────────────────────────────────────────────────
+// ── Canonical Exercise Catalog ───────────────────────────────────────────────
+// Deduplicated, cleanly categorized movements. Every distinct movement and
+// progression tier has a unique ID, accurate equipment metadata, and its own
+// dedicated athletic silhouette visualId.
 // type: 'skill' | 'hold' | 'reps' | 'weighted' | 'reps_hold' | 'prehab'
 const E = (e) => e;
 
 export const EXERCISES = {
-  // ── Push A ──
-  pa_handstand: E({
-    id: 'pa_handstand', name: 'Freestanding Handstand', variation: 'Skill practice',
-    visualId: 'handstand', category: 'skill', type: 'skill',
-    durationMin: '12–15', sets: 1,
-    progressionGroup: 'handstand',
-    equipment: ['Floor', 'Wall (optional)'], muscles: ['Shoulders', 'Core', 'Wrist stabilizers'],
-    difficulty: 'Advanced', progression: 'Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Focus on balance, alignment and time under control. Log best hold.',
-    description: 'Freestanding balance work. The goal is control, not max time. Use the wall only to kick up.',
-  }),
-  pa_planche: E({
-    id: 'pa_planche', name: 'Planche Lean / Tuck Planche', variation: 'Lean',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 3, targetSec: [6, 8], restSec: 180, rpe: '8',
-    progressionGroup: 'planche',
-    progressionLevels: ['Tuck', 'Advanced Tuck', 'Straddle', 'Full'],
-    equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
-    notes: 'Lean forward over the hands. Hips level with shoulders.',
-  }),
-  pa_hspu: E({
-    id: 'pa_hspu', name: 'Freestanding / Wall HSPU', variation: 'Handstand push-up',
-    visualId: 'hspu', category: 'push', type: 'reps',
-    sets: 4, targetReps: [2, 5], restSec: 180, rir: '1–2',
-    progressionGroup: 'hspu',
-    equipment: ['Floor', 'Wall', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Upper chest'],
-    difficulty: 'Advanced', progression: 'Pike → Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Control the descent. Full ROM if using parallettes.',
-    alternatives: ['alt_pike_pushup'],
-  }),
-  pa_deficitpu: E({
-    id: 'pa_deficitpu', name: 'Deficit Push-ups', variation: 'On Parallettes',
-    visualId: 'deficitpushup', category: 'push', type: 'reps',
-    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2–3',
-    equipment: ['Parallettes'], muscles: ['Chest', 'Shoulders', 'Triceps'],
-    difficulty: 'Intermediate', progression: 'Increase deficit depth',
-    notes: 'Deep range of motion. Pause briefly at the bottom.',
-  }),
-  pa_ringdips: E({
-    id: 'pa_ringdips', name: 'Ring Dips', variation: 'Rings',
-    visualId: 'ringdip', category: 'push', type: 'reps',
-    sets: 3, targetReps: [8, 10], restSec: 120, rir: '2',
-    equipment: ['Rings'], muscles: ['Triceps', 'Chest', 'Shoulders'],
-    difficulty: 'Advanced', progression: 'Add weight / RTO',
-    notes: 'Keep rings turned out at the top. Control the turn-out.',
-  }),
-
-  // ── Pull A ──
-  pa_fl_hold: E({
-    id: 'pa_fl_hold', name: 'Front Lever Hold', variation: 'Half-Lay / Straddle',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [4, 6], restSec: 180, rpe: '8',
-    progressionGroup: 'front_lever',
-    progressionLevels: ['Tuck', 'Advanced Tuck', 'Straddle', 'Half-Lay', 'Full'],
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
-    notes: 'Body fully straight, hips level. No sagging.',
-    alternatives: ['alt_tuck_fl'],
-  }),
-  pa_muscleup: E({
-    id: 'pa_muscleup', name: 'Muscle-up', variation: 'Bar / Ring',
-    visualId: 'muscleup', category: 'pull', type: 'reps',
-    sets: 4, targetReps: [1, 3], restSec: 180, rpe: '8–9',
-    equipment: ['Rings', 'Pull-up bar'], muscles: ['Lats', 'Biceps', 'Triceps', 'Shoulders'],
-    difficulty: 'Advanced', progression: 'Strict reps → Weighted',
-    notes: 'Pull high and fast. Smooth transition. Strict form preferred.',
-    alternatives: ['alt_explosive_pullup'],
-  }),
-  pa_fl_rows: E({
-    id: 'pa_fl_rows', name: 'Front Lever Rows', variation: 'Tuck / Advanced Tuck',
-    visualId: 'flrow', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [5, 7], restSec: 150, rir: '2',
-    equipment: ['Rings', 'Bar'], muscles: ['Lats', 'Rhomboids', 'Rear delts', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle',
-    notes: 'Keep body horizontal. Pull to the lower chest.',
-  }),
-  pa_ringrows: E({
-    id: 'pa_ringrows', name: 'Ring Rows', variation: 'Feet Elevated',
-    visualId: 'ringrow', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [10, 12], restSec: 90, rir: '2–3',
-    equipment: ['Rings'], muscles: ['Lats', 'Rhomboids', 'Biceps', 'Rear delts'],
-    difficulty: 'Intermediate', progression: 'Elevate feet → Add weight',
-    notes: 'Body straight from heels to head. Full scapular retraction.',
-  }),
-  pa_reardeltfly: E({
-    id: 'pa_reardeltfly', name: 'Ring Rear Delt Flyes', variation: 'Rings',
-    visualId: 'reardeltfly', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [12, 15], restSec: 75, rir: '3',
-    equipment: ['Rings'], muscles: ['Rear delts', 'Rhomboids'],
-    difficulty: 'Beginner', progression: 'More horizontal → Pause',
-    notes: 'Lead with the elbows. Squeeze rear delts at end ROM.',
-  }),
-
-  // ── Legs + Core ──
-  lc_handstand: E({
-    id: 'lc_handstand', name: 'Freestanding Handstand', variation: 'Easy maintenance',
-    visualId: 'handstand', category: 'skill', type: 'skill',
-    durationMin: '5–10', sets: 1,
-    equipment: ['Floor'], muscles: ['Shoulders', 'Core'],
-    difficulty: 'Advanced', progression: 'Maintain current level',
-    notes: 'Light skill work. Do not accumulate fatigue.',
-  }),
-  lc_lsit: E({
-    id: 'lc_lsit', name: 'L-sit Holds', variation: 'On Parallettes',
-    visualId: 'lsit', category: 'core', type: 'hold',
-    sets: 4, targetSec: [8, 15], restSec: 120, rpe: '7–8',
-    equipment: ['Parallettes', 'Floor'], muscles: ['Hip flexors', 'Core', 'Triceps', 'Quads'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → L-sit → V-sit',
-    notes: 'Push the floor away. Legs fully locked, hips open.',
-  }),
-  lc_scap: E({
-    id: 'lc_scap', name: 'Scapular Push-up + Hold', variation: 'Bodyweight',
-    visualId: 'scap', category: 'core', type: 'reps_hold',
-    sets: 3, targetReps: [10, 10], holdSec: 3, restSec: 90, rpe: '6–7',
-    equipment: ['Floor'], muscles: ['Serratus', 'Shoulders', 'Triceps'],
-    difficulty: 'Beginner', progression: 'Add reps / longer hold',
-    notes: 'Protract fully at top, then hold. No elbow bend.',
-  }),
-  lc_bulgarian: E({
-    id: 'lc_bulgarian', name: 'Bulgarian Split Squat', variation: 'Bodyweight',
-    visualId: 'splitsquat', category: 'legs', type: 'reps',
-    sets: 3, targetReps: [6, 8], perSide: true, restSec: 120, rir: '2',
-    equipment: ['Bench', 'Chair'], muscles: ['Quads', 'Glutes', 'Hamstrings'],
-    difficulty: 'Intermediate', progression: 'Add weight / deficit',
-    notes: 'Front shin vertical. Drive through the front heel.',
-  }),
-  lc_pistol: E({
-    id: 'lc_pistol', name: 'Pistol Squat', variation: 'Bodyweight',
-    visualId: 'pistol', category: 'legs', type: 'reps',
-    sets: 3, targetReps: [5, 8], perSide: true, restSec: 120, rir: '2',
-    equipment: ['Floor'], muscles: ['Quads', 'Glutes', 'Hamstrings', 'Core'],
-    difficulty: 'Advanced', progression: 'Add weight / heel lift removed',
-    notes: 'Control the descent. Extended leg locked and aligned.',
-  }),
-  lc_hollow: E({
-    id: 'lc_hollow', name: 'Hollow Body Hold', variation: 'Bodyweight',
-    visualId: 'hollow', category: 'core', type: 'hold',
-    sets: 3, targetSec: [20, 40], restSec: 90, rpe: '7',
-    equipment: ['Floor'], muscles: ['Core', 'Hip flexors'],
-    difficulty: 'Intermediate', progression: 'Longer hold / stricter form',
-    notes: 'Lower back pressed into the floor. Arms and legs off the ground.',
-  }),
-
-  // ── Push B ──
-  pb_handstand: E({
-    id: 'pb_handstand', name: 'Freestanding Handstand', variation: 'Skill practice',
-    visualId: 'handstand', category: 'skill', type: 'skill',
-    durationMin: '10', sets: 1,
-    equipment: ['Floor'], muscles: ['Shoulders', 'Core'],
-    difficulty: 'Advanced', progression: 'Maintain current level',
-    notes: 'Short focused balance session before planche work.',
-  }),
-  pb_planche: E({
-    id: 'pb_planche', name: 'Planche Progression', variation: 'Focus',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 5, targetSec: [6, 10], restSec: 180, rpe: '8–9',
-    progressionLevels: ['Tuck', 'Advanced Tuck', 'Straddle', 'Full'],
-    equipment: ['Parallettes', 'Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle → Full',
-    notes: 'Primary planche focus of the week. Hips high, lean controlled.',
-  }),
-  pb_pppu: E({
-    id: 'pb_pppu', name: 'Pseudo Planche Push-ups', variation: 'PPP',
-    visualId: 'pppu', category: 'push', type: 'reps',
-    sets: 3, targetReps: [6, 10], restSec: 150, rir: '2',
-    equipment: ['Floor'], muscles: ['Shoulders', 'Triceps', 'Core'],
-    difficulty: 'Intermediate', progression: 'Increase lean angle',
-    notes: 'Hands near hips, lean forward over the planche position.',
-  }),
-  pb_ringpu: E({
-    id: 'pb_ringpu', name: 'Ring Push-ups', variation: 'Feet Elevated',
-    visualId: 'declinepushup', category: 'push', type: 'reps',
-    sets: 3, targetReps: [10, 12], restSec: 90, rir: '3',
-    equipment: ['Rings'], muscles: ['Chest', 'Shoulders', 'Triceps', 'Core'],
-    difficulty: 'Intermediate', progression: 'Deeper ROM / RTO',
-    notes: 'Turn rings out at the top. Descend below the rings.',
-  }),
-  pb_prehab: E({
-    id: 'pb_prehab', name: 'Wrist / Elbow Prehab', variation: 'Mobility',
-    visualId: 'prehab', category: 'prehab', type: 'prehab',
-    durationMin: '5–8', sets: 1,
-    equipment: ['Light bands'], muscles: ['Wrist extensors', 'Forearms', 'Elbow'],
-    difficulty: 'Beginner', progression: 'Consistency',
-    notes: 'Wrist curls, extensions, circles, light ring holds. Keep joints healthy.',
-  }),
-
-  // ── Pull B ──
-  pb_fl_hold: E({
-    id: 'pb_fl_hold', name: 'Front Lever Hold', variation: 'One progression easier',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [5, 8], restSec: 180, rpe: '7–8',
-    progressionLevels: ['Tuck', 'Advanced Tuck', 'Straddle', 'Half-Lay', 'Full'],
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids'],
-    difficulty: 'Advanced', progression: 'Match Pull A progression eventually',
-    notes: 'Easier variation than Pull A. Focus on clean, controlled hold.',
-    alternatives: ['alt_tuck_fl'],
-  }),
-  pb_weightedpull: E({
-    id: 'pb_weightedpull', name: 'Weighted Pull-ups', variation: 'Added weight',
-    visualId: 'pullup', category: 'pull', type: 'weighted',
-    sets: 4, targetReps: [4, 6], restSec: 180, rir: '1–2',
-    equipment: ['Pull-up bar', 'Weight belt / Backpack'], muscles: ['Lats', 'Biceps', 'Forearms'],
-    difficulty: 'Advanced', progression: 'Add 1.25–2.5 kg when top reps hit with RIR 1',
-    notes: 'Full hang start. Pull chest to bar. Log weight used.',
-  }),
-  pb_ringrow: E({
-    id: 'pb_ringrow', name: 'Ring Row', variation: 'Rear Delt Angle',
-    visualId: 'ringrow', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [10, 12], restSec: 90, rir: '2–3',
-    equipment: ['Rings'], muscles: ['Rear delts', 'Rhomboids', 'Lats'],
-    difficulty: 'Intermediate', progression: 'More horizontal / add weight',
-    notes: 'High elbow angle to bias rear delts. Body stays straight.',
-  }),
-  pb_curl: E({
-    id: 'pb_curl', name: 'Bicep Curls', variation: 'Ring / Dumbbell',
-    visualId: 'curl', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [10, 12], restSec: 90, rir: '2–3',
-    equipment: ['Rings', 'Dumbbells'], muscles: ['Biceps', 'Brachialis'],
-    difficulty: 'Beginner', progression: 'Add weight / slower tempo',
-    notes: 'Strict, no swing. Full stretch at the bottom.',
-  }),
-  pb_facepull: E({
-    id: 'pb_facepull', name: 'Band Pull-aparts / Face Pulls', variation: 'Band',
-    visualId: 'facepull', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [15, 15], restSec: 60, rir: '3',
-    equipment: ['Resistance band', 'Cable (optional)'], muscles: ['Rear delts', 'Rotator cuff', 'Rhomboids'],
-    difficulty: 'Beginner', progression: 'Heavier band / pause',
-    notes: 'Pull to the face, elbows lead. Posture and shoulder health.',
-  }),
-
-  // ── Alternatives ──
-  alt_explosive_pullup: E({
-    id: 'alt_explosive_pullup', name: 'Explosive Pull-up', variation: 'Bar',
-    visualId: 'pullup', category: 'pull', type: 'reps',
-    sets: 4, targetReps: [3, 5], restSec: 180, rpe: '8',
-    equipment: ['Pull-up bar'], muscles: ['Lats', 'Biceps', 'Shoulders'],
-    difficulty: 'Advanced', progression: 'Add weight / chest-to-bar height',
-    notes: 'Pull explosively to chest height. Alternative to the muscle-up transition.',
-  }),
-  alt_pike_pushup: E({
-    id: 'alt_pike_pushup', name: 'Pike Push-up', variation: 'Elevated feet',
-    visualId: 'pikepushup', category: 'push', type: 'reps',
-    sets: 4, targetReps: [6, 10], restSec: 120, rir: '2',
-    equipment: ['Floor'], muscles: ['Shoulders', 'Triceps', 'Upper chest'],
-    difficulty: 'Intermediate', progression: 'Elevate feet → deficit',
-    notes: 'Hips high, head toward the floor. HSPU alternative.',
-  }),
-  alt_tuck_fl: E({
-    id: 'alt_tuck_fl', name: 'Tuck Front Lever Hold', variation: 'Tuck',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [8, 12], restSec: 150, rpe: '7',
-    progressionLevels: ['Tuck', 'Advanced Tuck', 'Straddle', 'Half-Lay', 'Full'],
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids'],
-    difficulty: 'Intermediate', progression: 'Tuck → Adv Tuck → Straddle',
-    notes: 'Knees tucked, back flat. Easier front lever progression.',
-  }),
-
-  // ════════════════════════════════════════════════════════════════════════════
-  // ── HYPERTROPHY PROGRAM ──────────────────────────────────────────────────────
-  // Calisthenics-first Upper/Lower split. Rings, bar, parallettes and backpack
-  // loading prioritized. Dumbbells only for legs/calves and bicep curls.
-  // ════════════════════════════════════════════════════════════════════════════
-
-  // ── Upper A ──
-  h_weighted_pushup: E({
-    id: 'h_weighted_pushup', name: 'Weighted Push-ups', variation: 'Backpack loaded',
-    visualId: 'pushup', category: 'push', type: 'weighted',
-    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
-    equipment: ['Backpack', 'Floor'], muscles: ['Chest', 'Shoulders', 'Triceps'],
-    difficulty: 'Intermediate', progression: 'Add load / slow tempo / deficit',
-    notes: 'Pack weight high on the upper back. Controlled tempo, full ROM.',
-  }),
-  h_weighted_pullup: E({
-    id: 'h_weighted_pullup', name: 'Weighted Pull-ups', variation: 'Added weight',
-    visualId: 'pullup', category: 'pull', type: 'weighted',
-    sets: 4, targetReps: [5, 8], restSec: 180, rir: '1–2',
-    equipment: ['Pull-up bar', 'Weight belt / Backpack'], muscles: ['Lats', 'Biceps', 'Forearms'],
-    difficulty: 'Advanced', progression: 'Add 1.25–2.5 kg when top reps hit with RIR 1',
-    notes: 'Full hang, chest to bar. Log weight used.',
-  }),
-  h_hspu: E({
-    id: 'h_hspu', name: 'HSPU Progression', variation: 'Pike → Wall → Deficit',
-    visualId: 'hspu', category: 'push', type: 'reps',
-    sets: 3, targetReps: [6, 10], restSec: 150, rir: '2',
-    equipment: ['Wall', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Upper chest'],
-    difficulty: 'Advanced', progression: 'Pike → Wall → Deficit → Freestanding',
-    notes: 'Skill work kept moderate. Choose the variation that lands in the rep range.',
-  }),
-  h_ring_row: E({
-    id: 'h_ring_row', name: 'Ring Rows', variation: 'Body straight',
-    visualId: 'ringrow', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [8, 12], restSec: 90, rir: '2',
-    equipment: ['Rings'], muscles: ['Lats', 'Rhomboids', 'Biceps', 'Rear delts'],
-    difficulty: 'Intermediate', progression: 'More horizontal / add weight',
-    notes: 'Body straight, full scapular retraction. Pause at the top.',
-  }),
-  h_db_curl: E({
-    id: 'h_db_curl', name: 'Dumbbell Curls', variation: 'Optional isolation',
-    visualId: 'curl', category: 'pull', type: 'weighted',
-    sets: 3, targetReps: [10, 12], restSec: 75, rir: '2',
-    equipment: ['Dumbbells'], muscles: ['Biceps', 'Brachialis'],
-    difficulty: 'Beginner', progression: 'Add weight / slower tempo',
-    notes: 'Optional. Strict, no swing. Only upper-body dumbbell lift in the program.',
-  }),
-
-  // ── Lower A ──
-  h_weighted_bulgarian: E({
-    id: 'h_weighted_bulgarian', name: 'Weighted Bulgarian Split Squat', variation: 'Backpack / DB',
-    visualId: 'splitsquat', category: 'legs', type: 'weighted',
-    sets: 3, targetReps: [8, 10], perSide: true, restSec: 120, rir: '2',
-    equipment: ['Bench', 'Backpack', 'Dumbbells'], muscles: ['Quads', 'Glutes', 'Hamstrings'],
-    difficulty: 'Intermediate', progression: 'Add load / deficit',
-    notes: 'Front shin vertical. Drive through the front heel.',
-  }),
-  h_backpack_squat: E({
-    id: 'h_backpack_squat', name: 'Backpack Squats', variation: 'Loaded',
-    visualId: 'squat', category: 'legs', type: 'weighted',
-    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
-    equipment: ['Backpack'], muscles: ['Quads', 'Glutes', 'Hamstrings', 'Core'],
-    difficulty: 'Intermediate', progression: 'Add load / pause at bottom',
-    notes: 'Pack high on the upper back. Descend to full depth, control the descent.',
-  }),
-  h_single_calf: E({
-    id: 'h_single_calf', name: 'Single-leg Calf Raises', variation: 'Bodyweight',
-    visualId: 'calf', category: 'legs', type: 'reps',
-    sets: 3, targetReps: [10, 15], perSide: true, restSec: 60, rir: '2',
-    equipment: ['Step', 'Floor'], muscles: ['Calves', 'Achilles'],
-    difficulty: 'Beginner', progression: 'Add load / full stretch pause',
-    notes: 'Full stretch at the bottom, strong concentric. Pause at the top.',
-  }),
-  h_hanging_knee: E({
-    id: 'h_hanging_knee', name: 'Hanging Knee Raises', variation: 'Bar',
-    visualId: 'hanging_knee', category: 'core', type: 'reps',
-    sets: 3, targetReps: [12, 15], restSec: 75, rir: '2',
-    equipment: ['Pull-up bar'], muscles: ['Core', 'Hip flexors'],
-    difficulty: 'Beginner', progression: 'Straighten legs → toes-to-bar',
-    notes: 'Control the swing. Curl pelvis up, no kipping.',
-  }),
-
-  // ── Upper B ──
-  h_ring_dip: E({
-    id: 'h_ring_dip', name: 'Ring Dips', variation: 'RTO',
-    visualId: 'ringdip', category: 'push', type: 'reps',
-    sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
-    equipment: ['Rings'], muscles: ['Triceps', 'Chest', 'Shoulders'],
-    difficulty: 'Advanced', progression: 'Add weight / RTO hold',
-    alternatives: ['h_chair_dip'],
-    notes: 'Turn rings out at the top. Full dip depth.',
-  }),
-  h_chair_dip: E({
-    id: 'h_chair_dip', name: 'Chair Dips', variation: 'Feet supported',
-    visualId: 'chairdip', category: 'push', type: 'reps',
-    sets: 3, targetReps: [8, 15], restSec: 90, rir: '2',
-    equipment: ['Stable chair', 'Floor'], muscles: ['Triceps', 'Chest', 'Shoulders'],
-    difficulty: 'Beginner', progression: 'Straighter legs / slower tempo',
-    notes: 'Keep the chair stable, shoulders controlled, and use a pain-free range of motion.',
-  }),
-  h_chinup: E({
-    id: 'h_chinup', name: 'Chin-ups', variation: 'Shoulder-width, supinated',
-    visualId: 'chinup', category: 'pull', type: 'weighted',
-    sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
-    equipment: ['Pull-up bar', 'Backpack (optional)'], muscles: ['Lats', 'Biceps', 'Forearms'],
-    difficulty: 'Intermediate', progression: 'Add load when top reps hit',
-    notes: 'Supinated grip biases biceps. Full hang, chest to bar.',
-  }),
-  h_feet_elev_row: E({
-    id: 'h_feet_elev_row', name: 'Feet-elevated Ring Rows', variation: 'Horizontal',
-    visualId: 'feet_elev_row', category: 'pull', type: 'reps',
-    sets: 3, targetReps: [8, 12], restSec: 90, rir: '2',
-    equipment: ['Rings'], muscles: ['Lats', 'Rear delts', 'Rhomboids', 'Biceps'],
-    difficulty: 'Intermediate', progression: 'Add weight / pause',
-    notes: 'Body fully horizontal. Pull sternum to the rings.',
-  }),
-  h_deep_pp_pushup: E({
-    id: 'h_deep_pp_pushup', name: 'Deep Parallette Push-ups', variation: 'Full ROM',
-    visualId: 'deficitpushup', category: 'push', type: 'reps',
-    sets: 3, targetReps: [8, 12], restSec: 90, rir: '2',
-    equipment: ['Parallettes'], muscles: ['Chest', 'Shoulders', 'Triceps'],
-    difficulty: 'Intermediate', progression: 'Add load / RTO / deficit',
-    notes: 'Descend below the hands. Pause at the bottom for tension.',
-  }),
-  h_support_hold: E({
-    id: 'h_support_hold', name: 'Ring Support Hold', variation: 'RTO',
-    visualId: 'ringsupport', category: 'push', type: 'hold',
-    sets: 3, targetSec: [20, 40], restSec: 90, rpe: '7',
-    equipment: ['Rings'], muscles: ['Shoulders', 'Triceps', 'Chest'],
-    difficulty: 'Intermediate', progression: 'Longer hold / RTO / support to dip',
-    notes: 'Light skill work. Rings turned out, shoulders locked down.',
-  }),
-
-  // ── Lower B ──
-  h_weighted_stepup: E({
-    id: 'h_weighted_stepup', name: 'Weighted Step-ups', variation: 'Backpack / DB',
-    visualId: 'stepup', category: 'legs', type: 'weighted',
-    sets: 3, targetReps: [8, 10], perSide: true, restSec: 120, rir: '2',
-    equipment: ['Box / Bench', 'Backpack', 'Dumbbells'], muscles: ['Quads', 'Glutes', 'Hamstrings'],
-    difficulty: 'Intermediate', progression: 'Higher step / add load',
-    notes: 'Drive through the top foot, lower under control. No pushing off the bottom.',
-  }),
-  h_db_rdl: E({
-    id: 'h_db_rdl', name: 'Dumbbell Romanian Deadlifts', variation: 'DB',
-    visualId: 'rdl', category: 'legs', type: 'weighted',
-    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
-    equipment: ['Dumbbells'], muscles: ['Hamstrings', 'Glutes', 'Lower back'],
-    difficulty: 'Intermediate', progression: 'Add load / longer eccentric',
-    notes: 'Hinge at the hips, soft knees. Feel the hamstring stretch. Flat back.',
-  }),
-  h_bent_knee_calf: E({
-    id: 'h_bent_knee_calf', name: 'Bent-knee Calf Raises', variation: 'Seated / DB',
-    visualId: 'bent_knee_calf', category: 'legs', type: 'reps',
-    sets: 3, targetReps: [12, 15], restSec: 60, rir: '2',
-    equipment: ['Dumbbells', 'Step'], muscles: ['Soleus', 'Calves'],
-    difficulty: 'Beginner', progression: 'Add load / pause',
-    notes: 'Bent knee biases the soleus. Slow tempo, full range.',
-  }),
-  h_lsit: E({
-    id: 'h_lsit', name: 'L-sit Progression', variation: 'Tuck → L-sit',
-    visualId: 'lsit', category: 'core', type: 'hold',
-    sets: 3, targetSec: [10, 20], restSec: 90, rpe: '7',
-    progressionGroup: 'lsit',
-    equipment: ['Parallettes', 'Floor'], muscles: ['Core', 'Hip flexors', 'Triceps'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → L-sit → V-sit',
-    notes: 'Light skill work. Push the floor away, hips open.',
-  }),
-
-  // ── Dedicated Progression Exercises (Front Lever) ──
-  fl_tuck: E({
-    id: 'fl_tuck', name: 'Tuck Front Lever', variation: 'Front Lever · Tier 1',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [8, 15], restSec: 150, rpe: '7–8',
-    progressionGroup: 'front_lever', progressionOrder: 1, legacyProgression: { exerciseId: 'pa_fl_hold', label: 'Tuck' },
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
-    difficulty: 'Intermediate', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
-    notes: 'Lock arms straight, depress scapulae, knees tucked tightly to chest, back flat.',
-    alternatives: ['fl_adv_tuck', 'pa_fl_hold'],
-  }),
-  fl_adv_tuck: E({
-    id: 'fl_adv_tuck', name: 'Advanced Tuck Front Lever', variation: 'Front Lever · Tier 2',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [6, 12], restSec: 180, rpe: '8',
-    progressionGroup: 'front_lever', progressionOrder: 2, legacyProgression: { exerciseId: 'pa_fl_hold', label: 'Advanced Tuck' },
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
-    difficulty: 'Intermediate', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
-    notes: 'Open hip angle to 90° with flat horizontal back and locked elbows.',
-    alternatives: ['fl_tuck', 'fl_straddle', 'pa_fl_hold'],
-  }),
-  fl_straddle: E({
-    id: 'fl_straddle', name: 'Straddle Front Lever', variation: 'Front Lever · Tier 3',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [5, 10], restSec: 180, rpe: '8',
-    progressionGroup: 'front_lever', progressionOrder: 3, legacyProgression: { exerciseId: 'pa_fl_hold', label: 'Straddle' },
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
-    notes: 'Wide straight-leg straddle, hips fully extended and level with shoulders.',
-    alternatives: ['fl_adv_tuck', 'fl_half_lay', 'pa_fl_hold'],
-  }),
-  fl_half_lay: E({
-    id: 'fl_half_lay', name: 'Half-Lay Front Lever', variation: 'Front Lever · Tier 4',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [4, 8], restSec: 180, rpe: '8–9',
-    progressionGroup: 'front_lever', progressionOrder: 4, legacyProgression: { exerciseId: 'pa_fl_hold', label: 'Half-Lay' },
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
-    notes: 'Hips fully open and straight, knees bent to 90° with shins relaxed.',
-    alternatives: ['fl_straddle', 'fl_full', 'pa_fl_hold'],
-  }),
-  fl_full: E({
-    id: 'fl_full', name: 'Full Front Lever', variation: 'Front Lever · Tier 5',
-    visualId: 'frontlever', category: 'pull', type: 'hold',
-    sets: 4, targetSec: [3, 8], restSec: 210, rpe: '9',
-    progressionGroup: 'front_lever', progressionOrder: 5, legacyProgression: { exerciseId: 'pa_fl_hold', label: 'Full' },
-    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
-    difficulty: 'Elite', progression: 'Full Front Lever mastery',
-    notes: 'Full body straight from shoulders to pointed toes, zero hip pike.',
-    alternatives: ['fl_half_lay', 'pa_fl_hold'],
-  }),
-
-  // ── Dedicated Progression Exercises (Planche) ──
-  pl_lean: E({
-    id: 'pl_lean', name: 'Planche Lean', variation: 'Planche · Tier 1',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 3, targetSec: [12, 20], restSec: 120, rpe: '7–8',
-    progressionGroup: 'planche', progressionOrder: 1,
-    equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Intermediate', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
-    notes: 'Protract shoulders hard, lock elbows, and lean forward past wrists.',
-    alternatives: ['pl_tuck', 'pa_planche'],
-  }),
-  pl_tuck: E({
-    id: 'pl_tuck', name: 'Tuck Planche', variation: 'Planche · Tier 2',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 4, targetSec: [6, 12], restSec: 180, rpe: '8',
-    progressionGroup: 'planche', progressionOrder: 2, legacyProgression: { exerciseId: 'pa_planche', label: 'Tuck' },
-    equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Intermediate', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
-    notes: 'Hips level with shoulders, straight arms, knees tucked tight.',
-    alternatives: ['pl_lean', 'pl_adv_tuck', 'pa_planche'],
-  }),
-  pl_adv_tuck: E({
-    id: 'pl_adv_tuck', name: 'Advanced Tuck Planche', variation: 'Planche · Tier 3',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 4, targetSec: [5, 10], restSec: 180, rpe: '8',
-    progressionGroup: 'planche', progressionOrder: 3, legacyProgression: { exerciseId: 'pa_planche', label: 'Advanced Tuck' },
-    equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
-    notes: 'Flat lower back with knees pushed behind the hips.',
-    alternatives: ['pl_tuck', 'pl_straddle', 'pa_planche'],
-  }),
-  pl_straddle: E({
-    id: 'pl_straddle', name: 'Straddle Planche', variation: 'Planche · Tier 4',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 4, targetSec: [4, 8], restSec: 180, rpe: '8–9',
-    progressionGroup: 'planche', progressionOrder: 4, legacyProgression: { exerciseId: 'pa_planche', label: 'Straddle' },
-    equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Advanced', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
-    notes: 'Wide straddle, full protraction, body parallel to the floor.',
-    alternatives: ['pl_adv_tuck', 'pl_full', 'pa_planche'],
-  }),
-  pl_full: E({
-    id: 'pl_full', name: 'Full Planche', variation: 'Planche · Tier 5',
-    visualId: 'planche', category: 'push', type: 'hold',
-    sets: 4, targetSec: [3, 6], restSec: 210, rpe: '9',
-    progressionGroup: 'planche', progressionOrder: 5, legacyProgression: { exerciseId: 'pa_planche', label: 'Full' },
-    equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
-    difficulty: 'Elite', progression: 'Full Planche mastery',
-    notes: 'Legs together and straight, body horizontal, locked elbows.',
-    alternatives: ['pl_straddle', 'pa_planche'],
-  }),
-
-  // ── Dedicated Progression Exercises (Handstand) ──
+  // ── Skill · Handstand Progression ──
   hs_wall_back: E({
     id: 'hs_wall_back', name: 'Back-to-Wall Handstand', variation: 'Handstand · Tier 1',
-    visualId: 'handstand', category: 'skill', type: 'hold',
+    visualId: 'hs_wall_back', category: 'skill', type: 'hold',
     sets: 4, targetSec: [20, 45], restSec: 90, rpe: '7',
     progressionGroup: 'handstand', progressionOrder: 1,
     equipment: ['Floor', 'Wall'], muscles: ['Shoulders', 'Core', 'Wrist stabilizers'],
-    difficulty: 'Beginner', progression: 'Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Kick up lightly, push tall through the shoulders, ribcage tucked.',
-    alternatives: ['hs_wall_chest', 'pa_handstand'],
+    difficulty: 'Beginner', progression: 'Back-to-Wall → Chest-to-Wall → Freestanding',
+    notes: 'Kick up lightly with heels resting against the wall. Push tall through the shoulders and keep ribs tucked.',
   }),
   hs_wall_chest: E({
-    id: 'hs_wall_chest', name: 'Stomach-to-Wall Handstand', variation: 'Handstand · Tier 2',
-    visualId: 'handstand', category: 'skill', type: 'hold',
+    id: 'hs_wall_chest', name: 'Chest-to-Wall Handstand', variation: 'Handstand · Tier 2',
+    visualId: 'hs_wall_chest', category: 'skill', type: 'hold',
     sets: 4, targetSec: [20, 45], restSec: 120, rpe: '7–8',
     progressionGroup: 'handstand', progressionOrder: 2,
     equipment: ['Floor', 'Wall'], muscles: ['Shoulders', 'Core', 'Wrist stabilizers'],
-    difficulty: 'Intermediate', progression: 'Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Walk hands close to wall, stacked hollow line, practice toe-pulls off the wall.',
-    alternatives: ['hs_wall_back', 'hs_freestanding', 'pa_handstand'],
+    difficulty: 'Intermediate', progression: 'Back-to-Wall → Chest-to-Wall → Freestanding',
+    notes: 'Walk hands close to the wall into a stacked hollow line. Practice gentle toe-pulls to find balance.',
   }),
   hs_freestanding: E({
-    id: 'hs_freestanding', name: 'Freestanding Handstand Hold', variation: 'Handstand · Tier 3',
-    visualId: 'handstand', category: 'skill', type: 'hold',
-    sets: 4, targetSec: [10, 30], restSec: 120, rpe: '8',
-    progressionGroup: 'handstand', progressionOrder: 3, legacyProgression: { exerciseId: 'pa_handstand' },
+    id: 'hs_freestanding', name: 'Freestanding Handstand', variation: 'Handstand · Tier 3',
+    visualId: 'hs_freestanding', category: 'skill', type: 'skill',
+    durationMin: '10–15', sets: 1,
+    progressionGroup: 'handstand', progressionOrder: 3,
     equipment: ['Floor'], muscles: ['Shoulders', 'Core', 'Wrist stabilizers'],
-    difficulty: 'Advanced', progression: 'Freestanding balance & control',
-    notes: 'Balance through fingertips and heels of palms; stack wrists, shoulders, hips, ankles.',
-    alternatives: ['hs_wall_chest', 'pa_handstand'],
+    difficulty: 'Advanced', progression: 'Back-to-Wall → Chest-to-Wall → Freestanding',
+    notes: 'Focus on alignment, finger pressure, and calm control. Log your best controlled hold.',
+    description: 'Freestanding balance work. Prioritize clean stacked lines over chasing max time.',
   }),
 
-  // ── Dedicated Progression Exercises (Handstand Push-up) ──
+  // ── Push · Planche Progression ──
+  pl_lean: E({
+    id: 'pl_lean', name: 'Planche Lean', variation: 'Planche · Tier 1',
+    visualId: 'pl_lean', category: 'push', type: 'hold',
+    sets: 3, targetSec: [12, 20], restSec: 120, rpe: '7–8',
+    progressionGroup: 'planche', progressionOrder: 1,
+    equipment: ['Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
+    difficulty: 'Intermediate', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
+    notes: 'Protract shoulders hard, lock elbows straight, and lean shoulders past your wrists with toes grounded.',
+  }),
+  pl_tuck: E({
+    id: 'pl_tuck', name: 'Tuck Planche', variation: 'Planche · Tier 2',
+    visualId: 'pl_tuck', category: 'push', type: 'hold',
+    sets: 4, targetSec: [6, 12], restSec: 180, rpe: '8',
+    progressionGroup: 'planche', progressionOrder: 2,
+    equipment: ['Parallettes', 'Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
+    difficulty: 'Intermediate', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
+    notes: 'Press tall through protracted shoulders with hips level to shoulders and knees tucked tightly.',
+  }),
+  pl_adv_tuck: E({
+    id: 'pl_adv_tuck', name: 'Advanced Tuck Planche', variation: 'Planche · Tier 3',
+    visualId: 'pl_adv_tuck', category: 'push', type: 'hold',
+    sets: 4, targetSec: [5, 10], restSec: 180, rpe: '8',
+    progressionGroup: 'planche', progressionOrder: 3,
+    equipment: ['Parallettes', 'Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
+    difficulty: 'Advanced', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
+    notes: 'Flatten the lower back and push knees behind the hips to open the hip angle to 90°.',
+  }),
+  pl_straddle: E({
+    id: 'pl_straddle', name: 'Straddle Planche', variation: 'Planche · Tier 4',
+    visualId: 'pl_straddle', category: 'push', type: 'hold',
+    sets: 4, targetSec: [4, 8], restSec: 180, rpe: '8–9',
+    progressionGroup: 'planche', progressionOrder: 4,
+    equipment: ['Parallettes', 'Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
+    difficulty: 'Advanced', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
+    notes: 'Wide straight-leg straddle, full protraction, body parallel to the floor.',
+  }),
+  pl_full: E({
+    id: 'pl_full', name: 'Full Planche', variation: 'Planche · Tier 5',
+    visualId: 'pl_full', category: 'push', type: 'hold',
+    sets: 4, targetSec: [3, 6], restSec: 210, rpe: '9',
+    progressionGroup: 'planche', progressionOrder: 5,
+    equipment: ['Parallettes', 'Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
+    difficulty: 'Elite', progression: 'Full Planche mastery',
+    notes: 'Legs joined and locked straight, body completely horizontal, elbows locked.',
+  }),
+
+  // ── Push · Handstand Push-up Progression ──
   hspu_pike: E({
     id: 'hspu_pike', name: 'Elevated Pike Push-up', variation: 'HSPU · Tier 1',
-    visualId: 'hspu', category: 'push', type: 'reps',
+    visualId: 'hspu_pike', category: 'push', type: 'reps',
     sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
     progressionGroup: 'hspu', progressionOrder: 1,
     equipment: ['Floor', 'Bench'], muscles: ['Shoulders', 'Triceps', 'Upper chest'],
-    difficulty: 'Intermediate', progression: 'Pike → Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Feet elevated, shift shoulders forward so head lands ahead of hands in a tripod.',
-    alternatives: ['hspu_wall_back', 'pa_hspu'],
+    difficulty: 'Intermediate', progression: 'Pike → Back-to-Wall → Chest-to-Wall → Freestanding',
+    notes: 'Feet elevated on a box or bench, hips stacked high, lower head forward of hands into a tripod.',
   }),
   hspu_wall_back: E({
     id: 'hspu_wall_back', name: 'Back-to-Wall HSPU', variation: 'HSPU · Tier 2',
-    visualId: 'hspu', category: 'push', type: 'reps',
+    visualId: 'hspu_wall_back', category: 'push', type: 'reps',
     sets: 4, targetReps: [3, 8], restSec: 180, rir: '1–2',
     progressionGroup: 'hspu', progressionOrder: 2,
     equipment: ['Floor', 'Wall'], muscles: ['Shoulders', 'Triceps', 'Upper chest'],
-    difficulty: 'Intermediate', progression: 'Pike → Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Controlled eccentric to head touch, press straight back to lockout.',
-    alternatives: ['hspu_pike', 'hspu_wall_chest', 'pa_hspu'],
+    difficulty: 'Intermediate', progression: 'Pike → Back-to-Wall → Chest-to-Wall → Freestanding',
+    notes: 'Heels lightly on the wall, lower under control to a light head touch, and press strictly to lockout.',
   }),
   hspu_wall_chest: E({
-    id: 'hspu_wall_chest', name: 'Stomach-to-Wall HSPU', variation: 'HSPU · Tier 3',
-    visualId: 'hspu', category: 'push', type: 'reps',
+    id: 'hspu_wall_chest', name: 'Chest-to-Wall HSPU', variation: 'HSPU · Tier 3',
+    visualId: 'hspu_wall_chest', category: 'push', type: 'reps',
     sets: 4, targetReps: [2, 6], restSec: 180, rir: '1–2',
     progressionGroup: 'hspu', progressionOrder: 3,
     equipment: ['Floor', 'Wall', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Upper chest'],
-    difficulty: 'Advanced', progression: 'Pike → Back-to-Wall → Stomach-to-Wall → Freestanding',
-    notes: 'Keep hollow body line facing the wall, elbows tracking forward rather than flared.',
-    alternatives: ['hspu_wall_back', 'hspu_freestanding', 'pa_hspu'],
+    difficulty: 'Advanced', progression: 'Pike → Back-to-Wall → Chest-to-Wall → Freestanding',
+    notes: 'Maintain a tight hollow line facing the wall with elbows tracking forward rather than flaring wide.',
   }),
   hspu_freestanding: E({
     id: 'hspu_freestanding', name: 'Freestanding HSPU', variation: 'HSPU · Tier 4',
-    visualId: 'hspu', category: 'push', type: 'reps',
+    visualId: 'hspu_freestanding', category: 'push', type: 'reps',
     sets: 4, targetReps: [1, 5], restSec: 210, rir: '1–2',
-    progressionGroup: 'hspu', progressionOrder: 4, legacyProgression: { exerciseId: 'pa_hspu' },
+    progressionGroup: 'hspu', progressionOrder: 4,
     equipment: ['Floor', 'Parallettes'], muscles: ['Shoulders', 'Triceps', 'Upper chest', 'Core'],
     difficulty: 'Elite', progression: 'Freestanding HSPU mastery',
-    notes: 'Strict balance throughout descent and press without wall support.',
-    alternatives: ['hspu_wall_chest', 'pa_hspu'],
+    notes: 'Strict balance through the descent and press without wall support. Add parallettes for deficit depth.',
   }),
 
-  // ── Dedicated Progression Exercises (L-sit) ──
+  // ── Push · Rings & Horizontal Pressing ──
+  ring_dips: E({
+    id: 'ring_dips', name: 'Ring Dips', variation: 'Rings · RTO Lockout',
+    visualId: 'ringdip', category: 'push', type: 'reps',
+    sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
+    equipment: ['Rings'], muscles: ['Triceps', 'Chest', 'Shoulders'],
+    difficulty: 'Advanced', progression: 'Full RTO lockout → Weighted Ring Dips',
+    notes: 'Keep rings close to the torso on the descent and turn rings out cleanly at the top.',
+  }),
+  ring_support_hold: E({
+    id: 'ring_support_hold', name: 'Ring Support Hold', variation: 'Rings · RTO',
+    visualId: 'ringsupport', category: 'push', type: 'hold',
+    sets: 3, targetSec: [20, 40], restSec: 90, rpe: '7',
+    equipment: ['Rings'], muscles: ['Shoulders', 'Triceps', 'Chest', 'Biceps'],
+    difficulty: 'Intermediate', progression: 'Longer RTO hold → Support to dip',
+    notes: 'Lock elbows straight, depress shoulders away from ears, and turn rings out steadily.',
+  }),
+  deficit_pushup: E({
+    id: 'deficit_pushup', name: 'Deep Parallette Push-ups', variation: 'Parallettes · Full ROM',
+    visualId: 'deficitpushup', category: 'push', type: 'reps',
+    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
+    equipment: ['Parallettes'], muscles: ['Chest', 'Shoulders', 'Triceps'],
+    difficulty: 'Intermediate', progression: 'Pause at bottom → Add load',
+    notes: 'Sink chest below the parallette bar line for a deep stretch and pause briefly at the bottom.',
+  }),
+  ring_pushup_elev: E({
+    id: 'ring_pushup_elev', name: 'Feet-Elevated Ring Push-ups', variation: 'Rings + Box',
+    visualId: 'ring_pushup_elev', category: 'push', type: 'reps',
+    sets: 3, targetReps: [10, 12], restSec: 90, rir: '2–3',
+    equipment: ['Rings', 'Box'], muscles: ['Chest', 'Shoulders', 'Triceps', 'Core'],
+    difficulty: 'Intermediate', progression: 'Deeper ROM → Full RTO lockout',
+    notes: 'Feet elevated on a box, descend deep between the suspended rings, and turn rings out at the top.',
+  }),
+  pppu: E({
+    id: 'pppu', name: 'Pseudo Planche Push-ups', variation: 'Forward Lean · Floor',
+    visualId: 'pppu', category: 'push', type: 'reps',
+    sets: 3, targetReps: [6, 10], restSec: 150, rir: '2',
+    equipment: ['Floor'], muscles: ['Shoulders', 'Triceps', 'Chest', 'Core'],
+    difficulty: 'Intermediate', progression: 'Increase lean angle → Elevate feet',
+    notes: 'Hands placed back near the hips, fingers turned slightly out; hold the forward lean through every rep.',
+  }),
+  weighted_pushup: E({
+    id: 'weighted_pushup', name: 'Weighted Push-ups', variation: 'Backpack Loaded · Floor',
+    visualId: 'weighted_pushup', category: 'push', type: 'weighted',
+    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
+    equipment: ['Backpack', 'Floor'], muscles: ['Chest', 'Shoulders', 'Triceps'],
+    difficulty: 'Intermediate', progression: 'Add load → Deficit weighted push-ups',
+    notes: 'Secure pack high on the upper back. Controlled lowering, full lockout without sagging hips.',
+  }),
+
+  // ── Pull · Front Lever Progression ──
+  fl_tuck: E({
+    id: 'fl_tuck', name: 'Tuck Front Lever', variation: 'Front Lever · Tier 1',
+    visualId: 'fl_tuck', category: 'pull', type: 'hold',
+    sets: 4, targetSec: [8, 15], restSec: 150, rpe: '7–8',
+    progressionGroup: 'front_lever', progressionOrder: 1,
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
+    difficulty: 'Intermediate', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
+    notes: 'Lock elbows straight, depress shoulders, tuck knees tightly to chest with a flat horizontal back.',
+  }),
+  fl_adv_tuck: E({
+    id: 'fl_adv_tuck', name: 'Advanced Tuck Front Lever', variation: 'Front Lever · Tier 2',
+    visualId: 'fl_adv_tuck', category: 'pull', type: 'hold',
+    sets: 4, targetSec: [6, 12], restSec: 180, rpe: '8',
+    progressionGroup: 'front_lever', progressionOrder: 2,
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
+    difficulty: 'Intermediate', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
+    notes: 'Open the hip angle to 90° while keeping the back flat, horizontal, and elbows locked.',
+  }),
+  fl_straddle: E({
+    id: 'fl_straddle', name: 'Straddle Front Lever', variation: 'Front Lever · Tier 3',
+    visualId: 'fl_straddle', category: 'pull', type: 'hold',
+    sets: 4, targetSec: [5, 10], restSec: 180, rpe: '8',
+    progressionGroup: 'front_lever', progressionOrder: 3,
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
+    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
+    notes: 'Wide straight-leg straddle, hips fully extended and level with shoulders.',
+  }),
+  fl_half_lay: E({
+    id: 'fl_half_lay', name: 'Half-Lay Front Lever', variation: 'Front Lever · Tier 4',
+    visualId: 'fl_half_lay', category: 'pull', type: 'hold',
+    sets: 4, targetSec: [4, 8], restSec: 180, rpe: '8–9',
+    progressionGroup: 'front_lever', progressionOrder: 4,
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
+    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle → Half-Lay → Full',
+    notes: 'Hips fully open in a straight line with knees bent 90° and shins tucked.',
+  }),
+  fl_full: E({
+    id: 'fl_full', name: 'Full Front Lever', variation: 'Front Lever · Tier 5',
+    visualId: 'fl_full', category: 'pull', type: 'hold',
+    sets: 4, targetSec: [3, 8], restSec: 210, rpe: '9',
+    progressionGroup: 'front_lever', progressionOrder: 5,
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Core', 'Rhomboids', 'Biceps'],
+    difficulty: 'Elite', progression: 'Full Front Lever mastery',
+    notes: 'Body razor-straight from shoulders to pointed toes, zero hip pike or elbow bend.',
+  }),
+
+  // ── Pull · Dynamic, Weighted & Horizontal Pulling ──
+  muscleup: E({
+    id: 'muscleup', name: 'Muscle-up', variation: 'Bar / Rings',
+    visualId: 'muscleup', category: 'pull', type: 'reps',
+    sets: 4, targetReps: [1, 3], restSec: 180, rpe: '8–9',
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Biceps', 'Triceps', 'Shoulders'],
+    difficulty: 'Advanced', progression: 'Strict transition → Weighted',
+    notes: 'Pull explosively toward the lower ribs, lean smoothly over the bar, and press to lockout.',
+  }),
+  weighted_pullup: E({
+    id: 'weighted_pullup', name: 'Weighted Pull-ups', variation: 'Added Load · Bar',
+    visualId: 'weighted_pullup', category: 'pull', type: 'weighted',
+    sets: 4, targetReps: [4, 6], restSec: 180, rir: '1–2',
+    equipment: ['Pull-up bar', 'Weight belt / Backpack'], muscles: ['Lats', 'Biceps', 'Forearms'],
+    difficulty: 'Advanced', progression: 'Add 1.25–2.5 kg when top reps hit with RIR 1',
+    notes: 'Full dead-hang start, drive elbows down to bring chest toward the bar. Log added load.',
+  }),
+  chinup: E({
+    id: 'chinup', name: 'Chin-ups', variation: 'Supinated · Bar',
+    visualId: 'chinup', category: 'pull', type: 'weighted',
+    sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
+    equipment: ['Pull-up bar', 'Backpack (optional)'], muscles: ['Lats', 'Biceps', 'Forearms'],
+    difficulty: 'Intermediate', progression: 'Add weight when top reps are clean',
+    notes: 'Shoulder-width underhand grip to bias biceps and lower lats. Full extension at bottom.',
+  }),
+  fl_rows: E({
+    id: 'fl_rows', name: 'Front Lever Rows', variation: 'Tuck / Adv Tuck · Bar / Rings',
+    visualId: 'flrow', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [5, 7], restSec: 150, rir: '2',
+    equipment: ['Pull-up bar', 'Rings'], muscles: ['Lats', 'Rhomboids', 'Rear delts', 'Biceps'],
+    difficulty: 'Advanced', progression: 'Tuck → Adv Tuck → Straddle rows',
+    notes: 'Hold torso horizontal throughout the pull and draw the bar or rings to the lower chest.',
+  }),
+  ring_rows: E({
+    id: 'ring_rows', name: 'Ring Rows', variation: 'Body Straight · Rings',
+    visualId: 'ringrow', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [8, 12], restSec: 90, rir: '2',
+    equipment: ['Rings'], muscles: ['Lats', 'Rhomboids', 'Biceps', 'Rear delts'],
+    difficulty: 'Intermediate', progression: 'Walk feet lower → Feet-Elevated Ring Rows',
+    notes: 'Rigid body from heels to head, pull sternum to rings with full scapular retraction.',
+  }),
+  feet_elev_ring_rows: E({
+    id: 'feet_elev_ring_rows', name: 'Feet-Elevated Ring Rows', variation: 'Horizontal · Rings + Box',
+    visualId: 'feet_elev_row', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [8, 12], restSec: 90, rir: '2',
+    equipment: ['Rings', 'Box'], muscles: ['Lats', 'Rear delts', 'Rhomboids', 'Biceps'],
+    difficulty: 'Intermediate', progression: 'Pause at chest → Add backpack load',
+    notes: 'Heels elevated on a box so the body stays horizontal. Pull rings right to the lower ribs.',
+  }),
+  rear_delt_ring_rows: E({
+    id: 'rear_delt_ring_rows', name: 'Rear-Delt Ring Rows', variation: 'High Elbows · Rings',
+    visualId: 'rear_delt_row', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [10, 12], restSec: 90, rir: '2–3',
+    equipment: ['Rings'], muscles: ['Rear delts', 'Rhomboids', 'Mid traps'],
+    difficulty: 'Intermediate', progression: 'Lower torso angle → Pause at peak',
+    notes: 'Pull with elbows flared wide and high toward shoulder level to bias the rear delts and upper back.',
+  }),
+  ring_reardelt_fly: E({
+    id: 'ring_reardelt_fly', name: 'Ring Rear Delt Flyes', variation: 'Wide T-Fly · Rings',
+    visualId: 'reardeltfly', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [12, 15], restSec: 75, rir: '3',
+    equipment: ['Rings'], muscles: ['Rear delts', 'Rhomboids'],
+    difficulty: 'Beginner', progression: 'Steeper lean → 2s top squeeze',
+    notes: 'Keep arms nearly straight and open wide into a T without shrugging the shoulders.',
+  }),
+  ring_curl: E({
+    id: 'ring_curl', name: 'Ring Bicep Curls', variation: 'Suspended · Rings',
+    visualId: 'ring_curl', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [10, 12], restSec: 90, rir: '2',
+    equipment: ['Rings'], muscles: ['Biceps', 'Brachialis'],
+    difficulty: 'Intermediate', progression: 'Walk feet further forward for steeper angle',
+    notes: 'Keep elbows elevated in front of shoulders and curl hands smoothly toward your temples.',
+  }),
+  db_curl: E({
+    id: 'db_curl', name: 'Dumbbell Curls', variation: 'Strict Standing · DB',
+    visualId: 'curl', category: 'pull', type: 'weighted',
+    sets: 3, targetReps: [10, 12], restSec: 75, rir: '2',
+    equipment: ['Dumbbells'], muscles: ['Biceps', 'Brachialis'],
+    difficulty: 'Beginner', progression: 'Add load → Slow 3s eccentric',
+    notes: 'Elbows pinned calmly by the ribs, strict supinated curl with zero torso swing.',
+  }),
+  band_facepull: E({
+    id: 'band_facepull', name: 'Band Face Pulls', variation: 'Resistance Band',
+    visualId: 'facepull', category: 'pull', type: 'reps',
+    sets: 3, targetReps: [15, 15], restSec: 60, rir: '3',
+    equipment: ['Resistance band'], muscles: ['Rear delts', 'Rotator cuff', 'Rhomboids'],
+    difficulty: 'Beginner', progression: 'Heavier band → External rotation pause',
+    notes: 'Pull the band apart toward your temples with elbows high and wrists externally rotated.',
+  }),
+
+  // ── Legs · Unilateral, Bilateral, Hinge & Calves ──
+  pistol_squat: E({
+    id: 'pistol_squat', name: 'Pistol Squat', variation: 'Single-Leg · Floor',
+    visualId: 'pistol', category: 'legs', type: 'reps',
+    sets: 3, targetReps: [5, 8], perSide: true, restSec: 120, rir: '2',
+    equipment: ['Floor'], muscles: ['Quads', 'Glutes', 'Hamstrings', 'Core'],
+    difficulty: 'Advanced', progression: 'Full depth → Weighted counter-balance',
+    notes: 'Control the full descent with the extended leg locked straight out front.',
+  }),
+  bulgarian_split_squat: E({
+    id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat', variation: 'Rear Foot Elevated · BW / DB',
+    visualId: 'splitsquat', category: 'legs', type: 'weighted',
+    sets: 3, targetReps: [8, 10], perSide: true, restSec: 120, rir: '2',
+    equipment: ['Bench', 'Dumbbells (optional)'], muscles: ['Quads', 'Glutes', 'Hamstrings'],
+    difficulty: 'Intermediate', progression: 'Bodyweight → Add dumbbells or backpack',
+    notes: 'Rear foot resting on a bench or chair. Keep front shin stacked and drive through the front heel.',
+  }),
+  backpack_squat: E({
+    id: 'backpack_squat', name: 'Backpack Squats', variation: 'Loaded Pack',
+    visualId: 'backpack_squat', category: 'legs', type: 'weighted',
+    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
+    equipment: ['Backpack'], muscles: ['Quads', 'Glutes', 'Hamstrings', 'Core'],
+    difficulty: 'Intermediate', progression: 'Add load → Bottom pause',
+    notes: 'Pack worn snug and high on the upper back. Descend to full depth under control.',
+  }),
+  weighted_stepup: E({
+    id: 'weighted_stepup', name: 'Weighted Step-ups', variation: 'High Box · DB / Pack',
+    visualId: 'stepup', category: 'legs', type: 'weighted',
+    sets: 3, targetReps: [8, 10], perSide: true, restSec: 120, rir: '2',
+    equipment: ['Box / Bench', 'Backpack', 'Dumbbells'], muscles: ['Quads', 'Glutes', 'Hamstrings'],
+    difficulty: 'Intermediate', progression: 'Higher box → Add load',
+    notes: 'Drive strictly through the elevated lead foot and lower slowly without bouncing off the floor.',
+  }),
+  db_rdl: E({
+    id: 'db_rdl', name: 'Dumbbell Romanian Deadlifts', variation: 'Hip Hinge · DB',
+    visualId: 'rdl', category: 'legs', type: 'weighted',
+    sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
+    equipment: ['Dumbbells'], muscles: ['Hamstrings', 'Glutes', 'Lower back'],
+    difficulty: 'Intermediate', progression: 'Add load → 3s eccentric stretch',
+    notes: 'Push hips straight back with soft knees and flat spine, grazing dumbbells along the legs.',
+  }),
+  standing_calf_raise: E({
+    id: 'standing_calf_raise', name: 'Single-Leg Calf Raises', variation: 'Elevated Step',
+    visualId: 'calf', category: 'legs', type: 'reps',
+    sets: 3, targetReps: [10, 15], perSide: true, restSec: 60, rir: '2',
+    equipment: ['Step', 'Floor'], muscles: ['Calves', 'Achilles'],
+    difficulty: 'Beginner', progression: 'Full bottom pause → Hold dumbbell',
+    notes: 'Pause at the deep bottom stretch, then drive high onto the ball of the foot.',
+  }),
+  seated_calf_raise: E({
+    id: 'seated_calf_raise', name: 'Seated Bent-Knee Calf Raises', variation: 'Seated · Soleus',
+    visualId: 'bent_knee_calf', category: 'legs', type: 'reps',
+    sets: 3, targetReps: [12, 15], restSec: 60, rir: '2',
+    equipment: ['Bench', 'Dumbbells (optional)'], muscles: ['Soleus', 'Calves'],
+    difficulty: 'Beginner', progression: 'Add knee load → Pause at peak',
+    notes: 'Knees bent 90° to isolate the soleus. Move slowly through full ankle range.',
+  }),
+
+  // ── Core · L-Sit Progression & Compression ──
   lsit_tuck: E({
     id: 'lsit_tuck', name: 'Tuck L-sit', variation: 'L-sit · Tier 1',
-    visualId: 'lsit', category: 'core', type: 'hold',
+    visualId: 'lsit_tuck', category: 'core', type: 'hold',
     sets: 4, targetSec: [12, 25], restSec: 90, rpe: '7',
     progressionGroup: 'lsit', progressionOrder: 1,
     equipment: ['Floor', 'Parallettes'], muscles: ['Core', 'Hip flexors', 'Triceps'],
     difficulty: 'Beginner', progression: 'Tuck → Full L-sit → V-sit',
-    notes: 'Depress shoulders hard, lift hips and tucked knees off the floor.',
-    alternatives: ['lsit_full', 'lc_lsit'],
+    notes: 'Depress shoulders strongly and lift hips and tucked knees cleanly off the surface.',
   }),
   lsit_full: E({
     id: 'lsit_full', name: 'Full L-sit', variation: 'L-sit · Tier 2',
-    visualId: 'lsit', category: 'core', type: 'hold',
+    visualId: 'lsit_full', category: 'core', type: 'hold',
     sets: 4, targetSec: [8, 20], restSec: 120, rpe: '8',
-    progressionGroup: 'lsit', progressionOrder: 2, legacyProgression: { exerciseId: 'lc_lsit' },
-    equipment: ['Floor', 'Parallettes'], muscles: ['Core', 'Hip flexors', 'Triceps', 'Quads'],
+    progressionGroup: 'lsit', progressionOrder: 2,
+    equipment: ['Parallettes', 'Floor'], muscles: ['Core', 'Hip flexors', 'Triceps', 'Quads'],
     difficulty: 'Intermediate', progression: 'Tuck → Full L-sit → V-sit',
-    notes: 'Legs locked straight at 90°, toes pointed, active shoulder depression.',
-    alternatives: ['lsit_tuck', 'lsit_vsit', 'lc_lsit'],
+    notes: 'Locked straight arms pushing down, straight horizontal legs at 90°, toes pointed.',
   }),
   lsit_vsit: E({
     id: 'lsit_vsit', name: 'V-sit Hold', variation: 'L-sit · Tier 3',
-    visualId: 'lsit', category: 'core', type: 'hold',
+    visualId: 'lsit_vsit', category: 'core', type: 'hold',
     sets: 4, targetSec: [4, 10], restSec: 150, rpe: '8–9',
     progressionGroup: 'lsit', progressionOrder: 3,
-    equipment: ['Floor', 'Parallettes'], muscles: ['Core', 'Hip flexors', 'Triceps', 'Quads'],
+    equipment: ['Parallettes', 'Floor'], muscles: ['Core', 'Hip flexors', 'Triceps', 'Quads'],
     difficulty: 'Elite', progression: 'V-sit mastery',
-    notes: 'Push hips forward and compress legs high toward torso.',
-    alternatives: ['lsit_full', 'lc_lsit'],
+    notes: 'Drive hips forward past the hands and compress straight legs high toward the torso.',
+  }),
+  scap_pushup: E({
+    id: 'scap_pushup', name: 'Scapular Push-up + Hold', variation: 'Plank Protraction · Floor',
+    visualId: 'scap_pushup', category: 'core', type: 'reps_hold',
+    sets: 3, targetReps: [10, 10], holdSec: 3, restSec: 90, rpe: '6–7',
+    equipment: ['Floor'], muscles: ['Serratus', 'Shoulders', 'Core'],
+    difficulty: 'Beginner', progression: 'Longer top protraction hold → Planche Lean',
+    notes: 'Locked elbows in a high plank. Sink shoulder blades together, then push tall and hold full protraction.',
+  }),
+  hollow_hold: E({
+    id: 'hollow_hold', name: 'Hollow Body Hold', variation: 'Supine · Floor',
+    visualId: 'hollow', category: 'core', type: 'hold',
+    sets: 3, targetSec: [20, 40], restSec: 90, rpe: '7',
+    equipment: ['Floor'], muscles: ['Core', 'Hip flexors'],
+    difficulty: 'Intermediate', progression: 'Lower legs closer to floor → Hollow rocks',
+    notes: 'Press lower back flat into the floor with arms extended overhead and straight legs hovering.',
+  }),
+  hanging_knee_raise: E({
+    id: 'hanging_knee_raise', name: 'Hanging Knee Raises', variation: 'Bar',
+    visualId: 'hanging_knee', category: 'core', type: 'reps',
+    sets: 3, targetReps: [12, 15], restSec: 75, rir: '2',
+    equipment: ['Pull-up bar'], muscles: ['Core', 'Hip flexors'],
+    difficulty: 'Beginner', progression: 'Straighten legs → Hanging Leg Raises',
+    notes: 'Control the hang, curl the pelvis up to bring knees high toward chest with zero kipping.',
+  }),
+
+  // ── Prehab · Joint Prep & Mobility ──
+  wrist_prehab: E({
+    id: 'wrist_prehab', name: 'Wrist & Elbow Mobility', variation: 'Joint Prep · Floor',
+    visualId: 'wrist_prep', category: 'prehab', type: 'prehab',
+    durationMin: '5–8', sets: 1,
+    equipment: ['Floor', 'Light bands (optional)'], muscles: ['Wrist extensors', 'Forearms', 'Elbow'],
+    difficulty: 'Beginner', progression: 'Consistency over intensity',
+    notes: 'Quadrupedal wrist leans, palm lifts, dorsal rocks, and gentle forearm conditioning.',
   }),
 };
 
-// ── Skill workouts (existing) ───────────────────────────────────────────────
+// ── Skill workouts ──────────────────────────────────────────────────────────
 export const WORKOUTS = {
   push_a: {
-    id: 'push_a', name: 'Push A', subtitle: 'Handstand · HSPU · Planche · Chest',
+    id: 'push_a', name: 'Push A', subtitle: 'Handstand · Planche · HSPU · Dips',
     category: 'push',
-    exercises: ['pa_handstand', 'pa_planche', 'pa_hspu', 'pa_deficitpu', 'pa_ringdips'],
-    priority: { pa_handstand: 1, pa_hspu: 2, pa_planche: 3, pa_ringdips: 4, pa_deficitpu: 5 },
+    exercises: ['hs_freestanding', 'pl_tuck', 'hspu_wall_chest', 'deficit_pushup', 'ring_dips'],
+    priority: { hs_freestanding: 1, hspu_wall_chest: 2, pl_tuck: 3, ring_dips: 4, deficit_pushup: 5 },
   },
   pull_a: {
     id: 'pull_a', name: 'Pull A', subtitle: 'Front Lever · Muscle-up · Back',
     category: 'pull',
-    exercises: ['pa_fl_hold', 'pa_muscleup', 'pa_fl_rows', 'pa_ringrows', 'pa_reardeltfly'],
-    priority: { pa_fl_hold: 1, pa_muscleup: 2, pa_fl_rows: 3, pa_ringrows: 4, pa_reardeltfly: 5 },
+    exercises: ['fl_straddle', 'muscleup', 'fl_rows', 'feet_elev_ring_rows', 'ring_reardelt_fly'],
+    priority: { fl_straddle: 1, muscleup: 2, fl_rows: 3, feet_elev_ring_rows: 4, ring_reardelt_fly: 5 },
   },
   legs_core: {
-    id: 'legs_core', name: 'Legs + Core', subtitle: 'Strength · Stability · Compression',
+    id: 'legs_core', name: 'Legs + Core', subtitle: 'Handstand · L-sit · Single-Leg',
     category: 'legs',
-    exercises: ['lc_handstand', 'lc_lsit', 'lc_scap', 'lc_bulgarian', 'lc_pistol', 'lc_hollow'],
-    priority: { lc_handstand: 1, lc_lsit: 2, lc_pistol: 3, lc_bulgarian: 4, lc_hollow: 5, lc_scap: 6 },
+    exercises: ['hs_freestanding', 'lsit_full', 'scap_pushup', 'bulgarian_split_squat', 'pistol_squat', 'hollow_hold'],
+    priority: { hs_freestanding: 1, lsit_full: 2, pistol_squat: 3, bulgarian_split_squat: 4, hollow_hold: 5, scap_pushup: 6 },
   },
   push_b: {
     id: 'push_b', name: 'Push B', subtitle: 'Planche Focus · Ring Strength',
     category: 'push',
-    exercises: ['pb_handstand', 'pb_planche', 'pb_pppu', 'pb_ringpu', 'pb_prehab'],
-    priority: { pb_handstand: 1, pb_planche: 2, pb_pppu: 3, pb_ringpu: 4, pb_prehab: 5 },
+    exercises: ['hs_freestanding', 'pl_lean', 'pppu', 'ring_pushup_elev', 'wrist_prehab'],
+    priority: { hs_freestanding: 1, pl_lean: 2, pppu: 3, ring_pushup_elev: 4, wrist_prehab: 5 },
   },
   pull_b: {
     id: 'pull_b', name: 'Pull B', subtitle: 'Front Lever · Weighted Pulling',
     category: 'pull',
-    exercises: ['pb_fl_hold', 'pb_weightedpull', 'pb_ringrow', 'pb_curl', 'pb_facepull'],
-    priority: { pb_weightedpull: 1, pb_fl_hold: 2, pb_ringrow: 3, pb_curl: 4, pb_facepull: 5 },
+    exercises: ['fl_adv_tuck', 'weighted_pullup', 'rear_delt_ring_rows', 'ring_curl', 'band_facepull'],
+    priority: { weighted_pullup: 1, fl_adv_tuck: 2, rear_delt_ring_rows: 3, ring_curl: 4, band_facepull: 5 },
   },
 };
 
 // ── Hypertrophy workouts ────────────────────────────────────────────────────
 export const HYP_WORKOUTS = {
   upper_a: {
-    id: 'upper_a', name: 'Upper A', subtitle: 'Weighted push · Pull · HSPU · Rows',
+    id: 'upper_a', name: 'Upper A', subtitle: 'Weighted Push · Pull · Pike · Rows',
     category: 'push', program: 'hypertrophy',
-    exercises: ['h_weighted_pushup', 'h_weighted_pullup', 'h_hspu', 'h_ring_row', 'h_db_curl'],
-    priority: { h_weighted_pushup: 1, h_weighted_pullup: 2, h_hspu: 3, h_ring_row: 4, h_db_curl: 5 },
+    exercises: ['weighted_pushup', 'weighted_pullup', 'hspu_pike', 'ring_rows', 'db_curl'],
+    priority: { weighted_pushup: 1, weighted_pullup: 2, hspu_pike: 3, ring_rows: 4, db_curl: 5 },
   },
   lower_a: {
-    id: 'lower_a', name: 'Lower A', subtitle: 'Quads · Calves · Core',
+    id: 'lower_a', name: 'Lower A', subtitle: 'Quads · Calves · Hanging Core',
     category: 'legs', program: 'hypertrophy',
-    exercises: ['h_weighted_bulgarian', 'h_backpack_squat', 'h_single_calf', 'h_hanging_knee'],
-    priority: { h_backpack_squat: 1, h_weighted_bulgarian: 2, h_hanging_knee: 3, h_single_calf: 4 },
+    exercises: ['bulgarian_split_squat', 'backpack_squat', 'standing_calf_raise', 'hanging_knee_raise'],
+    priority: { backpack_squat: 1, bulgarian_split_squat: 2, hanging_knee_raise: 3, standing_calf_raise: 4 },
   },
   upper_b: {
     id: 'upper_b', name: 'Upper B', subtitle: 'Dips · Chin-ups · Rows · Push-ups',
     category: 'push', program: 'hypertrophy',
-    exercises: ['h_ring_dip', 'h_chinup', 'h_feet_elev_row', 'h_deep_pp_pushup', 'h_support_hold'],
-    priority: { h_ring_dip: 1, h_chinup: 2, h_feet_elev_row: 3, h_deep_pp_pushup: 4, h_support_hold: 5 },
+    exercises: ['ring_dips', 'chinup', 'feet_elev_ring_rows', 'deficit_pushup', 'ring_support_hold'],
+    priority: { ring_dips: 1, chinup: 2, feet_elev_ring_rows: 3, deficit_pushup: 4, ring_support_hold: 5 },
   },
   lower_b: {
-    id: 'lower_b', name: 'Lower B', subtitle: 'Step-ups · RDL · Calves · L-sit',
+    id: 'lower_b', name: 'Lower B', subtitle: 'Step-ups · RDL · Soleus · L-sit',
     category: 'legs', program: 'hypertrophy',
-    exercises: ['h_weighted_stepup', 'h_db_rdl', 'h_bent_knee_calf', 'h_lsit'],
-    priority: { h_db_rdl: 1, h_weighted_stepup: 2, h_lsit: 3, h_bent_knee_calf: 4 },
+    exercises: ['weighted_stepup', 'db_rdl', 'seated_calf_raise', 'lsit_tuck'],
+    priority: { db_rdl: 1, weighted_stepup: 2, lsit_tuck: 3, seated_calf_raise: 4 },
   },
 };
 
@@ -851,19 +648,19 @@ export const MODES = {
 export const getWorkout = (id) => ALL_WORKOUTS[id] || null;
 
 // ── Intelligent exercise selection for Short / Quick Hit ─────────────────────
-// Scores by training priority, enjoyment, muscle-group balance, previous
-// performance (skipped recently?) and available time. Full mode returns all.
 const lastSessionWithExercise = (id, sessions) => {
   if (!sessions || !sessions.length) return null;
+  const canonicalId = normalizeExerciseId(id);
   for (let i = sessions.length - 1; i >= 0; i--) {
-    if (sessions[i].exercises.some((e) => e.exerciseId === id)) return sessions[i];
+    if (sessions[i].exercises.some((e) => normalizeExerciseId(e.exerciseId) === canonicalId)) return sessions[i];
   }
   return null;
 };
 const wasSkippedLast = (id, sessions) => {
   const s = lastSessionWithExercise(id, sessions);
   if (!s) return false;
-  const entry = s.exercises.find((e) => e.exerciseId === id);
+  const canonicalId = normalizeExerciseId(id);
+  const entry = s.exercises.find((e) => normalizeExerciseId(e.exerciseId) === canonicalId);
   if (!entry) return false;
   return !entry.sets.some((x) => x.completed && !x.skipped);
 };
@@ -875,7 +672,7 @@ export const getModeExercises = (workout, mode, context = {}) => {
 
   const { sessions = [], enjoyment = {} } = context;
   const isQuick = mode === 'quick';
-  let target = isQuick ? (all.length >= 6 ? 4 : 3) : 2;
+  const target = isQuick ? (all.length >= 6 ? 4 : 3) : 2;
 
   const scored = all.map((id) => {
     const ex = getExercise(id);
@@ -891,21 +688,15 @@ export const getModeExercises = (workout, mode, context = {}) => {
   while (picked.length < target && scored.length) {
     scored.forEach((s) => {
       let score = 0;
-      // training priority (1 = most important)
       score += (10 - s.prio) * 2.2;
-      // personal enjoyment
       score += (s.enjoy - 3) * 1.6;
-      // muscle-group balance: penalize repeating the same category / primary muscle
       if (usedCategories.has(s.ex.category)) score -= 3.2;
       if (s.ex.muscles && usedMuscleGroups.has(s.ex.muscles[0])) score -= 1.4;
-      // previous performance: skipped last time → small penalty
       if (s.skipped) score -= 2.5;
-      // available time: for Quick Hit, prefer shorter / less taxing moves
       if (!isQuick) {
         const rest = s.ex.restSec || 0;
         const sets = s.ex.sets || 3;
         score -= (rest / 180) * 1.2 + (sets / 5) * 0.8;
-        // keep skill/hold work present but not dominant in Quick Hit
         if (s.ex.type === 'hold' || s.ex.type === 'skill') score -= 0.6;
       }
       s.score = score;
@@ -917,7 +708,6 @@ export const getModeExercises = (workout, mode, context = {}) => {
     if (best.ex.muscles) usedMuscleGroups.add(best.ex.muscles[0]);
   }
 
-  // Quick Hit: occasionally add a 3rd if it's a quick exercise (short hold/skill or ≤2 sets)
   if (!isQuick && scored.length && picked.length === 2) {
     scored.sort((a, b) => b.score - a.score);
     const third = scored[0];
@@ -925,7 +715,6 @@ export const getModeExercises = (workout, mode, context = {}) => {
     if (quick) picked.push(third.id);
   }
 
-  // Order the picked exercises by priority for a sensible workout flow.
   return picked.sort((a, b) => (workout.priority[a] ?? 99) - (workout.priority[b] ?? 99));
 };
 
@@ -1021,14 +810,18 @@ export const RECOVERY = [
   { name: 'Box breathing (parasympathetic)', detail: '3 min' },
 ];
 
-export const getExercise = (id) => EXERCISES[id] || ADDITIONAL_EXERCISES[id] || null;
+export const getExercise = (id) => {
+  const canonicalId = normalizeExerciseId(id);
+  return EXERCISES[canonicalId] || ADDITIONAL_EXERCISES[canonicalId] || null;
+};
 
 export const getExerciseAlternatives = (id) => {
-  const ex = getExercise(id);
-  const ids = new Set(getExerciseAlternativeIds(id));
+  const canonicalId = normalizeExerciseId(id);
+  const ex = getExercise(canonicalId);
+  const ids = new Set(getExerciseAlternativeIds(canonicalId));
   if (ex?.progressionGroup) {
     getProgressionGroupExercises(ex.progressionGroup).forEach((item) => {
-      if (item.id !== id) ids.add(item.id);
+      if (item.id !== canonicalId) ids.add(item.id);
     });
   }
   return [...ids].map((alternativeId) => getExercise(alternativeId)).filter(Boolean);
@@ -1047,11 +840,18 @@ export const getAdjacentProgressionExercise = (exerciseId, direction = 1) => {
   const ex = getExercise(exerciseId);
   if (!ex?.progressionGroup || !Number.isFinite(ex.progressionOrder)) return null;
   const list = getProgressionGroupExercises(ex.progressionGroup);
-  const idx = list.findIndex((item) => item.id === exerciseId);
+  const idx = list.findIndex((item) => item.id === ex.id);
   if (idx < 0) return null;
   return list[idx + direction] || null;
 };
 
-// Library: original program movements plus the low-equipment exercise pool.
+// Deduplicated canonical exercise library, ordered cleanly by category.
 export const LIBRARY_CATEGORIES = ['push', 'pull', 'legs', 'core', 'skill', 'prehab'];
-export const LIBRARY_EXERCISES = [...Object.values(EXERCISES), ...Object.values(ADDITIONAL_EXERCISES)];
+const CATEGORY_RANK = Object.fromEntries(LIBRARY_CATEGORIES.map((key, index) => [key, index]));
+export const LIBRARY_EXERCISES = [...Object.values(EXERCISES), ...Object.values(ADDITIONAL_EXERCISES)]
+  .sort((a, b) =>
+    (CATEGORY_RANK[a.category] ?? 99) - (CATEGORY_RANK[b.category] ?? 99)
+    || (a.progressionGroup && a.progressionGroup === b.progressionGroup
+      ? (a.progressionOrder ?? 99) - (b.progressionOrder ?? 99)
+      : 0),
+  );

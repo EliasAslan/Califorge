@@ -59,15 +59,35 @@ try {
   assert.equal(hypertrophyTuesday.workoutId, 'upper_a');
   assert.equal(hypertrophyTuesday.isRestDay, false);
 
+  // Library deduplication & visual pose coverage: zero duplicate IDs or names,
+  // and every canonical exercise maps to a dedicated pose in ExerciseVisual.jsx.
+  const libraryIds = programs.LIBRARY_EXERCISES.map((ex) => ex.id);
+  const libraryNames = programs.LIBRARY_EXERCISES.map((ex) => ex.name.toLowerCase());
+  assert.equal(libraryIds.length, new Set(libraryIds).size, 'LIBRARY_EXERCISES must not contain duplicate IDs');
+  assert.equal(libraryNames.length, new Set(libraryNames).size, 'LIBRARY_EXERCISES must not contain duplicate names');
+  const visualSource = await fs.readFile(path.resolve('src/components/ExerciseVisual.jsx'), 'utf8');
+  const watermarkSection = visualSource.slice(visualSource.indexOf('export const WATERMARK_LAYOUTS'));
+  for (const ex of programs.LIBRARY_EXERCISES) {
+    assert.ok(ex.visualId, `Missing visualId on ${ex.id}`);
+    assert.ok(
+      new RegExp(`\\b${ex.visualId}\\s*:\\s*\\(`).test(visualSource),
+      `Exercise ${ex.id} visualId "${ex.visualId}" must have a dedicated pose renderer in ExerciseVisual.jsx`,
+    );
+    assert.ok(
+      new RegExp(`\\b${ex.visualId}\\s*:\\s*\\{`).test(watermarkSection),
+      `Exercise ${ex.id} visualId "${ex.visualId}" must have an explicit watermark layout in WATERMARK_LAYOUTS`,
+    );
+  }
+
   // Time selection preserves the user's stated handstand / HSPU priorities.
   const pushA = programs.getWorkout('push_a');
   const ten = logic.getExercisesForTimeBudget(pushA, 1, 10);
   const fifteen = logic.getExercisesForTimeBudget(pushA, 1, 15);
   const twentyFive = logic.getExercisesForTimeBudget(pushA, 1, 25);
-  assert.deepEqual(ten, ['pa_handstand']);
-  assert.deepEqual(fifteen, ['pa_handstand']);
-  assert.ok(twentyFive.includes('pa_handstand'));
-  assert.ok(twentyFive.includes('pa_hspu'));
+  assert.deepEqual(ten, ['hs_freestanding']);
+  assert.deepEqual(fifteen, ['hs_freestanding']);
+  assert.ok(twentyFive.includes('hs_freestanding'));
+  assert.ok(twentyFive.includes('hspu_wall_chest'));
   assert.ok(logic.estimateExercisesDuration(twentyFive, 1, 25) <= 25);
 
   // The same planner drives the estimate and the session plan. Longer
@@ -94,20 +114,20 @@ try {
     })];
   };
   const paceHistory = [
-    { date: '2026-10-01', exercises: [{ exerciseId: 'pa_hspu', sets: stamped(1e12, [150, 160, 170]) }] },
-    { date: '2026-10-08', exercises: [{ exerciseId: 'pa_hspu', sets: stamped(2e12, [140, 140, 2000]) }] },
+    { date: '2026-10-01', exercises: [{ exerciseId: 'hspu_wall_chest', sets: stamped(1e12, [150, 160, 170]) }] },
+    { date: '2026-10-08', exercises: [{ exerciseId: 'hspu_wall_chest', sets: stamped(2e12, [140, 140, 2000]) }] },
   ];
-  assert.deepEqual(logic.getPersonalExerciseSecondsPerSet('pa_hspu', paceHistory), { seconds: 150, sampleCount: 2 });
-  assert.equal(logic.getPersonalExerciseSecondsPerSet('pa_handstand', paceHistory), null);
+  assert.deepEqual(logic.getPersonalExerciseSecondsPerSet('hspu_wall_chest', paceHistory), { seconds: 150, sampleCount: 2 });
+  assert.equal(logic.getPersonalExerciseSecondsPerSet('hs_freestanding', paceHistory), null);
   const legacyHistory = [
     { date: '2026-10-01', exercises: [{ exerciseId: 'pa_hspu', durationMs: 480000, sets: [{ completed: true, skipped: false }, { completed: true, skipped: false }, { completed: true, skipped: false }, { completed: true, skipped: false }] }] },
   ];
-  assert.deepEqual(logic.getPersonalExerciseSecondsPerSet('pa_hspu', legacyHistory), { seconds: 120, sampleCount: 1 });
+  assert.deepEqual(logic.getPersonalExerciseSecondsPerSet('hspu_freestanding', legacyHistory), { seconds: 120, sampleCount: 1 });
 
   // A slower personal pace makes the same plan longer, so fewer things fit.
   const slowHistory = [1, 2, 3].map((n) => ({
     date: `2026-10-0${n}`,
-    exercises: ['pa_hspu', 'pa_planche', 'pa_ringdips'].map((exerciseId, index) => ({
+    exercises: ['hspu_wall_chest', 'pl_tuck', 'ring_dips'].map((exerciseId, index) => ({
       exerciseId, sets: stamped(n * 1e11 + index * 1e9, [400, 400, 400]),
     })),
   }));
@@ -120,7 +140,7 @@ try {
   );
 
   // Remaining time of a running session counts only open sets.
-  const running = logic.buildSession('push_a', 1, 'full', { programId: 'skill', exerciseIds: ['pa_hspu'] });
+  const running = logic.buildSession('push_a', 1, 'full', { programId: 'skill', exerciseIds: ['hspu_wall_chest'] });
   const fresh = logic.estimateRemainingSessionSeconds(running);
   running.exercises[0].sets[0].completed = true;
   running.exercises[0].sets[1].completed = true;
@@ -137,14 +157,27 @@ try {
   assert.ok(session45.workoutBudgetMin < 45);
 
   // Records rank load first, then reps; a logged 0 kg never hides reps.
-  const prHistory = [{
-    date: '2026-10-01T12:00:00.000Z',
-    exercises: [{ exerciseId: 'pa_ringdips', sets: [
-      { completed: true, skipped: false, actualReps: 12, weight: 0 },
-      { completed: true, skipped: false, actualReps: 9, weight: 0 },
-    ] }],
-  }];
-  assert.equal(logic.getAllPersonalRecords(prHistory)[0].record.label, '12 reps');
+  // Legacy duplicate IDs (pa_ringdips + h_ring_dip) merge cleanly into canonical ring_dips.
+  const prHistory = [
+    {
+      date: '2026-10-01T12:00:00.000Z',
+      exercises: [{ exerciseId: 'pa_ringdips', sets: [
+        { completed: true, skipped: false, actualReps: 12, weight: 0 },
+        { completed: true, skipped: false, actualReps: 9, weight: 0 },
+      ] }],
+    },
+    {
+      date: '2026-10-05T12:00:00.000Z',
+      exercises: [{ exerciseId: 'h_ring_dip', sets: [
+        { completed: true, skipped: false, actualReps: 10, weight: 0 },
+      ] }],
+    },
+  ];
+  const mergedPrs = logic.getAllPersonalRecords(prHistory);
+  assert.equal(mergedPrs.length, 1);
+  assert.equal(mergedPrs[0].exerciseId, 'ring_dips');
+  assert.equal(mergedPrs[0].record.label, '12 reps');
+
   const weightedId = Object.values(programs.PROGRAMS)
     .flatMap((program) => Object.values(program.workouts).flatMap((workout) => workout.exercises))
     .find((id) => programs.getExercise(id)?.type === 'weighted');
@@ -160,41 +193,38 @@ try {
 
   // Double progression. Week 1 is a normal accumulation week.
   const recent = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString();
-  const dips = programs.getExercise('pa_ringdips');
+  const dips = programs.getExercise('ring_dips');
   const [dipLo, dipHi] = dips.targetReps;
   const dipSession = (reps, extra = {}) => [{
     date: recent(3),
-    exercises: [{ exerciseId: 'pa_ringdips', sets: reps.map((actualReps) => ({ completed: true, skipped: false, actualReps, ...extra })) }],
+    exercises: [{ exerciseId: 'ring_dips', sets: reps.map((actualReps) => ({ completed: true, skipped: false, actualReps, ...extra })) }],
   }];
   // One set at the top is not enough to progress any more.
-  const oneTop = logic.getRepRecommendation('pa_ringdips', dipSession([dipHi, dipLo, dipLo]), 1, 'skill');
+  const oneTop = logic.getRepRecommendation('ring_dips', dipSession([dipHi, dipLo, dipLo]), 1, 'skill');
   assert.ok(!/Every set/.test(oneTop.text), oneTop.text);
   assert.deepEqual(oneTop.targets, [dipHi, dipLo + 1, dipLo + 1]);
   // Every set at the top with effort to spare progresses.
-  const allTop = logic.getRepRecommendation('pa_ringdips', dipSession([dipHi, dipHi, dipHi]), 1, 'skill');
+  const allTop = logic.getRepRecommendation('ring_dips', dipSession([dipHi, dipHi, dipHi]), 1, 'skill');
   assert.match(allTop.text, /Every set/);
   // Every set at the top but at RPE 10 does not.
-  const maxed = logic.getRepRecommendation('pa_ringdips', dipSession([dipHi, dipHi, dipHi], { rpe: '10' }), 1, 'skill');
+  const maxed = logic.getRepRecommendation('ring_dips', dipSession([dipHi, dipHi, dipHi], { rpe: '10' }), 1, 'skill');
   assert.ok(!/Every set/.test(maxed.text), maxed.text);
   // A long break repeats the last numbers first.
-  const stale = logic.getRepRecommendation('pa_ringdips', [{ ...dipSession([dipHi, dipHi, dipHi])[0], date: recent(30) }], 1, 'skill');
+  const stale = logic.getRepRecommendation('ring_dips', [{ ...dipSession([dipHi, dipHi, dipHi])[0], date: recent(30) }], 1, 'skill');
   assert.match(stale.text, /days since last time/);
 
-  // Levels: progress is judged per level; a new harder level starts fresh.
-  const leveledId = Object.values(programs.PROGRAMS)
-    .flatMap((program) => Object.values(program.workouts).flatMap((workout) => workout.exercises))
-    .find((id) => programs.getExercise(id)?.progressionLevels?.length && programs.getExercise(id)?.type === 'hold');
-  const leveled = programs.getExercise(leveledId);
-  const [holdLo, holdHi] = leveled.targetSec;
-  const [levelOne, levelTwo] = leveled.progressionLevels;
-  const holdSessions = [{
+  // Progression groups: hitting top of range recommends advancing to the next tier exercise.
+  const flTier = programs.getExercise('fl_adv_tuck');
+  const [, flHi] = flTier.targetSec;
+  const flSessions = [{
     date: recent(2),
-    exercises: [{ exerciseId: leveledId, sets: [holdHi, holdHi, holdHi].map((actualSec) => ({ completed: true, skipped: false, actualSec, progression: levelOne })) }],
+    exercises: [{ exerciseId: 'fl_adv_tuck', sets: [flHi, flHi, flHi].map((actualSec) => ({ completed: true, skipped: false, actualSec })) }],
   }];
-  assert.match(logic.getRepRecommendation(leveledId, holdSessions, 1, 'skill').text, new RegExp(`Try ${levelTwo}`));
-  assert.match(logic.getRepRecommendation(leveledId, holdSessions, 1, 'skill', { level: levelTwo }).text, new RegExp(`New level — start at ${holdLo}s`));
+  const flRec = logic.getRepRecommendation('fl_adv_tuck', flSessions, 1, 'skill');
+  assert.equal(flRec.nextExerciseId, 'fl_straddle');
+  assert.match(flRec.text, /Straddle Front Lever/);
   // Skill / prehab practice has no rep advice.
-  assert.equal(logic.getRepRecommendation('pa_handstand', paceHistory, 1, 'skill'), null);
+  assert.equal(logic.getRepRecommendation('hs_freestanding', paceHistory, 1, 'skill'), null);
 
   // A floor-only travel setup should never receive movements that still
   // require unavailable gear. Alternative resolution must also avoid duplicate
@@ -208,7 +238,7 @@ try {
   }
 
   const customFloorPlan = logic.getEquipmentCompatibleExercisePlan(
-    ['pa_ringdips', 'pa_planche', 'pa_handstand', 'pb_pppu', 'h_deep_pp_pushup'],
+    ['ring_dips', 'pl_tuck', 'hs_freestanding', 'pppu', 'deficit_pushup'],
     ['Floor'],
     'full',
     1,
@@ -216,11 +246,11 @@ try {
   assert.ok(customFloorPlan.every((item) => adaptations.isExerciseEquipmentAvailable(item.id, ['Floor'])));
   assert.equal(customFloorPlan.length, new Set(customFloorPlan.map((item) => item.id)).size);
   assert.deepEqual(customFloorPlan.map((item) => item.id), [
-    'alt_close_grip_pushup',
-    'alt_planche_lean_floor',
-    'pa_handstand',
-    'pb_pppu',
-    'alt_pushup',
+    'close_grip_pushup',
+    'pl_lean',
+    'hs_freestanding',
+    'pppu',
+    'pushup',
   ]);
 
   const pullB = programs.getWorkout('pull_b');
@@ -228,21 +258,21 @@ try {
   assert.ok(floorOnly.exercisePlan.length > 0);
   assert.equal(floorOnly.exerciseIds.length, new Set(floorOnly.exerciseIds).size);
   assert.ok(floorOnly.exercisePlan.every((item) => adaptations.isExerciseEquipmentAvailable(item.id, ['Floor'])));
-  assert.ok(floorOnly.exerciseIds.includes('alt_prone_lat_hold'));
+  assert.ok(floorOnly.exerciseIds.includes('prone_lat_hold'));
 
   // Planned substitutions retain the source movement for future variation
   // choices, while the session uses the alternative's actual training model.
   const substituted = logic.buildSession('push_a', 1, 'full', {
     programId: 'skill',
-    exercisePlan: [{ id: 'alt_planche_lean_floor', originalId: 'pa_planche', sets: 2 }],
+    exercisePlan: [{ id: 'pl_lean', originalId: 'pl_tuck', sets: 2 }],
     timeBudgetMin: 40,
   });
-  assert.equal(substituted.exercises[0].exerciseId, 'alt_planche_lean_floor');
-  assert.equal(substituted.exercises[0].originalId, 'pa_planche');
+  assert.equal(substituted.exercises[0].exerciseId, 'pl_lean');
+  assert.equal(substituted.exercises[0].originalId, 'pl_tuck');
   assert.equal(substituted.exercises[0].sets.length, 2);
 
   // Progress records and notable-improvement summaries must include the
-  // actual alternative movement performed, rather than only template IDs.
+  // actual alternative movement performed, and normalize legacy IDs cleanly.
   const alternativeHistory = [
     {
       workoutId: 'push_a',
@@ -260,16 +290,16 @@ try {
       week: 1,
       date: '2026-10-08T12:00:00.000Z',
       exercises: [{
-        exerciseId: 'alt_planche_lean_floor',
+        exerciseId: 'pl_lean',
         sets: [{ completed: true, skipped: false, actualSec: 15 }],
       }],
     },
   ];
   const alternativeRecord = logic.getAllPersonalRecords(alternativeHistory)
-    .find((record) => record.exerciseId === 'alt_planche_lean_floor');
+    .find((record) => record.exerciseId === 'pl_lean');
   assert.equal(alternativeRecord?.record.value, 15);
   const alternativeImprovement = logic.getProgramImprovements(alternativeHistory, 'skill')
-    .find((item) => item.exerciseId === 'alt_planche_lean_floor');
+    .find((item) => item.exerciseId === 'pl_lean');
   assert.deepEqual(
     { from: alternativeImprovement?.from, to: alternativeImprovement?.to, delta: alternativeImprovement?.delta },
     { from: 8, to: 15, delta: 7 },
@@ -292,7 +322,7 @@ try {
   // Short mode trims one working set (except skill/prehab) while preserving
   // the normal exercise definition and target values.
   const shortSession = logic.buildSession('push_a', 1, 'quick', {
-    exerciseIds: ['pa_hspu'],
+    exerciseIds: ['hspu_wall_chest'],
     timeBudgetMin: 25,
   });
   assert.equal(shortSession.exercises[0].sets.length, 3);
@@ -377,6 +407,158 @@ try {
   assert.equal(storage.getSessionElapsedMs(live, t + 300_000), 360_000);
   assert.equal(storage.getSessionElapsedMs(live, t + 120_000 + storage.AWAY_MS + 1), 180_000);
   assert.equal(storage.getSessionElapsedMs({ ...live, paused: true }, t + 300_000), 60_000);
+
+  // Post-set form & tendon tags: deduplicate and preserve canonical SET_TAGS order.
+  const collectedTags = logic.collectExerciseSetTags([
+    { completed: true, skipped: false, tags: ['wrist', 'clean'] },
+    { completed: true, skipped: false, tags: ['clean', 'elbow'] },
+  ]);
+  assert.deepEqual(collectedTags.map((tag) => tag.id), ['clean', 'wrist', 'elbow']);
+
+  // Balance & tendon insights: push-heavy window raises caution + finisher,
+  // respects equipment constraints, and surfaces repeated tendon flags.
+  const pushHeavySessions = [
+    {
+      date: recent(2),
+      exercises: [
+        {
+          exerciseId: 'ring_dips',
+          sets: [
+            { completed: true, skipped: false, actualReps: 8, tags: ['wrist'] },
+            { completed: true, skipped: false, actualReps: 8, tags: ['wrist'] },
+            { completed: true, skipped: false, actualReps: 8 },
+            { completed: true, skipped: false, actualReps: 8 },
+          ],
+        },
+        {
+          exerciseId: 'hspu_wall_chest',
+          sets: [
+            { completed: true, skipped: false, actualReps: 5 },
+            { completed: true, skipped: false, actualReps: 5 },
+            { completed: true, skipped: false, actualReps: 5 },
+            { completed: true, skipped: false, actualReps: 5 },
+          ],
+        },
+        {
+          exerciseId: 'pullup',
+          sets: [
+            { completed: true, skipped: false, actualReps: 8 },
+            { completed: true, skipped: false, actualReps: 8 },
+          ],
+        },
+      ],
+    },
+  ];
+  const fullGearInsights = logic.getBalanceInsights(pushHeavySessions, {
+    equipment: storage.loadSettings().equipment,
+  });
+  assert.equal(fullGearInsights.status, 'caution');
+  assert.ok(fullGearInsights.alerts.some((alert) => alert.id === 'push_heavy'));
+  assert.ok(fullGearInsights.alerts.some((alert) => alert.id === 'tendon_wrist'));
+  assert.deepEqual(
+    fullGearInsights.tendonSignals.find((signal) => signal.id === 'wrist')?.count,
+    2,
+  );
+  assert.ok(fullGearInsights.recommendedFinisher?.exercise?.id);
+  assert.ok(
+    adaptations.isExerciseEquipmentAvailable(
+      fullGearInsights.recommendedFinisher.exercise.id,
+      storage.loadSettings().equipment,
+    ),
+  );
+
+  const floorOnlyInsights = logic.getBalanceInsights(pushHeavySessions, {
+    equipment: ['Floor'],
+  });
+  assert.ok(floorOnlyInsights.recommendedFinisher?.exercise?.id);
+  assert.ok(
+    adaptations.isExerciseEquipmentAvailable(
+      floorOnlyInsights.recommendedFinisher.exercise.id,
+      ['Floor'],
+    ),
+    'Recommended finisher must respect floor-only equipment',
+  );
+
+  // Finisher builder produces a 1-set prehab block or 2-set accessory block with tags array.
+  const prehabFinisher = logic.buildFinisherExerciseEntry(programs.getExercise('wrist_prehab'));
+  assert.equal(prehabFinisher.isFinisher, true);
+  assert.equal(prehabFinisher.sets.length, 1);
+  assert.deepEqual(prehabFinisher.sets[0].tags, []);
+  const accessoryFinisher = logic.buildFinisherExerciseEntry(programs.getExercise('prone_w_raise'));
+  assert.equal(accessoryFinisher.isFinisher, true);
+  assert.equal(accessoryFinisher.sets.length, 2);
+  assert.deepEqual(accessoryFinisher.sets[0].tags, []);
+
+  // 2-frame pose transitions: dynamic poses have Start frames while pure isometrics stay static.
+  const startFramesStart = visualSource.indexOf('export const POSE_START_FRAMES');
+  const startFramesEnd = visualSource.indexOf('export const WATERMARK_LAYOUTS');
+  assert.ok(startFramesStart > 0 && startFramesEnd > startFramesStart, 'POSE_START_FRAMES block must exist');
+  const startFramesSection = visualSource.slice(startFramesStart, startFramesEnd);
+  for (const dynamicPose of ['pushup', 'pullup', 'pistol', 'hspu_pike', 'wall_slide']) {
+    assert.ok(
+      new RegExp(`\\b${dynamicPose}\\s*:\\s*\\(`).test(startFramesSection),
+      `Dynamic pose "${dynamicPose}" must have a Start frame in POSE_START_FRAMES`,
+    );
+  }
+  for (const staticPose of ['hs_freestanding', 'pl_full', 'fl_full', 'lsit_full', 'hollow']) {
+    assert.ok(
+      !new RegExp(`\\b${staticPose}\\s*:\\s*\\(`).test(startFramesSection),
+      `Static isometric pose "${staticPose}" must remain static and omitted from POSE_START_FRAMES`,
+    );
+  }
+
+  // Progress visual analytics helpers: training heatmap, muscle-zone body map load, and bodyweight trend.
+  const fixedNow = new Date(2026, 9, 14, 15, 0, 0).getTime(); // Wed Oct 14, 2026
+  const dayIso = (daysAgo) => new Date(fixedNow - daysAgo * 86400000).toISOString();
+  const heatmapSessions = [
+    {
+      date: dayIso(0),
+      exercises: [{ exerciseId: 'ring_dips', sets: Array.from({ length: 14 }, () => ({ completed: true, skipped: false })) }],
+    },
+    {
+      date: dayIso(1),
+      exercises: [{ exerciseId: 'weighted_pullup', sets: Array.from({ length: 6 }, () => ({ completed: true, skipped: false })) }],
+    },
+    {
+      date: dayIso(2),
+      exercises: [{ exerciseId: 'pistol_squat', sets: Array.from({ length: 4 }, () => ({ completed: true, skipped: false })) }],
+    },
+  ];
+  const heatmap = logic.getTrainingHeatmap(heatmapSessions, { weeks: 10, nowMs: fixedNow });
+  assert.equal(heatmap.weeks.length, 10);
+  assert.equal(heatmap.days.length, 70);
+  assert.equal(heatmap.activeDays, 3);
+  assert.equal(heatmap.currentStreak, 3);
+  assert.equal(heatmap.longestStreak, 3);
+  assert.equal(heatmap.days.find((d) => d.isToday)?.intensity, 3);
+
+  const zoneLoad = logic.getMuscleZoneLoad([
+    {
+      date: dayIso(1),
+      exercises: [
+        { exerciseId: 'hs_freestanding', sets: [{ completed: true, skipped: false, tags: ['wrist'] }, { completed: true, skipped: false }] },
+        { exerciseId: 'ring_dips', sets: [{ completed: true, skipped: false }, { completed: true, skipped: false }] },
+        { exerciseId: 'weighted_pullup', sets: [{ completed: true, skipped: false }, { completed: true, skipped: false }] },
+      ],
+    },
+  ], { windowDays: 14, nowMs: fixedNow });
+  assert.equal(zoneLoad.byCat.push, 2);
+  assert.equal(zoneLoad.byCat.pull, 2);
+  assert.equal(zoneLoad.intensity.push, 1);
+  assert.equal(zoneLoad.tendonFlags.wrist, 1);
+
+  const bwSeries = logic.getBodyweightSeries([
+    { id: '1', date: dayIso(10), weightKg: 70 },
+    { id: '2', date: dayIso(5), weightKg: 71 },
+    { id: '3', date: dayIso(1), weightKg: 72 },
+  ], { unit: 'kg', range: '30d', windowSize: 3, nowMs: fixedNow });
+  assert.equal(bwSeries.points.length, 3);
+  assert.equal(bwSeries.latest.value, 72);
+  assert.equal(bwSeries.latest.avg, 71);
+  assert.equal(bwSeries.delta, 1);
+  assert.equal(bwSeries.min, 70);
+  assert.equal(bwSeries.max, 72);
+
   console.log('APEX training logic checks passed.');
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });

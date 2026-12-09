@@ -78,6 +78,7 @@ function AppRoutes() {
         <Route path="/plan" element={<Plan />} />
         <Route path="/build" element={<Build />} />
         <Route path="/build/exercise/:id" element={<ExerciseDetail />} />
+        <Route path="/exercise/:id" element={<ExerciseDetail />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/workout" element={<WorkoutSession />} />
         <Route path="/summary" element={<WorkoutSummary />} />
