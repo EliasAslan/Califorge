@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
 import {
-  Plus, Search, X, Play, Trash2, ChevronRight, ChevronUp, ChevronDown,
+  Plus, Search, X, Play, Trash2, ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
   Check, Dumbbell, ListOrdered, SearchX,
 } from 'lucide-react';
 import { LIBRARY_EXERCISES, LIBRARY_CATEGORIES, CATEGORIES, categoryColor, getActiveProgramId } from '@/lib/programData';
@@ -12,6 +12,7 @@ import { loadCurrentWeek, saveActiveSession, loadSettings } from '@/lib/storage'
 import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
 import { useCustomWorkouts, useCreateCustomWorkout, useDeleteCustomWorkout } from '@/hooks/useTrainingData';
 import ExerciseVisual from '@/components/ExerciseVisual';
+import ConfirmSheet from '@/components/ConfirmSheet';
 import { toast } from '@/components/ui/use-toast';
 
 export default function Build() {
@@ -19,9 +20,15 @@ export default function Build() {
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('all');
   const [building, setBuilding] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
   const [equipment] = useState(() => loadSettings().equipment || []);
   const { data: custom = [] } = useCustomWorkouts();
   const { mutate: deleteWorkout } = useDeleteCustomWorkout();
+
+  const hiddenByEquipmentCount = useMemo(
+    () => LIBRARY_EXERCISES.filter((exercise) => !isExerciseEquipmentAvailable(exercise.id, equipment)).length,
+    [equipment],
+  );
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -52,45 +59,52 @@ export default function Build() {
   };
 
   return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6">
-      <header className="pt-2 pb-5 flex items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold">Library</p>
-          <h1 className="text-2xl font-bold tracking-tight mt-0.5">Workout builder</h1>
-          <p className="text-sm text-muted-foreground mt-1">Make a session that fits your training today.</p>
+    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
+      <button
+        type="button"
+        onClick={() => navigate('/profile')}
+        className="apex-press mb-2 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      >
+        <ChevronLeft size={18} /> Settings
+      </button>
+
+      <header className="flex items-end justify-between gap-3 pb-5">
+        <div className="min-w-0">
+          <h1 className="text-[1.85rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Routine builder</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Build custom sessions and browse movements.</p>
         </div>
         <button
           type="button"
           onClick={() => setBuilding(true)}
-          className="h-11 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 shrink-0"
+          className="apex-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
           style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
-          <Plus size={16} /> New workout
+          <Plus size={16} /> New routine
         </button>
       </header>
 
       {custom.length > 0 && (
         <section className="mb-6" aria-labelledby="saved-workouts-heading">
-          <div className="flex items-center justify-between mb-2">
-            <p id="saved-workouts-heading" className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold">Saved workouts</p>
+          <div className="mb-2.5 flex items-center justify-between px-0.5">
+            <p id="saved-workouts-heading" className="apex-label">Saved routines</p>
             <span className="text-xs text-muted-foreground tabular-nums">{custom.length}</span>
           </div>
           <div className="space-y-2">
             {custom.map((workout) => (
-              <article key={workout.id} className="flex items-center gap-3 p-3 rounded-xl border border-border bg-card/50">
-                <span className="w-10 h-10 rounded-lg flex items-center justify-center bg-background/70 shrink-0 text-muted-foreground">
+              <article key={workout.id} className="surface flex items-center gap-3 rounded-2xl p-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary/70 text-muted-foreground">
                   <Dumbbell size={17} />
                 </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate">{workout.name}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{workout.name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
                     {workout.exercises?.length || 0} {workout.exercises?.length === 1 ? 'exercise' : 'exercises'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => startCustom(workout)}
-                  className="h-11 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+                  className="apex-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
                   style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
                   aria-label={`Start ${workout.name}`}
                 >
@@ -98,12 +112,10 @@ export default function Build() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(`Delete “${workout.name}”?`)) deleteWorkout(workout.id);
-                  }}
-                  className="w-11 h-11 rounded-xl border border-border flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
+                  onClick={() => setPendingDelete(workout)}
+                  className="apex-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground"
                   aria-label={`Delete ${workout.name}`}
-                  title="Delete workout"
+                  title="Delete routine"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -114,8 +126,8 @@ export default function Build() {
       )}
 
       <section aria-labelledby="exercise-library-heading">
-        <div className="flex items-center justify-between mb-2">
-          <p id="exercise-library-heading" className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold">Exercise library</p>
+        <div className="mb-2.5 flex items-center justify-between px-0.5">
+          <p id="exercise-library-heading" className="apex-label">Exercise library</p>
           <span className="text-xs text-muted-foreground tabular-nums">{filtered.length} movements</span>
         </div>
         <div className="relative mb-3">
@@ -125,16 +137,16 @@ export default function Build() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search name, variation, or level"
             aria-label="Search exercise library"
-            className="w-full h-11 pl-9 pr-3 rounded-xl bg-card/60 border border-border text-sm placeholder:text-muted-foreground focus:outline-none focus:border-foreground/30"
+            className="h-11 w-full rounded-xl border border-border bg-card/60 pl-9 pr-11 text-sm placeholder:text-muted-foreground focus:border-foreground/30 focus:outline-none"
           />
           {query && (
-            <button type="button" onClick={() => setQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl flex items-center justify-center text-muted-foreground" aria-label="Clear search">
-              <X size={17} />
+            <button type="button" onClick={() => setQuery('')} className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-muted-foreground hover:text-foreground" aria-label="Clear search">
+              <X size={16} />
             </button>
           )}
         </div>
 
-        <div className="-mx-5 px-5 overflow-x-auto no-scrollbar mb-3">
+        <div className="no-scrollbar -mx-5 mb-3 overflow-x-auto px-5">
           <div className="flex gap-2">
             <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" color="#9AA7B8" />
             {LIBRARY_CATEGORIES.map((category) => (
@@ -143,37 +155,59 @@ export default function Build() {
           </div>
         </div>
 
+        {hiddenByEquipmentCount > 0 && (
+          <p className="mb-3 px-0.5 text-xs text-muted-foreground">
+            {hiddenByEquipmentCount} {hiddenByEquipmentCount === 1 ? 'movement' : 'movements'} hidden by your equipment setup.{' '}
+            <Link to="/profile" className="font-semibold text-foreground underline underline-offset-4">
+              Update equipment
+            </Link>
+          </p>
+        )}
+
         {filtered.length ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {filtered.map((exercise) => (
               <button
                 key={exercise.id}
                 type="button"
                 onClick={() => navigate(`/build/exercise/${exercise.id}`)}
-                className="w-full flex items-center gap-3 p-3 rounded-xl border border-border bg-card/40 hover:bg-card/65 transition-colors text-left"
+                className="surface apex-press flex w-full items-center gap-3 rounded-2xl p-3 text-left"
               >
-                <span className="w-12 h-12 rounded-xl border border-border/70 flex items-center justify-center bg-background/70 p-1 shrink-0">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-1">
                   <ExerciseVisual visualId={exercise.visualId} category={exercise.category} />
                 </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold truncate">{exercise.name}</p>
-                  <p className="text-xs text-muted-foreground truncate mt-0.5">{exercise.variation} · {exercise.difficulty}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{exercise.name}</p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{exercise.variation} · {exercise.difficulty}</p>
                 </div>
-                <ChevronRight size={15} className="text-muted-foreground shrink-0" />
+                <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
               </button>
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-dashed border-border px-5 py-10 text-center">
-            <SearchX size={22} className="mx-auto text-muted-foreground mb-2" />
+          <div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center">
+            <SearchX size={22} className="mx-auto mb-2 text-muted-foreground" />
             <p className="text-sm font-semibold">No exercises found</p>
-            <p className="text-xs text-muted-foreground mt-1">Try another search or category.</p>
-            <button type="button" onClick={() => { setQuery(''); setCat('all'); }} className="mt-3 min-h-11 px-3 rounded-lg text-xs font-semibold underline underline-offset-4">Reset filters</button>
+            <p className="mt-1 text-xs text-muted-foreground">Try another search or category.</p>
+            <button type="button" onClick={() => { setQuery(''); setCat('all'); }} className="mt-3 min-h-[44px] rounded-lg px-3 text-xs font-semibold underline underline-offset-4">Reset filters</button>
           </div>
         )}
       </section>
 
       {building && <Builder equipment={equipment} onClose={() => setBuilding(false)} onSaved={() => setBuilding(false)} />}
+
+      <ConfirmSheet
+        open={Boolean(pendingDelete)}
+        title={pendingDelete ? `Delete “${pendingDelete.name}”?` : 'Delete routine?'}
+        description="This saved routine will be removed from your library. Past logged sessions using it are kept."
+        confirmLabel="Delete routine"
+        destructive
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) deleteWorkout(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { useDeleteAllSessions, useDeleteAllCustomWorkouts } from '@/hooks/useTra
 import { listCustomWorkouts, listSessions, listBodyweightEntries, replaceAllTrainingData, deleteAllBodyweightEntries } from '@/lib/localDatabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
+import ConfirmSheet from '@/components/ConfirmSheet';
 
 const EQUIPMENT_OPTIONS = ['Parallettes', 'Rings', 'Pull-up bar', 'Resistance bands', 'Dumbbells', 'Backpack', 'Weight belt', 'Wall', 'Bench / stable chair', 'Step / box'];
 
@@ -25,6 +26,8 @@ export default function Profile() {
   const [clearing, setClearing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState(null);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const fileInputRef = useRef(null);
   const queryClient = useQueryClient();
   const { mutateAsync: deleteAllSessions } = useDeleteAllSessions();
@@ -120,31 +123,38 @@ export default function Profile() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    setImporting(true);
     try {
       const backup = JSON.parse(await file.text());
       if (!backup || typeof backup !== 'object' || !Array.isArray(backup.sessions) || !Array.isArray(backup.customWorkouts)) {
         throw new Error('This file is not a valid APEX backup.');
       }
-      const confirmed = window.confirm(`Replace current local data with this backup?\n\n${backup.sessions.length} workout sessions, ${backup.customWorkouts.length} custom workouts and ${(backup.bodyweightEntries || []).length} weigh-ins will be imported. This cannot be undone.`);
-      if (!confirmed) return;
-      await replaceAllTrainingData(backup);
+      setPendingBackup(backup);
+    } catch (error) {
+      toast({ title: 'Import failed', description: error.message || 'Could not read this backup file.', variant: 'destructive' });
+    }
+  };
+
+  const confirmImportBackup = async () => {
+    if (!pendingBackup) return;
+    setImporting(true);
+    try {
+      await replaceAllTrainingData(pendingBackup);
       clearLocalData();
-      restoreLocalState(backup);
+      restoreLocalState(pendingBackup);
       await queryClient.invalidateQueries();
       const restored = loadSettings();
       setSettings(restored);
       applyAppearance(restored);
+      setPendingBackup(null);
       toast({ title: 'Backup imported', description: 'Your local APEX data has been restored.' });
     } catch (error) {
-      toast({ title: 'Import failed', description: error.message || 'Could not read this backup file.', variant: 'destructive' });
+      toast({ title: 'Import failed', description: error.message || 'Could not restore this backup file.', variant: 'destructive' });
     } finally {
       setImporting(false);
     }
   };
 
   const doClear = async () => {
-    if (!window.confirm('Delete all sessions, custom workouts, settings and local data? This cannot be undone.')) return;
     setClearing(true);
     try {
       await Promise.all([deleteAllSessions(), deleteAllCustomWorkouts(), deleteAllBodyweightEntries()]);
@@ -153,6 +163,7 @@ export default function Profile() {
       setSettings(reset);
       applyAppearance(reset);
       await queryClient.invalidateQueries();
+      setConfirmClearOpen(false);
       toast({ title: 'Local data cleared', description: 'Your APEX training history and preferences were removed.' });
     } catch (error) {
       toast({ title: 'Could not clear data', description: error.message || 'Please try again.', variant: 'destructive' });
@@ -357,12 +368,36 @@ export default function Profile() {
       </Group>
 
       <Group>
-        <button type="button" onClick={doClear} disabled={clearing} className="apex-row is-danger disabled:opacity-50">
+        <button type="button" onClick={() => setConfirmClearOpen(true)} disabled={clearing} className="apex-row is-danger disabled:opacity-50">
           <span className="apex-row-label">{clearing ? 'Clearing data…' : 'Clear all local data'}</span>
         </button>
       </Group>
 
       <p className="mt-2 text-center text-[11px] text-muted-foreground/70">APEX · Personal Calisthenics · Offline-first</p>
+
+      <ConfirmSheet
+        open={Boolean(pendingBackup)}
+        title="Replace local data with backup?"
+        description={pendingBackup
+          ? `${pendingBackup.sessions.length} workout sessions, ${pendingBackup.customWorkouts.length} custom workouts, and ${(pendingBackup.bodyweightEntries || []).length} weigh-ins will be imported. Current local data will be replaced.`
+          : ''}
+        confirmLabel="Restore backup"
+        destructive
+        busy={importing}
+        onCancel={() => setPendingBackup(null)}
+        onConfirm={confirmImportBackup}
+      />
+
+      <ConfirmSheet
+        open={confirmClearOpen}
+        title="Clear all local data?"
+        description="All logged sessions, custom workouts, weigh-ins, and settings will be removed from this browser. This cannot be undone."
+        confirmLabel="Clear all data"
+        destructive
+        busy={clearing}
+        onCancel={() => setConfirmClearOpen(false)}
+        onConfirm={doClear}
+      />
     </div>
   );
 }

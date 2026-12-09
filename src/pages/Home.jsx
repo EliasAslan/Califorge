@@ -12,6 +12,7 @@ import {
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
 import WheelSheet from '@/components/workout/WheelSheet';
+import ConfirmSheet from '@/components/ConfirmSheet';
 
 const DAY_SHORT = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MINUTE = 60 * 1000;
@@ -30,6 +31,7 @@ export default function Home() {
   const [active, setActive] = useState(null);
   const [timeBudget, setTimeBudgetState] = useState(loadTimeBudget);
   const [timeSheetOpen, setTimeSheetOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [workoutOverride, setWorkoutOverride] = useState(null);
   const [customWorkoutOverride, setCustomWorkoutOverride] = useState(null);
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
@@ -136,8 +138,13 @@ export default function Home() {
   };
 
   const discardActive = () => {
-    if (!window.confirm('Discard the unfinished workout? Its progress will be lost.')) return;
-    clearActiveSession(); setActive(null);
+    setConfirmDiscardOpen(true);
+  };
+
+  const confirmDiscardActive = () => {
+    clearActiveSession();
+    setActive(null);
+    setConfirmDiscardOpen(false);
   };
 
   const chooseWorkout = (id, isCustom) => {
@@ -552,6 +559,15 @@ export default function Home() {
         step={1}
         presets={[15, 25, 40, 60, 75, 90]}
         onCommit={(value) => setTimeBudget(value)}
+      />
+      <ConfirmSheet
+        open={confirmDiscardOpen}
+        title="Discard unfinished workout?"
+        description="Your logged sets in this active session will be lost."
+        confirmLabel="Discard workout"
+        destructive
+        onCancel={() => setConfirmDiscardOpen(false)}
+        onConfirm={confirmDiscardActive}
       />
     </div>
   );

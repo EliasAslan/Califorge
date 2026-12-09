@@ -191,16 +191,14 @@ export default function WorkoutSummary() {
     <div className="console-page">
       <div className="console-doc">
         <div className="console-doc-inner">
-          <header className="relative pr-10">
+          <header>
             <button
               type="button"
               onClick={returnToWorkoutToAdd}
               disabled={saving || saved}
-              aria-label="Back to workout"
-              title="Back to workout"
-              className="absolute right-0 top-0 flex h-8 w-8 items-center justify-center rounded-lg text-[var(--console-steel)] opacity-45 transition-opacity hover:bg-[var(--console-surface-2)] hover:opacity-100 disabled:pointer-events-none disabled:opacity-15"
+              className="mb-3 -ml-1 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-1 text-[13px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:pointer-events-none disabled:opacity-25"
             >
-              <ArrowLeft size={16} />
+              <ArrowLeft size={16} /> Back to workout
             </button>
             <p className="text-[12px] font-semibold text-[var(--console-steel)]">Session complete</p>
             <h1 className="mt-2 text-[clamp(2rem,9vw,2.75rem)] font-extrabold leading-[0.98] tracking-[-0.045em] text-[var(--console-chalk)]">

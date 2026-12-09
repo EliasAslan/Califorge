@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
-import { getSchedule, getActiveProgram, getWorkout, categoryColor } from '@/lib/programData';
+import { getSchedule, getActiveProgram, getWorkout, getExercise, categoryColor } from '@/lib/programData';
 import { getPhaseForWeek, getWeekMeta, isDeloadWeek, isTestWeek, buildSession } from '@/lib/trainingLogic';
 import { planSessionForTimeBudget } from '@/lib/routines';
 import {
@@ -10,7 +10,8 @@ import {
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
-import { Dumbbell, Moon, Play } from 'lucide-react';
+import ConfirmSheet from '@/components/ConfirmSheet';
+import { ChevronRight, Dumbbell, Moon, Play } from 'lucide-react';
 
 const DOW_TO_SCHED = [6, 0, 1, 2, 3, 4, 5];
 
@@ -21,21 +22,23 @@ export default function Plan() {
   // Session length is chosen on Home; the plan just follows it.
   const [availableMinutes] = useState(loadTimeBudget);
   const [selectedDay, setSelectedDay] = useState(null);
+  const [confirmNewCycle, setConfirmNewCycle] = useState(false);
   const { data: sessions = [] } = useSessions();
   useEffect(() => {
     setWeek(loadCurrentWeek());
     setActive(loadActiveSession());
   }, []);
 
+  const programId = getActiveProgram().id;
+  const planContext = { sessions, enjoyment: getEnjoyment(), equipment: loadSettings().equipment, programId };
+
   const startWorkout = (workoutId) => {
     if (active) { withViewTransition(() => navigate('/workout'), 'console-in'); return; }
     const workout = getWorkout(workoutId);
-    const programId = getActiveProgram().id;
-    const context = { sessions, enjoyment: getEnjoyment(), equipment: loadSettings().equipment, programId };
-    const plan = planSessionForTimeBudget(workout, week, availableMinutes, context);
+    const plan = planSessionForTimeBudget(workout, week, availableMinutes, planContext);
     if (!plan.exercisePlan.length) return;
     const session = buildSession(workoutId, week, plan.mode, {
-      ...context,
+      ...planContext,
       exercisePlan: plan.exercisePlan,
       timeBudgetMin: availableMinutes,
       workoutBudgetMin: plan.workoutBudgetMin,
@@ -50,13 +53,19 @@ export default function Plan() {
     if (w === week) return;
     if (w === 1) {
       // Week 1 starts a fresh cycle and resets the cycle start date.
-      if (!window.confirm('Start a new 8-week cycle? Week 1 begins today. Your logged sessions are kept.')) return;
-      startNewCycle();
-    } else {
-      saveCurrentWeek(w);
+      setConfirmNewCycle(true);
+      return;
     }
+    saveCurrentWeek(w);
     setWeek(w);
   };
+
+  const confirmStartNewCycle = () => {
+    startNewCycle();
+    setWeek(1);
+    setConfirmNewCycle(false);
+  };
+
   const phase = getPhaseForWeek(week);
   const weekMeta = getWeekMeta(week);
   const todayIdx = DOW_TO_SCHED[new Date().getDay()];
@@ -144,6 +153,9 @@ export default function Plan() {
               );
             }
             const accent = categoryColor(workout.category);
+            const dayPlan = expanded
+              ? planSessionForTimeBudget(workout, week, availableMinutes, planContext)
+              : null;
             return (
               <div key={d.day} className={`surface rounded-2xl ${isToday ? 'ring-1 ring-brand-soft' : ''}`}>
                 <button
@@ -168,7 +180,29 @@ export default function Plan() {
                   ) : isToday ? <TodayBadge /> : null}
                 </button>
                 {expanded && (
-                  <div className="animate-drawer px-3.5 pb-3.5">
+                  <div className="animate-drawer border-t border-border/60 px-3.5 pt-2.5 pb-3.5">
+                    {dayPlan?.exercisePlan?.length > 0 && (
+                      <ul className="mb-3 divide-y divide-border/50">
+                        {dayPlan.exercisePlan.map((item) => {
+                          const ex = getExercise(item.id);
+                          if (!ex) return null;
+                          return (
+                            <li key={item.id}>
+                              <Link
+                                to={`/exercise/${ex.id}`}
+                                className="flex min-h-[42px] items-center justify-between gap-2 py-1.5 text-xs transition-colors hover:text-foreground"
+                              >
+                                <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">{ex.name}</span>
+                                <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                                  {item.sets} {item.sets === 1 ? 'set' : 'sets'}
+                                </span>
+                                <ChevronRight size={13} className="shrink-0 text-muted-foreground/70" aria-hidden="true" />
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                     <button
                       type="button"
                       onClick={() => startWorkout(d.workoutId)}
@@ -187,6 +221,15 @@ export default function Plan() {
       <p className="mt-6 border-t border-border pt-3.5 text-[12px] leading-relaxed text-muted-foreground">
         This is your structure, not a checklist to catch up on. Missed a day? Just follow the next session.
       </p>
+
+      <ConfirmSheet
+        open={confirmNewCycle}
+        title="Start a new 8-week cycle?"
+        description="Week 1 begins today. Your logged sessions and personal records are kept."
+        confirmLabel="Start Week 1"
+        onCancel={() => setConfirmNewCycle(false)}
+        onConfirm={confirmStartNewCycle}
+      />
     </div>
   );
 }

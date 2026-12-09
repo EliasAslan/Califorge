@@ -202,6 +202,10 @@ export async function createSession(data) {
   });
 }
 
+export async function deleteSession(id) {
+  return deleteRecord(STORES.sessions, id);
+}
+
 export async function deleteAllSessions() {
   return clearStore(STORES.sessions);
 }

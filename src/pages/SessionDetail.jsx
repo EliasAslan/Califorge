@@ -1,22 +1,49 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, StickyNote, Dumbbell } from 'lucide-react';
+import { ChevronLeft, ChevronRight, StickyNote, Dumbbell, Trash2 } from 'lucide-react';
 import { categoryColor, getExercise, MODES } from '@/lib/programData';
 import { formatSetResult, formatDuration, collectExerciseSetTags } from '@/lib/trainingLogic';
-import { useSessions } from '@/hooks/useTrainingData';
+import { useSessions, useDeleteSession } from '@/hooks/useTrainingData';
 import ExerciseVisual from '@/components/ExerciseVisual';
+import ConfirmSheet from '@/components/ConfirmSheet';
+import { toast } from '@/components/ui/use-toast';
 
 export default function SessionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data: sessions = [] } = useSessions();
+  const { mutateAsync: deleteSession, isPending: deleting } = useDeleteSession();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const session = sessions.find((s) => s.id === id);
+
+  const goBack = () => {
+    if (window.history.state?.idx > 0) {
+      navigate(-1);
+    } else {
+      navigate('/history');
+    }
+  };
 
   if (!session) {
     return (
-      <div className="px-5 pt-10">
-        <button onClick={() => navigate('/history')} className="text-sm text-muted-foreground">← Back</button>
-        <p className="mt-6 text-muted-foreground">Session not found.</p>
+      <div className="apex-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+        <button
+          type="button"
+          onClick={goBack}
+          className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft size={18} /> Back
+        </button>
+        <div className="surface mt-4 rounded-2xl p-6 text-center">
+          <p className="text-base font-bold">Session not found</p>
+          <p className="mt-1 text-sm text-muted-foreground">This workout log may have been deleted or cleared.</p>
+          <Link
+            to="/history"
+            className="apex-press mt-4 inline-flex h-11 items-center rounded-xl bg-[var(--brand)] px-4 text-xs font-bold text-[var(--brand-fg)]"
+          >
+            Open History
+          </Link>
+        </div>
       </div>
     );
   }
@@ -26,39 +53,65 @@ export default function SessionDetail() {
   const dur = secs != null ? formatDuration(secs) : null;
   const note = session.note?.trim();
 
-  return (
-    <div className="px-5 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <button onClick={() => navigate('/history')} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4">
-        <ChevronLeft size={16} /> History
-      </button>
+  const handleDelete = async () => {
+    try {
+      await deleteSession(session.id);
+      setConfirmDeleteOpen(false);
+      toast({ title: 'Session deleted', description: `${session.workoutName} was removed from your history.` });
+      navigate('/history', { replace: true });
+    } catch (error) {
+      toast({ title: 'Could not delete session', description: error.message || 'Please try again.', variant: 'destructive' });
+    }
+  };
 
-      <div className="flex items-start gap-4">
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center shrink-0" style={{ background: `${accent}1a` }}>
-          <Dumbbell size={26} style={{ color: accent }} />
+  return (
+    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={goBack}
+          className="apex-press inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        >
+          <ChevronLeft size={18} /> Back
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirmDeleteOpen(true)}
+          aria-label="Delete session"
+          title="Delete session"
+          className="apex-press inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-destructive"
+        >
+          <Trash2 size={14} /> Delete
+        </button>
+      </div>
+
+      <header className="flex items-start gap-4">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl" style={{ background: `color-mix(in srgb, ${accent} 16%, transparent)` }}>
+          <Dumbbell size={25} style={{ color: accent }} />
         </div>
-        <div className="flex-1 min-w-0 pt-1">
-          <p className="text-[11px] uppercase tracking-[0.2em] font-semibold" style={{ color: accent }}>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="text-xs font-semibold tabular-nums" style={{ color: accent }}>
             {formatDate(session.date)} · Week {session.week}
           </p>
-          <h1 className="text-xl font-bold tracking-tight leading-tight mt-1">{session.workoutName}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <h1 className="mt-1 text-[1.5rem] font-extrabold leading-tight tracking-[-0.025em]">{session.workoutName}</h1>
+          <p className="mt-1 text-sm text-muted-foreground tabular-nums">
             {session.timeBudgetMin ? `${session.timeBudgetMin} min planned` : (MODES[session.mode]?.label || 'Full')}{dur ? ` · ${dur}` : ''}
           </p>
         </div>
-      </div>
+      </header>
 
       {/* workout note */}
       {note && (
-        <div className="mt-4 p-3.5 rounded-xl border border-border bg-card/50">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold mb-1 inline-flex items-center gap-1.5">
-            <StickyNote size={12} /> Note
+        <div className="surface mt-5 rounded-2xl p-4">
+          <p className="apex-label mb-1.5 inline-flex items-center gap-1.5">
+            <StickyNote size={12} /> Session note
           </p>
-          <p className="text-sm text-foreground/90 whitespace-pre-wrap">{note}</p>
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{note}</p>
         </div>
       )}
 
       {/* exercises */}
-      <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-semibold mt-6 mb-2">Exercises</p>
+      <p className="apex-label mt-6 mb-2.5 px-0.5">Exercises</p>
       <div className="space-y-2">
         {session.exercises.map((e, index) => {
           const results = e.sets.filter((s) => s.completed && !s.skipped);
@@ -68,17 +121,17 @@ export default function SessionDetail() {
           const content = (
             <>
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-lg flex items-center justify-center bg-background/60 shrink-0">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/60 p-1">
                   <ExerciseVisual visualId={e.visualId} category={e.category} />
                 </span>
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold truncate">{e.name}</p>
+                    <p className="truncate text-sm font-semibold">{e.name}</p>
                     {e.progression && (
-                      <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-muted text-foreground">{e.progression}</span>
+                      <span className="shrink-0 text-[11px] font-medium text-muted-foreground">· {e.progression}</span>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground tnum mt-0.5">
+                  <p className="tnum mt-0.5 text-xs text-muted-foreground">
                     {results.length ? results.map((s) => formatSetResult(s, e.type, { hideProgression: !!e.progression })).join(' · ') : 'No completed sets'}
                   </p>
                   {tags.length > 0 && (
@@ -97,7 +150,7 @@ export default function SessionDetail() {
                 {exDef && <ChevronRight size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />}
               </div>
               {exNote && (
-                <p className="text-xs text-muted-foreground mt-2 pt-2 border-t border-border inline-flex items-start gap-1.5">
+                <p className="mt-2.5 inline-flex items-start gap-1.5 border-t border-border/70 pt-2 text-xs text-muted-foreground">
                   <StickyNote size={11} className="mt-0.5 shrink-0" />
                   <span className="whitespace-pre-wrap">{exNote}</span>
                 </p>
@@ -108,18 +161,28 @@ export default function SessionDetail() {
             <Link
               key={`${e.exerciseId}-${index}`}
               to={`/progress/exercise/${exDef.id}`}
-              className="block p-3 rounded-xl border border-border bg-card/40 transition-colors hover:bg-card/65"
+              className="surface apex-press block rounded-2xl p-3.5"
             >
               {content}
             </Link>
           ) : (
-            <div key={`${e.exerciseId}-${index}`} className="p-3 rounded-xl border border-border bg-card/40">
+            <div key={`${e.exerciseId}-${index}`} className="surface rounded-2xl p-3.5">
               {content}
             </div>
           );
         })}
       </div>
-      <div className="h-6" />
+
+      <ConfirmSheet
+        open={confirmDeleteOpen}
+        title={`Delete ${session.workoutName}?`}
+        description="This logged session will be permanently removed from your history and progress metrics."
+        confirmLabel="Delete session"
+        destructive
+        busy={deleting}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

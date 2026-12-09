@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
-import { ChevronLeft, TrendingUp, Heart } from 'lucide-react';
+import { ChevronLeft, ChevronRight, TrendingUp, Heart } from 'lucide-react';
 import { getExercise, getProgressionGroupExercises, categoryColor, normalizeExerciseId } from '@/lib/programData';
 import {
   formatTarget, getPersonalRecord, getProgressionStatus, sessionsForExercise,
@@ -64,13 +64,13 @@ export default function ExerciseDetail() {
   const estSetSec = estimateSetSeconds(ex);
 
   return (
-    <div className="apex-page animate-stagger px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <button
         type="button"
         onClick={goBack}
-        className="apex-press mb-4 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
-        <ChevronLeft size={16} /> Back
+        <ChevronLeft size={18} /> Back
       </button>
 
       <div className="flex items-start gap-4">
@@ -112,9 +112,9 @@ export default function ExerciseDetail() {
                 key={sib.id}
                 to={`${routePrefix}/${sib.id}`}
                 replace
-                className={`apex-press shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`apex-press inline-flex min-h-[38px] shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-[var(--pastel-butter)] text-[#1E1A2E]'
+                    ? 'bg-[var(--brand)] text-[var(--brand-fg)]'
                     : 'liquid-glass-subtle text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -211,14 +211,19 @@ export default function ExerciseDetail() {
             const sets = entry ? entry.sets.filter((x) => x.completed && !x.skipped) : [];
             const tags = collectExerciseSetTags(sets);
             return (
-              <div key={s.id} className="liquid-glass-subtle rounded-2xl p-3.5">
+              <Link
+                key={s.id}
+                to={`/history/${s.id}`}
+                className="liquid-glass-subtle apex-press block rounded-2xl p-3.5 transition-colors hover:border-foreground/20"
+              >
                 <div className="flex items-center gap-3">
                   <p className="w-16 shrink-0 text-xs text-muted-foreground">{formatDate(s.date)}</p>
                   <p className="tnum flex-1 text-sm font-semibold">{sets.map((x) => formatSetResult(x, ex.type, { hideProgression: !!entry?.progression })).join(' · ') || '—'}</p>
                   {entry?.progression && (
-                    <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-bold text-foreground">{entry.progression}</span>
+                    <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{entry.progression}</span>
                   )}
-                  <span className="text-[10px] text-muted-foreground">Wk {s.week}</span>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">Wk {s.week}</span>
+                  <ChevronRight size={14} className="shrink-0 text-muted-foreground/75" aria-hidden="true" />
                 </div>
                 {tags.length > 0 && (
                   <p className="mt-1.5 pl-[76px] text-[11px] font-semibold">
@@ -232,7 +237,7 @@ export default function ExerciseDetail() {
                     ))}
                   </p>
                 )}
-              </div>
+              </Link>
             );
           })}
         </div>
@@ -257,11 +262,18 @@ function EnjoymentRating({ exId }) {
     <div className="liquid-glass mt-3 rounded-2xl p-4">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-muted-foreground">Enjoyment</p>
-        <p className="text-xs font-semibold text-muted-foreground">{val ? `${val}/5` : 'Tap to rate'}</p>
+        <p className="text-xs font-semibold text-muted-foreground tabular-nums">{val ? `${val}/5` : 'Tap to rate'}</p>
       </div>
-      <div className="mt-2 flex gap-1.5">
+      <div className="-ml-2 mt-1 flex items-center gap-0.5">
         {[1, 2, 3, 4, 5].map((n) => (
-          <button key={n} type="button" onClick={() => tap(n)} aria-label={`Rate ${n}`} className="apex-press">
+          <button
+            key={n}
+            type="button"
+            onClick={() => tap(n)}
+            aria-label={`Rate enjoyment ${n} out of 5`}
+            aria-pressed={n === val}
+            className="apex-press flex h-11 w-11 items-center justify-center rounded-xl"
+          >
             <Heart
               size={22}
               style={{ color: n <= (val || 0) ? 'var(--pastel-pink)' : 'hsl(var(--border))' }}
@@ -270,7 +282,7 @@ function EnjoymentRating({ exId }) {
           </button>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">Used to prioritize exercises when time is short.</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">Used to prioritize exercises when time is short.</p>
     </div>
   );
 }

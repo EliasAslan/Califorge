@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useId, useMemo, useState } from 'react';
 
-// APEX Athletic Silhouette Pictogram System
+// APEX Sculpted Athletic Silhouette System
 // ─────────────────────────────────────────────────────────────────────────────
-// Sculpted anatomical silhouettes built from exact circle-tangent tapered limb
-// segments (thigh -> knee -> calf -> ankle), dedicated foot/toe-pad topology
-// (flat planted sole, elevated forefoot toe-pad, gymnast pointed toe, and
-// dorsiflexed heel), unified far-limb depth layers (zero joint-overlap dots),
-// and crisp architectural apparatus + grounded floor planes.
+// Sculpted anatomical silhouettes built from organic cubic-Bézier limb and
+// torso profiles (deltoid cap, bicep/forearm taper, chest-to-waist V-taper,
+// quad/hamstring sweep, high gastrocnemius calf belly -> Achilles), subtle
+// top-left directional tonal shading via per-instance SVG gradients, unified
+// far-limb depth separation (zero overlapping joint dots), and grounded
+// architectural apparatus + floor planes.
 //
 // Color-harmonized to APEX's live CSS category variables (--c-push .. --c-prehab)
 // so every figure adapts automatically across dark and light themes with zero glow.
@@ -24,7 +25,16 @@ const FAR = 0.42;
 
 const f = (n) => Math.round(n * 10) / 10;
 
-// Exact external bitangent capsule-trapezoid between two joint circles.
+const FigureShadingContext = createContext({
+  nearFill: null,
+  farFill: null,
+  rimStroke: 'none',
+  highlightStroke: 'none',
+  shadowGradId: null,
+  isMonochrome: true,
+});
+
+// Exact external bitangent capsule-trapezoid (used for slender hands, pointed toes, neck).
 function taperedPath(p1, p2, r1, r2) {
   const [x1, y1] = p1;
   const [x2, y2] = p2;
@@ -58,7 +68,98 @@ function taperedPath(p1, p2, r1, r2) {
   return `M ${f(a1x)} ${f(a1y)} A ${f(r1)} ${f(r1)} 0 ${la1} 1 ${f(b1x)} ${f(b1y)} L ${f(b2x)} ${f(b2y)} A ${f(r2)} ${f(r2)} 0 ${la2} 1 ${f(a2x)} ${f(a2y)} Z`;
 }
 
-function Figure({ children, className = '' }) {
+// Anatomically sculpted cubic-Bézier limb / torso segment between two joint circles.
+// Preserves exact joint centers and tangent end-caps while adding natural muscle belly
+// fullness near the proximal joint and an athletic taper approaching the distal joint.
+function sculptedPath(
+  p1,
+  p2,
+  r1,
+  r2,
+  { bellyT = 0.32, swell = 1.0, taperT = 0.78, pinch = 0.35 } = {},
+) {
+  const [x1, y1] = p1;
+  const [x2, y2] = p2;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const d = Math.hypot(dx, dy);
+
+  if (d < 0.05 || d <= Math.abs(r1 - r2) + 0.05) {
+    return taperedPath(p1, p2, r1, r2);
+  }
+
+  // Scale organic contour smoothly down on very short / foreshortened segments so curves never kink.
+  const contourScale = Math.min(1, Math.max(0, (d - Math.abs(r1 - r2) - 2) / 22));
+  if (contourScale < 0.15) {
+    return taperedPath(p1, p2, r1, r2);
+  }
+
+  const theta = Math.atan2(dy, dx);
+  const ratio = Math.max(-0.998, Math.min(0.998, (r1 - r2) / d));
+  const alpha = Math.acos(ratio);
+
+  const a1x = x1 + r1 * Math.cos(theta + alpha);
+  const a1y = y1 + r1 * Math.sin(theta + alpha);
+  const b1x = x1 + r1 * Math.cos(theta - alpha);
+  const b1y = y1 + r1 * Math.sin(theta - alpha);
+  const a2x = x2 + r2 * Math.cos(theta + alpha);
+  const a2y = y2 + r2 * Math.sin(theta + alpha);
+  const b2x = x2 + r2 * Math.cos(theta - alpha);
+  const b2y = y2 + r2 * Math.sin(theta - alpha);
+
+  // Unit perpendicular normal: +n points outward on side A (theta + alpha), -n on side B (theta - alpha).
+  const nx = -dy / d;
+  const ny = dx / d;
+
+  const outSwell = swell * contourScale;
+  const inPinch = pinch * contourScale;
+
+  // Side B: b1 -> b2 (outward along -n)
+  const cb1x = b1x + (b2x - b1x) * bellyT - nx * outSwell;
+  const cb1y = b1y + (b2y - b1y) * bellyT - ny * outSwell;
+  const cb2x = b1x + (b2x - b1x) * taperT + nx * inPinch;
+  const cb2y = b1y + (b2y - b1y) * taperT + ny * inPinch;
+
+  // Side A: a2 -> a1 (outward along +n)
+  const ca1x = a1x + (a2x - a1x) * taperT - nx * inPinch;
+  const ca1y = a1y + (a2y - a1y) * taperT - ny * inPinch;
+  const ca2x = a1x + (a2x - a1x) * bellyT + nx * outSwell;
+  const ca2y = a1y + (a2y - a1y) * bellyT + ny * outSwell;
+
+  const la1 = r1 > r2 ? 1 : 0;
+  const la2 = r2 > r1 ? 1 : 0;
+
+  return [
+    `M ${f(a1x)} ${f(a1y)}`,
+    `A ${f(r1)} ${f(r1)} 0 ${la1} 1 ${f(b1x)} ${f(b1y)}`,
+    `C ${f(cb1x)} ${f(cb1y)} ${f(cb2x)} ${f(cb2y)} ${f(b2x)} ${f(b2y)}`,
+    `A ${f(r2)} ${f(r2)} 0 ${la2} 1 ${f(a2x)} ${f(a2y)}`,
+    `C ${f(ca1x)} ${f(ca1y)} ${f(ca2x)} ${f(ca2y)} ${f(a1x)} ${f(a1y)}`,
+    'Z',
+  ].join(' ');
+}
+
+function Figure({ children, themeColor = 'currentColor', className = '' }) {
+  const rawId = useId();
+  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const isMonochrome = !themeColor || themeColor === 'currentColor';
+
+  const nearGradId = `apex-near-${uid}`;
+  const farGradId = `apex-far-${uid}`;
+  const shadowGradId = `apex-shd-${uid}`;
+
+  const ctx = useMemo(
+    () => ({
+      nearFill: isMonochrome ? 'currentColor' : `url(#${nearGradId})`,
+      farFill: isMonochrome ? 'currentColor' : `url(#${farGradId})`,
+      rimStroke: isMonochrome ? 'none' : 'hsl(var(--background) / 0.28)',
+      highlightStroke: isMonochrome ? 'none' : 'hsl(0 0% 100% / 0.14)',
+      shadowGradId,
+      isMonochrome,
+    }),
+    [isMonochrome, nearGradId, farGradId, shadowGradId],
+  );
+
   return (
     <svg
       viewBox="0 0 200 200"
@@ -67,53 +168,153 @@ function Figure({ children, className = '' }) {
       className={`h-full w-full select-none ${className}`}
       style={{ color: 'currentColor' }}
     >
-      {children}
+      <defs>
+        {!isMonochrome && (
+          <>
+            {/* Cohesive directional studio lighting across the 200x200 stage */}
+            <linearGradient id={nearGradId} x1="34" y1="22" x2="168" y2="178" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={`color-mix(in srgb, ${themeColor} 88%, #ffffff 12%)`} />
+              <stop offset="48%" stopColor={themeColor} />
+              <stop offset="100%" stopColor={`color-mix(in srgb, ${themeColor} 76%, hsl(var(--background)) 24%)`} />
+            </linearGradient>
+            {/* Recessed tonal depth for far limbs (opaque blend eliminates knee/elbow overlap blobs) */}
+            <linearGradient id={farGradId} x1="34" y1="22" x2="168" y2="178" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={`color-mix(in srgb, ${themeColor} 48%, hsl(var(--card)) 52%)`} />
+              <stop offset="100%" stopColor={`color-mix(in srgb, ${themeColor} 32%, hsl(var(--card)) 68%)`} />
+            </linearGradient>
+          </>
+        )}
+        <radialGradient id={shadowGradId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
+          <stop offset="68%" stopColor="currentColor" stopOpacity="0.09" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <FigureShadingContext.Provider value={ctx}>
+        {children}
+      </FigureShadingContext.Provider>
     </svg>
   );
 }
 
 // ── Anatomical Silhouette Primitives ─────────────────────────────────────────
 
-const Head = ({ cx, cy, r = 8.8, c, neck }) => (
-  <g fill={c}>
-    {neck && <path d={taperedPath([cx, cy], neck, 3.1, 3.8)} />}
-    <circle cx={cx} cy={cy} r={r} />
-  </g>
-);
+const Head = ({ cx, cy, r = 8.8, c, neck }) => {
+  const shading = useContext(FigureShadingContext);
+  const fill = shading.nearFill || c;
+  const showRim = !shading.isMonochrome;
+  const angle = neck ? (Math.atan2(neck[1] - cy, neck[0] - cx) * 180) / Math.PI - 90 : 0;
+  const neckD = neck
+    ? sculptedPath([cx, cy], neck, 2.9, 4.0, {
+        bellyT: 0.45,
+        swell: -0.25,
+        taperT: 0.82,
+        pinch: -0.35,
+      })
+    : null;
+  const rx = f(r * 0.94);
+  const ry = f(r * 1.04);
+  const rot = neck ? `rotate(${f(angle)} ${f(cx)} ${f(cy)})` : undefined;
+  return (
+    <g>
+      {showRim && (
+        <g fill="none" stroke={shading.rimStroke} strokeWidth={1.6} strokeLinejoin="round">
+          {neckD && <path d={neckD} />}
+          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} transform={rot} />
+        </g>
+      )}
+      <g fill={fill}>
+        {neckD && <path d={neckD} />}
+        <ellipse cx={cx} cy={cy} rx={rx} ry={ry} transform={rot} />
+      </g>
+    </g>
+  );
+};
 
-// Sculpted side-profile athletic torso: broad chest tapering smoothly to waist/pelvis.
-const SideTorso = ({ shoulder, hip, chest = 6.8, waist = 4.9, c }) => (
-  <path d={taperedPath(shoulder, hip, chest, waist)} fill={c} />
-);
+// Sculpted side-profile athletic torso: broad chest/lat fullness tapering cleanly to waist/pelvis.
+const SideTorso = ({ shoulder, hip, chest = 6.8, waist = 4.9, c }) => {
+  const shading = useContext(FigureShadingContext);
+  const fill = shading.nearFill || c;
+  return (
+    <path
+      d={sculptedPath(shoulder, hip, chest + 0.35, waist, {
+        bellyT: 0.26,
+        swell: 1.25,
+        taperT: 0.74,
+        pinch: 0.6,
+      })}
+      fill={fill}
+      stroke={shading.rimStroke}
+      strokeWidth={shading.isMonochrome ? 0 : 0.8}
+      style={{ paintOrder: 'stroke fill' }}
+    />
+  );
+};
 
-// Sculpted symmetrical front/back gymnastic V-taper torso.
+// Sculpted symmetrical front/back gymnastic V-taper torso with deltoid-shoulder slope.
+// Supports both upright (shW > hipW) and inverted poses (e.g. freestanding HSPU where hipW > shW).
 const FrontTorso = ({ cx = 100, topY, botY, shW = 16.5, hipW = 9.5, c }) => {
-  const rTop = 5.2;
-  const rBot = 4.6;
+  const shading = useContext(FigureShadingContext);
+  const fill = shading.nearFill || c;
+  const h = botY - topY;
+  const inverted = hipW > shW;
   const xTL = cx - shW;
   const xTR = cx + shW;
   const xBL = cx - hipW;
   const xBR = cx + hipW;
-  const midY = (topY + botY) * 0.56;
-  const d = [
-    `M ${f(xTL + rTop)} ${f(topY)}`,
-    `L ${f(xTR - rTop)} ${f(topY)}`,
-    `Q ${f(xTR + 2.5)} ${f(topY)} ${f(xTR + 1.5)} ${f(topY + rTop + 2)}`,
-    `Q ${f(xTR - 2)} ${f(midY)} ${f(xBR + 1)} ${f(botY - rBot)}`,
-    `Q ${f(xBR + 1)} ${f(botY + 1)} ${f(xBR - rBot)} ${f(botY + 1)}`,
-    `L ${f(xBL + rBot)} ${f(botY + 1)}`,
-    `Q ${f(xBL - 1)} ${f(botY + 1)} ${f(xBL - 1)} ${f(botY - rBot)}`,
-    `Q ${f(xBL + 2)} ${f(midY)} ${f(xTL - 1.5)} ${f(topY + rTop + 2)}`,
-    `Q ${f(xTL - 2.5)} ${f(topY)} ${f(xTL + rTop)} ${f(topY)}`,
-    'Z',
-  ].join(' ');
-  return <path d={d} fill={c} />;
+  const waistW = Math.min(shW, hipW) * 0.88;
+  const d = inverted
+    ? [
+        `M ${f(cx)} ${f(topY - 0.8)}`,
+        `Q ${f(xTR + 0.8)} ${f(topY - 0.8)} ${f(xTR + 0.8)} ${f(topY + 4.2)}`,
+        `C ${f(cx + waistW + 1.4)} ${f(topY + h * 0.28)} ${f(xBR + 2.2)} ${f(topY + h * 0.64)} ${f(xBR + 1.1)} ${f(botY - h * 0.14)}`,
+        `C ${f(xBR - 2.0)} ${f(botY + 0.4)} ${f(cx + hipW * 0.42)} ${f(botY + 1.4)} ${f(cx)} ${f(botY + 1.4)}`,
+        `C ${f(cx - hipW * 0.42)} ${f(botY + 1.4)} ${f(xBL + 2.0)} ${f(botY + 0.4)} ${f(xBL - 1.1)} ${f(botY - h * 0.14)}`,
+        `C ${f(xBL - 2.2)} ${f(topY + h * 0.64)} ${f(cx - waistW - 1.4)} ${f(topY + h * 0.28)} ${f(xTL - 0.8)} ${f(topY + 4.2)}`,
+        `Q ${f(xTL - 0.8)} ${f(topY - 0.8)} ${f(cx)} ${f(topY - 0.8)}`,
+        'Z',
+      ].join(' ')
+    : [
+        `M ${f(cx)} ${f(topY - 1.2)}`,
+        `C ${f(cx + shW * 0.42)} ${f(topY - 1.2)} ${f(xTR - 2.2)} ${f(topY + 0.4)} ${f(xTR + 1.2)} ${f(topY + h * 0.14)}`,
+        `C ${f(xTR + 2.4)} ${f(topY + h * 0.36)} ${f(cx + waistW + 1.6)} ${f(topY + h * 0.74)} ${f(xBR + 0.8)} ${f(botY - 3.6)}`,
+        `Q ${f(xBR + 0.9)} ${f(botY + 1.2)} ${f(xBR - 4.2)} ${f(botY + 1.2)}`,
+        `L ${f(xBL + 4.2)} ${f(botY + 1.2)}`,
+        `Q ${f(xBL - 0.9)} ${f(botY + 1.2)} ${f(xBL - 0.8)} ${f(botY - 3.6)}`,
+        `C ${f(cx - waistW - 1.6)} ${f(topY + h * 0.74)} ${f(xTL - 2.4)} ${f(topY + h * 0.36)} ${f(xTL - 1.2)} ${f(topY + h * 0.14)}`,
+        `C ${f(xTL + 2.2)} ${f(topY + 0.4)} ${f(cx - shW * 0.42)} ${f(topY - 1.2)} ${f(cx)} ${f(topY - 1.2)}`,
+        'Z',
+      ].join(' ');
+  return (
+    <path
+      d={d}
+      fill={fill}
+      stroke={shading.rimStroke}
+      strokeWidth={shading.isMonochrome ? 0 : 0.8}
+      style={{ paintOrder: 'stroke fill' }}
+    />
+  );
 };
 
 // Curved athletic spine (for hollow body, protracted scapular push-up, reverse crunch).
-const CurvedTorso = ({ d, c, w = 12.2 }) => (
-  <path d={d} stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
-);
+const CurvedTorso = ({ d, c, w = 12.2 }) => {
+  const shading = useContext(FigureShadingContext);
+  const stroke = shading.nearFill || c;
+  return (
+    <g>
+      <path d={d} stroke={stroke} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+      {!shading.isMonochrome && (
+        <path
+          d={d}
+          stroke={shading.highlightStroke}
+          strokeWidth={f(w * 0.34)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </g>
+  );
+};
 
 // Clean anatomical foot & toe-pad topology.
 function FootShape({ ankle, knee, c, foot }) {
@@ -201,17 +402,31 @@ function FootShape({ ankle, knee, c, foot }) {
   const ux = vx / len;
   const uy = vy / len;
   const tip = [ax + ux * 10.5, ay + uy * 10.5];
-  return <path d={taperedPath(ankle, tip, 2.4, 1.0)} fill={c} />;
+  return <path d={taperedPath(ankle, tip, 2.3, 0.9)} fill={c} />;
 }
 
-// Sculpted articulated leg: tapered thigh -> knee -> tapered calf -> clean foot/toe pad.
-const Leg = ({ hip, knee, ankle, c, far = false, foot = { mode: 'pointed' } }) => (
-  <g opacity={far ? FAR : 1}>
-    <path d={taperedPath(hip, knee, 5.7, 4.0)} fill={c} />
-    <path d={taperedPath(knee, ankle, 3.9, 2.5)} fill={c} />
-    <FootShape ankle={ankle} knee={knee} c={c} foot={foot} />
-  </g>
-);
+// Sculpted articulated leg: quad/hamstring thigh -> knee -> gastrocnemius calf -> Achilles -> foot.
+const Leg = ({ hip, knee, ankle, c, far = false, foot = { mode: 'pointed' } }) => {
+  const shading = useContext(FigureShadingContext);
+  const fill = far ? (shading.farFill || c) : (shading.nearFill || c);
+  const useOpacityDepth = far && shading.isMonochrome;
+  const showRim = !far && !shading.isMonochrome;
+  const thighD = sculptedPath(hip, knee, 5.9, 3.9, { bellyT: 0.34, swell: 1.15, taperT: 0.8, pinch: 0.38 });
+  const calfD = sculptedPath(knee, ankle, 3.8, 2.25, { bellyT: 0.28, swell: 1.32, taperT: 0.78, pinch: 0.52 });
+  return (
+    <g opacity={useOpacityDepth ? FAR : 1}>
+      {showRim && (
+        <g fill="none" stroke={shading.rimStroke} strokeWidth={1.6} strokeLinejoin="round">
+          <path d={thighD} />
+          <path d={calfD} />
+        </g>
+      )}
+      <path d={thighD} fill={fill} />
+      <path d={calfD} fill={fill} />
+      <FootShape ankle={ankle} knee={knee} c={fill} foot={foot} />
+    </g>
+  );
+};
 
 // Clean hand / palm grounding primitive.
 function HandShape({ wrist, elbow, c, hand }) {
@@ -240,27 +455,42 @@ function HandShape({ wrist, elbow, c, hand }) {
     const vy = wy - ey;
     const len = Math.hypot(vx, vy) || 1;
     const tip = [wx + (vx / len) * 6.5, wy + (vy / len) * 6.5];
-    return <path d={taperedPath(wrist, tip, 2.3, 1.3)} fill={c} />;
+    return <path d={taperedPath(wrist, tip, 2.2, 1.2)} fill={c} />;
   }
 
   // Compact rounded grip wrap around bar / ring / parallette / dumbbell.
-  return <circle cx={wx} cy={wy} r={2.8} fill={c} />;
+  return <circle cx={wx} cy={wy} r={2.75} fill={c} />;
 }
 
-// Sculpted articulated arm: tapered upper arm -> elbow -> tapered forearm -> hand.
-const Arm = ({ shoulder, elbow, wrist, c, far = false, hand = { mode: 'grip' } }) => (
-  <g opacity={far ? FAR : 1}>
-    <path d={taperedPath(shoulder, elbow, 4.4, 3.3)} fill={c} />
-    <path d={taperedPath(elbow, wrist, 3.2, 2.2)} fill={c} />
-    <HandShape wrist={wrist} elbow={elbow} c={c} hand={hand} />
-  </g>
-);
+// Sculpted articulated arm: deltoid/bicep upper arm -> elbow -> brachioradialis forearm -> hand.
+const Arm = ({ shoulder, elbow, wrist, c, far = false, hand = { mode: 'grip' } }) => {
+  const shading = useContext(FigureShadingContext);
+  const fill = far ? (shading.farFill || c) : (shading.nearFill || c);
+  const useOpacityDepth = far && shading.isMonochrome;
+  const showRim = !far && !shading.isMonochrome;
+  const upperD = sculptedPath(shoulder, elbow, 4.65, 3.15, { bellyT: 0.28, swell: 0.92, taperT: 0.78, pinch: 0.28 });
+  const foreD = sculptedPath(elbow, wrist, 3.2, 2.05, { bellyT: 0.25, swell: 0.78, taperT: 0.76, pinch: 0.28 });
+  return (
+    <g opacity={useOpacityDepth ? FAR : 1}>
+      {showRim && (
+        <g fill="none" stroke={shading.rimStroke} strokeWidth={1.6} strokeLinejoin="round">
+          <path d={upperD} />
+          <path d={foreD} />
+        </g>
+      )}
+      <path d={upperD} fill={fill} />
+      <path d={foreD} fill={fill} />
+      <HandShape wrist={wrist} elbow={elbow} c={fill} hand={hand} />
+    </g>
+  );
+};
 
 // ── Architectural Apparatus & Grounded Floor Primitives ──────────────────────
 
 // Grounded architectural floor plane: subtle sub-floor tonal plinth, clean ground
-// ticks matching Wall architecture, crisp horizon line, and optional contact shadow.
+// ticks matching Wall architecture, crisp horizon line, and soft radial contact shadow.
 const Floor = ({ y = 168, x1 = 16, x2 = 184, shadow = null }) => {
+  const shading = useContext(FigureShadingContext);
   const span = x2 - x1;
   const tickCount = 6;
   const step = span / (tickCount + 1);
@@ -274,10 +504,10 @@ const Floor = ({ y = 168, x1 = 16, x2 = 184, shadow = null }) => {
         height={6.5}
         rx={1.5}
         fill="currentColor"
-        opacity={0.075}
+        opacity={0.07}
       />
       {/* Crisp architectural ground hatching ticks */}
-      <g stroke="currentColor" opacity={0.22} strokeLinecap="round">
+      <g stroke="currentColor" opacity={0.2} strokeLinecap="round">
         {Array.from({ length: tickCount }, (_, i) => {
           const tx = x1 + step * (i + 1);
           return (
@@ -299,19 +529,19 @@ const Floor = ({ y = 168, x1 = 16, x2 = 184, shadow = null }) => {
         x2={x2}
         y2={y}
         stroke="currentColor"
-        strokeWidth={2.1}
+        strokeWidth={2.0}
         strokeLinecap="round"
-        opacity={0.48}
+        opacity={0.44}
       />
-      {/* Grounded contact shadow ellipse under hands / feet / base */}
+      {/* Soft radial contact shadow ellipse under hands / feet / base */}
       {shadow && (
         <ellipse
           cx={shadow[0]}
           cy={y}
           rx={shadow[1]}
-          ry={2.3}
-          fill="currentColor"
-          opacity={0.16}
+          ry={3.1}
+          fill={shading.shadowGradId ? `url(#${shading.shadowGradId})` : 'currentColor'}
+          opacity={shading.shadowGradId ? 1 : 0.16}
         />
       )}
     </g>
@@ -2471,9 +2701,13 @@ export default function ExerciseVisual({
   const startPose = POSE_START_FRAMES[resolvedId] || null;
   const canAnimate = Boolean(startPose) && (animate || phaseMode !== 'auto');
   const activePhase = usePosePhase(Boolean(startPose) && animate, phaseMode);
+  const canBreathe = !startPose && animate && phaseMode === 'auto';
+  const breatheOrigin = resolvedId.startsWith('fl_') || resolvedId === 'ringsupport'
+    ? '100px 34px'
+    : '100px 168px';
 
   const svgContent = canAnimate ? (
-    <Figure>
+    <Figure themeColor={themeColor}>
       <g className="apex-pose-frame" style={{ opacity: activePhase === 'start' ? 1 : 0 }}>
         {startPose(themeColor)}
       </g>
@@ -2482,7 +2716,15 @@ export default function ExerciseVisual({
       </g>
     </Figure>
   ) : (
-    <Figure>{pose(themeColor)}</Figure>
+    <Figure themeColor={themeColor}>
+      {canBreathe ? (
+        <g className="apex-pose-breathe" style={{ transformOrigin: breatheOrigin }}>
+          {pose(themeColor)}
+        </g>
+      ) : (
+        pose(themeColor)
+      )}
+    </Figure>
   );
 
   if (badge) {

@@ -5,6 +5,7 @@ import {
   deleteAllCustomWorkouts,
   deleteAllSessions,
   deleteCustomWorkout,
+  deleteSession,
   listCustomWorkouts,
   listSessions,
   listBodyweightEntries,
@@ -23,6 +24,14 @@ export function useCreateSession() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createSession,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+  });
+}
+
+export function useDeleteSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteSession,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sessions'] }),
   });
 }

@@ -56,44 +56,46 @@ export default function History() {
       </div>
 
       {tab === 'workouts' ? (
-        sorted.length === 0 ? (
-          <Empty
-            icon={Dumbbell}
-            title="No workouts logged yet"
-            text="Complete a workout to start building your training log."
-            primaryTo="/"
-            primaryLabel="Go to Today"
-            secondaryTo="/plan"
-            secondaryLabel="View Plan"
-          />
-        ) : (
-          <div className="space-y-6 animate-stagger">
-            {incompleteCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowIncomplete((v) => !v)}
-                className="surface-subtle apex-press w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs"
-              >
-                <span className="text-muted-foreground">
-                  {showIncomplete ? 'Showing' : 'Hiding'} {incompleteCount} incomplete {incompleteCount === 1 ? 'session' : 'sessions'}
-                </span>
-                <span className="rounded-full bg-[var(--brand)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
-                  {showIncomplete ? 'Hide' : 'Show'}
-                </span>
-              </button>
-            )}
-            {groups.map((g) => (
+        <div className="space-y-6 animate-stagger">
+          {incompleteCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowIncomplete((v) => !v)}
+              className="surface-subtle apex-press flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-xs"
+            >
+              <span className="text-muted-foreground">
+                {showIncomplete ? 'Showing' : 'Hiding'} {incompleteCount} incomplete {incompleteCount === 1 ? 'session' : 'sessions'}
+              </span>
+              <span className="rounded-full bg-[var(--brand)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
+                {showIncomplete ? 'Hide' : 'Show'}
+              </span>
+            </button>
+          )}
+          {sorted.length === 0 ? (
+            <Empty
+              icon={Dumbbell}
+              title={incompleteCount > 0 ? 'No completed workouts yet' : 'No workouts logged yet'}
+              text={incompleteCount > 0
+                ? 'Tap Show above to inspect or remove incomplete sessions, or start a new session.'
+                : 'Complete a workout to start building your training log.'}
+              primaryTo="/"
+              primaryLabel="Go to Today"
+              secondaryTo="/plan"
+              secondaryLabel="View Plan"
+            />
+          ) : (
+            groups.map((g) => (
               <div key={g.key}>
-                <p className="text-xs font-semibold text-muted-foreground mb-2.5 px-0.5">{g.label}</p>
+                <p className="mb-2.5 px-0.5 text-xs font-semibold text-muted-foreground">{g.label}</p>
                 <div className="space-y-2 animate-stagger">
                   {g.items.map((s) => (
                     <SessionRow key={s.id} session={s} onOpen={() => navigate(`/history/${s.id}`)} />
                   ))}
                 </div>
               </div>
-            ))}
-          </div>
-        )
+            ))
+          )}
+        </div>
       ) : (
         comments.length === 0 ? (
           <Empty
