@@ -1,11 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
-import { ArrowRight, Check, ChevronDown, Clock, Dumbbell, HeartPulse, Moon, Play, RotateCcw, Settings2, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts, categoryColor, WARMUPS, COOLDOWNS, RECOVERY } from '@/lib/programData';
+import {
+  ArrowRight, Check, ChevronDown, HeartPulse, Moon, Play, RotateCcw,
+  Settings2, SlidersHorizontal, Trash2,
+} from 'lucide-react';
+import {
+  getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts,
+  categoryColor, WARMUPS, COOLDOWNS, RECOVERY,
+} from '@/lib/programData';
+import ExerciseVisual from '@/components/ExerciseVisual';
 import WheelSheet from '@/components/workout/WheelSheet';
-import { getPhaseForWeek, buildSession, buildCustomSession, isSameDay, formatDuration, getProgramSessions, getPlanLedWorkoutRecommendation, planWorkoutForTimeBudget, getModeForTimeBudget } from '@/lib/trainingLogic';
-import { loadCurrentWeek, loadActiveSession, saveActiveSession, clearActiveSession, getEnjoyment, loadSettings, loadWarmupProgress, saveWarmupProgress } from '@/lib/storage';
+import {
+  getPhaseForWeek, buildSession, buildCustomSession, isSameDay, formatDuration,
+  formatTarget, getProgramSessions, getPlanLedWorkoutRecommendation,
+  planWorkoutForTimeBudget, getModeForTimeBudget,
+} from '@/lib/trainingLogic';
+import {
+  loadCurrentWeek, loadActiveSession, saveActiveSession, clearActiveSession,
+  getEnjoyment, loadSettings, loadWarmupProgress, saveWarmupProgress,
+} from '@/lib/storage';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
 
@@ -23,6 +37,7 @@ export default function Home() {
   const [trainOnRestDay, setTrainOnRestDay] = useState(false);
   const [showTimeWheel, setShowTimeWheel] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState(0);
   const { data: sessions = [] } = useSessions();
   const { data: customWorkouts = [] } = useCustomWorkouts();
 
@@ -43,7 +58,9 @@ export default function Home() {
   const selectedCustomWorkout = customWorkoutOverride
     ? customWorkouts.find((item) => item.id === customWorkoutOverride) || null
     : null;
-  const selectedWorkoutId = workoutOverride && programWorkouts[workoutOverride] ? workoutOverride : recommendation?.workoutId;
+  const selectedWorkoutId = workoutOverride && programWorkouts[workoutOverride]
+    ? workoutOverride
+    : recommendation?.workoutId;
   const plannedWorkout = getWorkout(selectedWorkoutId);
   const workout = selectedCustomWorkout ? {
     id: selectedCustomWorkout.id,
@@ -56,7 +73,6 @@ export default function Home() {
 
   const isRestDay = !!recommendation?.isRestDay && !trainOnRestDay && !workoutOverride && !customWorkoutOverride;
   const category = workout?.category || 'skill';
-  const categoryAccent = categoryColor(category);
   const mode = getModeForTimeBudget(timeBudget);
   const timePlan = workout
     ? planWorkoutForTimeBudget(workout, week, timeBudget, context)
@@ -71,6 +87,10 @@ export default function Home() {
   const todayLabel = DAY_NAMES[now.getDay()];
 
   const view = active ? 'active' : doneToday ? 'done' : isRestDay ? 'rest' : 'planned';
+
+  const safePreviewIdx = exerciseIds.length ? Math.min(previewIndex, exerciseIds.length - 1) : 0;
+  const previewExerciseId = exerciseIds[safePreviewIdx];
+  const previewExercise = previewExerciseId ? getExercise(previewExerciseId) : null;
 
   const startWorkout = () => {
     if (active) {
@@ -102,91 +122,246 @@ export default function Home() {
     setActive(null);
   };
 
-  const visibleExercises = showAll ? exerciseIds : exerciseIds.slice(0, 5);
+  const visibleExercises = showAll ? exerciseIds : exerciseIds.slice(0, 6);
   const isCustomTime = !TIME_PRESETS.includes(timeBudget);
 
-  return (
-    <div className="px-4 sm:px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-8">
-      <header className="flex items-center justify-between gap-4 border-b border-border pb-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-            <span>{formatShortDate(now)}</span>
-            <span>·</span>
-            <span>W{week}/8</span>
-            <span>·</span>
-            <span className="truncate">{phase.label}</span>
-          </div>
-          <Link to="/plan" className="mt-1 inline-flex items-center gap-1.5 text-lg font-bold tracking-tight hover:text-[var(--brand)] transition-colors">
-            <span className="truncate">{program.name}</span>
-            <ArrowRight size={15} className="shrink-0 text-muted-foreground" />
-          </Link>
-        </div>
-        <Link
-          to="/profile"
-          aria-label="Open settings"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <Settings2 size={17} />
-        </Link>
-      </header>
+  // Resolve active session lead exercise visual
+  const activeEx = active?.exercises?.[active.currentExerciseIndex || 0];
+  const activeExDef = activeEx ? getExercise(activeEx.exerciseId) : null;
 
-      <div className="mt-5 space-y-4">
+  return (
+    <div className="min-h-full bg-[#111317] text-[#F4F5F7]">
+      {/* =========================================================
+          UPPER STAGE: WARM CHALK (#F2EFE9) — IDENTITY & POSE
+          ========================================================= */}
+      <header className="bg-[#F2EFE9] text-[#141517] px-4 sm:px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4 border-b border-[#D6D0C4]">
+        {/* Top Meta Bar */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#FF5630]" aria-hidden="true" />
+            <Link
+              to="/plan"
+              className="truncate text-xs font-semibold text-[#5E5A52] hover:text-[#141517] transition-colors"
+            >
+              W{week}/8 · {phase.label} · {program.name} →
+            </Link>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {view === 'planned' && (
+              <button
+                type="button"
+                onClick={() => setShowWorkoutOptions((value) => !value)}
+                className="inline-flex h-7 items-center gap-1 rounded border border-[#D4CEC3] bg-[#EAE5DC] px-2 text-xs font-semibold text-[#141517] hover:bg-[#DFD9CE] transition-colors"
+              >
+                <span>Swap</span>
+                <ChevronDown size={13} className={showWorkoutOptions ? 'rotate-180 transition-transform' : 'transition-transform'} />
+              </button>
+            )}
+            <Link
+              to="/profile"
+              aria-label="Open settings"
+              className="flex h-7 w-7 items-center justify-center rounded border border-[#D4CEC3] bg-[#EAE5DC] text-[#5E5A52] hover:text-[#141517] transition-colors"
+            >
+              <Settings2 size={15} />
+            </Link>
+          </div>
+        </div>
+
+        {/* Inline Swap Drawer (Planned view) */}
+        {view === 'planned' && showWorkoutOptions && workout && (
+          <div className="mt-3 rounded-lg border border-[#D4CEC3] bg-[#EAE5DC] p-2.5 space-y-2">
+            <div className="grid grid-cols-2 gap-1.5">
+              {Object.values(programWorkouts)
+                .filter((item) => item.id !== workout.id)
+                .map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setWorkoutOverride(item.id);
+                      setCustomWorkoutOverride(null);
+                      setShowWorkoutOptions(false);
+                      setPreviewIndex(0);
+                    }}
+                    className="rounded border border-[#D4CEC3] bg-[#F2EFE9] px-2.5 py-2 text-left hover:border-[#141517]/40 transition-colors"
+                  >
+                    <span className="block text-xs font-bold text-[#141517] truncate">{item.name}</span>
+                    <span className="block text-[11px] text-[#5E5A52] truncate">{item.category}</span>
+                  </button>
+                ))}
+            </div>
+            {customWorkouts.length > 0 && (
+              <div className="pt-1 border-t border-[#D4CEC3]">
+                <p className="mb-1.5 text-[11px] font-semibold text-[#5E5A52]">Custom workouts</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {customWorkouts
+                    .filter((item) => item.id !== selectedCustomWorkout?.id)
+                    .map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setCustomWorkoutOverride(item.id);
+                          setWorkoutOverride(null);
+                          setShowWorkoutOptions(false);
+                          setPreviewIndex(0);
+                        }}
+                        className="rounded border border-[#D4CEC3] bg-[#F2EFE9] px-2.5 py-2 text-left hover:border-[#141517]/40 transition-colors"
+                      >
+                        <span className="block text-xs font-bold text-[#141517] truncate">{item.name}</span>
+                        <span className="block text-[11px] text-[#5E5A52]">{item.exercises.length} exercises</span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+            {(workoutOverride || customWorkoutOverride) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkoutOverride(null);
+                  setCustomWorkoutOverride(null);
+                  setShowWorkoutOptions(false);
+                  setPreviewIndex(0);
+                }}
+                className="text-xs font-bold text-[#E04826] hover:underline"
+              >
+                Restore planned session
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Stage Hero Content by View */}
+        {view === 'planned' && workout && (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#E04826]">
+                <span className="capitalize">{workout.category}</span>
+                <span>·</span>
+                <span>{recommendation?.scheduledDay || todayLabel}</span>
+                {(workoutOverride || customWorkoutOverride || trainOnRestDay) && (
+                  <span className="rounded bg-[#141517]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#141517]">
+                    Optional
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1 text-[26px] sm:text-3xl font-black tracking-[-0.035em] leading-[1.06] text-[#141517]">
+                {workout.name}
+              </h1>
+              <p className="mt-1.5 text-xs font-semibold text-[#5E5A52] truncate">
+                {previewExercise ? `Preview: ${previewExercise.name}` : workout.subtitle}
+              </p>
+            </div>
+
+            <div className="h-[94px] w-[94px] shrink-0 rounded-xl border border-[#D6D0C4] bg-[#EAE5DC] p-1.5 flex items-center justify-center">
+              <ExerciseVisual
+                visualId={previewExercise?.visualId || 'handstand'}
+                category={previewExercise?.category || category}
+                color="#141517"
+                className="w-full h-full text-[#141517]"
+              />
+            </div>
+          </div>
+        )}
+
         {view === 'active' && (
-          <section className="rounded-lg border border-border bg-card p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--brand)]/15 text-[var(--brand)]">
-                <RotateCcw size={18} />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#E04826]">
+                <RotateCcw size={13} />
+                <span>Session in progress</span>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-[var(--brand)]">Session in progress</p>
-                <h1 className="mt-1 text-2xl font-bold tracking-tight">{active.workoutName}</h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {completedCount(active)} sets logged · {active.paused ? 'Paused' : 'Active'}
-                </p>
-              </div>
+              <h1 className="mt-1 text-[26px] font-black tracking-[-0.035em] leading-[1.06]">
+                {active.workoutName}
+              </h1>
+              <p className="mt-1.5 text-xs font-semibold text-[#5E5A52] tnum">
+                {completedCount(active)} sets logged · {active.paused ? 'Paused' : 'Active'}
+              </p>
             </div>
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={discardActive}
-                className="flex h-11 items-center justify-center gap-2 rounded-md border border-border bg-secondary text-sm font-semibold text-foreground hover:bg-secondary/80 transition-colors"
-              >
-                <Trash2 size={15} /> Discard
-              </button>
-              <button
-                type="button"
-                onClick={() => withViewTransition(() => navigate('/workout'), 'console-in')}
-                className="flex h-11 items-center justify-center gap-2 rounded-md bg-[var(--brand)] text-sm font-bold text-[var(--brand-fg)] hover:opacity-90 transition-opacity"
-              >
-                <Play size={15} fill="currentColor" /> Resume
-              </button>
+            <div className="h-[88px] w-[88px] shrink-0 rounded-xl border border-[#D6D0C4] bg-[#EAE5DC] p-1.5 flex items-center justify-center">
+              <ExerciseVisual
+                visualId={activeExDef?.visualId || 'handstand'}
+                category={activeExDef?.category || 'skill'}
+                color="#141517"
+                className="w-full h-full text-[#141517]"
+              />
             </div>
-          </section>
+          </div>
         )}
 
         {view === 'done' && (
-          <>
-            <section className="rounded-lg border border-border bg-card p-5">
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400">
-                  <Check size={18} strokeWidth={2.5} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-emerald-400">Session complete</p>
-                  <h1 className="mt-1 text-2xl font-bold tracking-tight">{todaySession.workoutName}</h1>
-                </div>
+          <div className="mt-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
+              <Check size={14} strokeWidth={2.75} />
+              <span>Session complete</span>
+            </div>
+            <h1 className="mt-1 text-[26px] font-black tracking-[-0.035em] leading-[1.06]">
+              {todaySession.workoutName}
+            </h1>
+            <div className="mt-3 grid grid-cols-2 divide-x divide-[#D6D0C4] border-t border-[#D6D0C4] pt-2.5">
+              <div className="pr-3">
+                <p className="text-xs text-[#5E5A52]">Working sets</p>
+                <p className="text-xl font-black tnum">{completedCount(todaySession)}</p>
               </div>
-              <div className="mt-4 grid grid-cols-2 divide-x divide-border border-t border-border pt-4">
-                <div className="pr-4">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Working sets</p>
-                  <p className="mt-1 text-2xl font-bold tnum">{completedCount(todaySession)}</p>
-                </div>
-                <div className="pl-4">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Duration</p>
-                  <p className="mt-1 text-2xl font-bold tnum">{formatDuration(todaySession.durationSec) || '—'}</p>
-                </div>
+              <div className="pl-3">
+                <p className="text-xs text-[#5E5A52]">Duration</p>
+                <p className="text-xl font-black tnum">{formatDuration(todaySession.durationSec) || '—'}</p>
               </div>
-            </section>
+            </div>
+          </div>
+        )}
+
+        {view === 'rest' && (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#5E5A52]">
+                <Moon size={13} />
+                <span>Rest day</span>
+              </div>
+              <h1 className="mt-1 text-[26px] font-black tracking-[-0.035em] leading-[1.06]">
+                Scheduled recovery
+              </h1>
+              <p className="mt-1.5 text-xs font-semibold text-[#5E5A52]">
+                Next: {workout?.name || 'Upcoming session'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTrainOnRestDay(true)}
+              className="shrink-0 rounded-md border border-[#141517] bg-[#141517] px-3 py-2 text-xs font-bold text-[#F2EFE9] hover:opacity-90 transition-opacity"
+            >
+              Train anyway
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* =========================================================
+          LOWER CONSOLE: DEEP CARBON (#111317) — CONTROLS & LIST
+          ========================================================= */}
+      <div className="bg-[#111317] text-[#F4F5F7]">
+        {view === 'active' && (
+          <div className="px-4 sm:px-5 py-5 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={discardActive}
+              className="flex h-11 items-center justify-center gap-2 rounded-md border border-[#262B35] bg-[#16191F] text-sm font-semibold text-[#F4F5F7] hover:bg-[#1E222B] transition-colors"
+            >
+              <Trash2 size={15} /> Discard
+            </button>
+            <button
+              type="button"
+              onClick={() => withViewTransition(() => navigate('/workout'), 'console-in')}
+              className="flex h-11 items-center justify-center gap-2 rounded-md bg-[#FF5630] text-sm font-extrabold text-[#111317] hover:opacity-95 transition-opacity"
+            >
+              <Play size={15} fill="currentColor" /> Resume
+            </button>
+          </div>
+        )}
+
+        {view === 'done' && (
+          <div className="px-4 sm:px-5 py-4">
             <RoutineAccordion
               key={todaySession.id || todaySession.date || 'today-cooldown'}
               title="Cooldown"
@@ -194,33 +369,11 @@ export default function Home() {
               items={getRoutineForExercises(todaySession.exercises, COOLDOWNS).slice(0, 2)}
               routineKey={todaySession.id || todaySession.date || 'today-cooldown'}
             />
-          </>
+          </div>
         )}
 
         {view === 'rest' && (
-          <>
-            <section className="rounded-lg border border-border bg-card p-5">
-              <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                  <Moon size={18} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Rest day</p>
-                  <h1 className="mt-1 text-2xl font-bold tracking-tight">Scheduled recovery</h1>
-                  <p className="mt-1 text-sm text-muted-foreground">Next session: {workout?.name || 'Upcoming'}</p>
-                </div>
-              </div>
-              <div className="mt-4 border-t border-border pt-4 flex items-center justify-between gap-3">
-                <span className="text-xs text-muted-foreground">Want to train anyway?</span>
-                <button
-                  type="button"
-                  onClick={() => setTrainOnRestDay(true)}
-                  className="rounded-md border border-border bg-secondary px-3 py-1.5 text-xs font-semibold hover:bg-secondary/80 transition-colors"
-                >
-                  Load workout
-                </button>
-              </div>
-            </section>
+          <div className="px-4 sm:px-5 py-4">
             <RoutineAccordion
               key="recovery"
               title="Recovery"
@@ -229,190 +382,123 @@ export default function Home() {
               routineKey="recovery"
               icon={HeartPulse}
             />
-          </>
+          </div>
         )}
 
         {view === 'planned' && workout && (
           <>
-            <section className="rounded-lg border border-border bg-card overflow-hidden">
-              <div className="p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <span
-                    className="text-[11px] font-mono font-semibold uppercase tracking-wider"
-                    style={{ color: categoryAccent }}
-                  >
-                    {workout.category} · {recommendation?.scheduledDay || todayLabel}
-                  </span>
-                  <span className="rounded border border-border bg-secondary px-2 py-0.5 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
-                    {workoutOverride || customWorkoutOverride || trainOnRestDay ? 'Optional' : 'On plan'}
-                  </span>
-                </div>
-
-                <h1 className="mt-2.5 text-3xl font-bold tracking-tight leading-tight">{workout.name}</h1>
-                {workout.subtitle && (
-                  <p className="mt-1 text-sm text-muted-foreground">{workout.subtitle}</p>
-                )}
-
-                <div className="mt-4 flex items-center gap-5 border-t border-border pt-4 text-sm font-semibold tnum">
-                  <div className="flex items-center gap-1.5">
-                    <Clock size={15} className="text-muted-foreground" />
-                    <span>~{duration} min</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Dumbbell size={15} className="text-muted-foreground" />
-                    <span>{exerciseIds.length} exercises</span>
-                  </div>
-                </div>
+            {/* Interactive Time Budget Strip */}
+            <div className="bg-[#16191F] border-b border-[#22262E] px-4 sm:px-5 py-2.5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-semibold text-[#9BA3B0]">Time available</span>
+                <span className="text-xs font-bold tnum text-[#F4F5F7]">
+                  ~{duration} min · {exerciseIds.length} {exerciseIds.length === 1 ? 'movement' : 'movements'}
+                </span>
               </div>
-
-              <div className="border-t border-border bg-background/40 px-5 py-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">Time budget</span>
-                  <span className="text-xs font-mono font-semibold tnum text-foreground">{timeBudget} min</span>
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {TIME_PRESETS.map((minutes) => {
-                    const selected = Number(availableMinutes) === minutes;
-                    return (
-                      <button
-                        key={minutes}
-                        type="button"
-                        onClick={() => setAvailableMinutes(String(minutes))}
-                        aria-pressed={selected}
-                        className={`h-9 rounded-md border text-xs font-semibold tnum transition-colors ${
-                          selected
-                            ? 'border-[var(--brand)] bg-[var(--brand)]/15 text-foreground'
-                            : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {minutes}m
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setShowTimeWheel(true)}
-                    aria-label="Set custom training time"
-                    className={`flex h-9 items-center justify-center gap-1 rounded-md border text-xs font-semibold transition-colors ${
-                      isCustomTime
-                        ? 'border-[var(--brand)] bg-[var(--brand)]/15 text-foreground'
-                        : 'border-border bg-card text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <SlidersHorizontal size={12} />
-                    <span>{isCustomTime ? `${timeBudget}m` : 'Custom'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {visibleExercises.length > 0 && (
-                <div className="border-t border-border px-5 divide-y divide-border/60">
-                  {visibleExercises.map((id, i) => {
-                    const ex = getExercise(id);
-                    if (!ex) return null;
-                    const planItem = timePlan.exercisePlan?.[i];
-                    return (
-                      <div key={`${id}-${i}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-4 text-xs font-mono text-muted-foreground tnum">{i + 1}</span>
-                          <span className="truncate font-medium">{ex.name}</span>
-                        </div>
-                        {planItem?.sets && (
-                          <span className="shrink-0 text-xs font-mono text-muted-foreground tnum">
-                            {planItem.sets} sets
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {exerciseIds.length > 5 && (
+              <div className="grid grid-cols-5 gap-1.5">
+                {TIME_PRESETS.map((minutes) => {
+                  const selected = Number(availableMinutes) === minutes;
+                  return (
                     <button
+                      key={minutes}
                       type="button"
-                      onClick={() => setShowAll((v) => !v)}
-                      className="w-full py-2.5 text-left text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      onClick={() => setAvailableMinutes(String(minutes))}
+                      aria-pressed={selected}
+                      className={`h-8 rounded border text-xs font-bold tnum transition-colors ${
+                        selected
+                          ? 'border-[#FF5630] bg-[#FF5630]/15 text-[#F4F5F7]'
+                          : 'border-[#262B35] bg-[#111317] text-[#9BA3B0] hover:text-[#F4F5F7]'
+                      }`}
                     >
-                      {showAll ? 'Show fewer exercises' : `Show all ${exerciseIds.length} exercises`}
+                      {minutes}m
                     </button>
-                  )}
-                </div>
-              )}
-
-              <div className="border-t border-border p-5 space-y-3">
+                  );
+                })}
                 <button
-                  onClick={startWorkout}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[var(--brand)] text-sm font-bold text-[var(--brand-fg)] hover:opacity-90 active:opacity-80 transition-opacity"
+                  type="button"
+                  onClick={() => setShowTimeWheel(true)}
+                  aria-label="Set custom training time"
+                  className={`flex h-8 items-center justify-center gap-1 rounded border text-xs font-bold tnum transition-colors ${
+                    isCustomTime
+                      ? 'border-[#FF5630] bg-[#FF5630]/15 text-[#F4F5F7]'
+                      : 'border-[#262B35] bg-[#111317] text-[#9BA3B0] hover:text-[#F4F5F7]'
+                  }`}
                 >
-                  <Play size={16} fill="currentColor" />
-                  <span>Start Session</span>
-                  <ArrowRight size={16} />
+                  <SlidersHorizontal size={12} />
+                  <span>{isCustomTime ? `${timeBudget}m` : 'Custom'}</span>
                 </button>
+              </div>
+            </div>
 
-                <div className="flex items-center justify-between gap-3 pt-1">
+            {/* Interactive Exercise List (tap to preview ExerciseVisual above) */}
+            {visibleExercises.length > 0 && (
+              <div className="px-4 sm:px-5 divide-y divide-[#1E222A]">
+                {visibleExercises.map((id, i) => {
+                  const ex = getExercise(id);
+                  if (!ex) return null;
+                  const planItem = timePlan.exercisePlan?.[i];
+                  const isSelected = i === safePreviewIdx;
+                  const target = formatTarget(ex);
+                  const accent = categoryColor(ex.category);
+
+                  return (
+                    <button
+                      key={`${id}-${i}`}
+                      type="button"
+                      onClick={() => setPreviewIndex(i)}
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="h-4 w-1 shrink-0 rounded-full transition-opacity"
+                          style={{ background: accent, opacity: isSelected ? 1 : 0.4 }}
+                        />
+                        <span className={`truncate text-xs sm:text-sm ${isSelected ? 'font-bold text-[#F4F5F7]' : 'font-medium text-[#C8CDD5]'}`}>
+                          {ex.name}
+                        </span>
+                      </div>
+                      <span className={`shrink-0 text-xs font-mono tnum ${isSelected ? 'font-bold text-[#FF5630]' : 'text-[#8B95A5]'}`}>
+                        {planItem?.sets ? `${planItem.sets} × ${target}` : target}
+                      </span>
+                    </button>
+                  );
+                })}
+                {exerciseIds.length > 6 && (
                   <button
                     type="button"
-                    onClick={() => setShowWorkoutOptions((value) => !value)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                    onClick={() => setShowAll((v) => !v)}
+                    className="w-full py-2.5 text-left text-xs font-semibold text-[#9BA3B0] hover:text-[#F4F5F7]"
                   >
-                    <span>{showWorkoutOptions ? 'Hide alternatives' : 'Swap workout'}</span>
-                    <ChevronDown size={14} className={showWorkoutOptions ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                    {showAll ? 'Show fewer movements' : `Show all ${exerciseIds.length} movements`}
                   </button>
-                  {(workoutOverride || customWorkoutOverride) && (
-                    <button
-                      type="button"
-                      onClick={() => { setWorkoutOverride(null); setCustomWorkoutOverride(null); }}
-                      className="text-xs font-semibold text-[var(--brand)] hover:underline"
-                    >
-                      Restore planned
-                    </button>
-                  )}
-                </div>
-
-                {showWorkoutOptions && (
-                  <div className="pt-2 space-y-3 border-t border-border/60">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {Object.values(programWorkouts).filter((item) => item.id !== workout.id).map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => { setWorkoutOverride(item.id); setCustomWorkoutOverride(null); setShowWorkoutOptions(false); }}
-                          className="rounded-md border border-border bg-secondary/40 p-3 text-left hover:border-foreground/30 transition-colors"
-                        >
-                          <span className="block text-sm font-semibold">{item.name}</span>
-                          <span className="mt-0.5 block text-xs text-muted-foreground truncate">{item.subtitle}</span>
-                        </button>
-                      ))}
-                    </div>
-                    {customWorkouts.length > 0 && (
-                      <div>
-                        <p className="mb-2 text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Custom workouts</p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {customWorkouts.filter((item) => item.id !== selectedCustomWorkout?.id).map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => { setCustomWorkoutOverride(item.id); setWorkoutOverride(null); setShowWorkoutOptions(false); }}
-                              className="rounded-md border border-border bg-secondary/40 p-3 text-left hover:border-foreground/30 transition-colors"
-                            >
-                              <span className="block text-sm font-semibold">{item.name}</span>
-                              <span className="mt-0.5 block text-xs text-muted-foreground">{item.exercises.length} exercises</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
                 )}
               </div>
-            </section>
+            )}
 
-            <RoutineAccordion
-              key={workout.id || 'workout-warmup'}
-              title="Warm-up"
-              subtitle="Joint prep for today's movements"
-              items={getRoutineForExercises(exerciseIds, WARMUPS)}
-              routineKey={workout.id || 'workout-warmup'}
-              persist
-            />
+            {/* Warm-up Accordion */}
+            <div className="px-4 sm:px-5 pt-2">
+              <RoutineAccordion
+                key={workout.id || 'workout-warmup'}
+                title="Warm-up prep"
+                subtitle="Joint prep for today's movements"
+                items={getRoutineForExercises(exerciseIds, WARMUPS)}
+                routineKey={workout.id || 'workout-warmup'}
+                persist
+              />
+            </div>
+
+            {/* Grounded Primary CTA */}
+            <div className="px-4 sm:px-5 pt-3 pb-4">
+              <button
+                type="button"
+                onClick={startWorkout}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#FF5630] text-sm font-extrabold tracking-tight text-[#111317] hover:opacity-95 active:opacity-85 transition-opacity"
+              >
+                <Play size={15} fill="currentColor" />
+                <span>Start Session</span>
+                <ArrowRight size={15} />
+              </button>
+            </div>
           </>
         )}
       </div>
@@ -436,10 +522,6 @@ export default function Home() {
       />
     </div>
   );
-}
-
-function formatShortDate(date) {
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function completedCount(session) {
@@ -487,28 +569,28 @@ function RoutineAccordion({ title, subtitle, items, routineKey, persist = false,
   const doneCount = items.filter((item) => completed.includes(routineItemKey(item))).length;
 
   return (
-    <details className="group overflow-hidden rounded-lg border border-border bg-card">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
-        <div className="flex min-w-0 items-center gap-3">
-          {Icon && <Icon size={17} className="shrink-0 text-muted-foreground" />}
+    <details className="group overflow-hidden rounded-lg border border-[#22262E] bg-[#16191F]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2.5 [&::-webkit-details-marker]:hidden">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {Icon && <Icon size={15} className="shrink-0 text-[#9BA3B0]" />}
           <div className="min-w-0">
-            <p className="text-sm font-semibold">{title}</p>
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
+            <p className="text-xs font-semibold text-[#F4F5F7]">{title}</p>
+            <p className="text-[11px] text-[#8B95A5] truncate">{subtitle}</p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2.5">
-          <span className="rounded border border-border bg-secondary px-2 py-0.5 text-[11px] font-mono tnum text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="font-mono text-xs tnum text-[#9BA3B0]">
             {doneCount}/{items.length}
           </span>
-          <ChevronDown size={16} className="text-muted-foreground transition-transform group-open:rotate-180" />
+          <ChevronDown size={14} className="text-[#8B95A5] transition-transform group-open:rotate-180" />
         </div>
       </summary>
-      <div className="border-t border-border px-4 divide-y divide-border/60">
+      <div className="border-t border-[#22262E] px-3.5 divide-y divide-[#1E222A]">
         {items.map((item) => {
           const key = routineItemKey(item);
           const checked = completed.includes(key);
           return (
-            <label key={key} className="flex cursor-pointer items-center gap-3 py-2.5">
+            <label key={key} className="flex cursor-pointer items-center gap-2.5 py-2">
               <input
                 type="checkbox"
                 checked={checked}
@@ -519,16 +601,16 @@ function RoutineAccordion({ title, subtitle, items, routineKey, persist = false,
                 aria-hidden="true"
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
                   checked
-                    ? 'border-[var(--brand)] bg-[var(--brand)] text-[var(--brand-fg)]'
-                    : 'border-border bg-background'
+                    ? 'border-[#FF5630] bg-[#FF5630] text-[#111317]'
+                    : 'border-[#343A46] bg-[#111317]'
                 }`}
               >
-                {checked && <Check size={12} strokeWidth={3} />}
+                {checked && <Check size={11} strokeWidth={3} />}
               </span>
-              <span className={`min-w-0 flex-1 text-xs ${checked ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
+              <span className={`min-w-0 flex-1 text-xs ${checked ? 'text-[#6E7684] line-through' : 'text-[#D0D5DD]'}`}>
                 {item.name}
               </span>
-              <span className="shrink-0 text-[11px] font-mono text-muted-foreground">{item.detail}</span>
+              <span className="shrink-0 text-[11px] font-mono text-[#8B95A5]">{item.detail}</span>
             </label>
           );
         })}
