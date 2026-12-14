@@ -112,14 +112,17 @@ try {
   const correctedCompleted = applyLoadToExerciseSets(loaded, 0, 7);
   assert.deepEqual(correctedCompleted.sets.map((set) => set.weight), [7, 10, 10], 'Editing a completed set should not rewrite later sets');
 
-  // Session-only editing must append without stealing the active cursor or clock.
+  // Session-only editing inserts (up next or at the end) without stealing the
+  // active exercise or clock; indexes after the insert point just shift.
   const workoutSessionSource = await fs.readFile(path.resolve('src/pages/WorkoutSession.jsx'), 'utf8');
   const addExerciseHandler = workoutSessionSource.slice(
     workoutSessionSource.indexOf('const addExerciseToSession'),
-    workoutSessionSource.indexOf('const handleExercisePick'),
+    workoutSessionSource.indexOf('const removeExerciseAt'),
   );
-  assert.match(addExerciseHandler, /next\.exercises\.push\(/, 'Add exercise should append to this session');
-  assert.doesNotMatch(addExerciseHandler, /next\.cursor\s*=/, 'Appending an exercise must preserve the current exercise and set');
+  assert.match(addExerciseHandler, /next\.exercises\.splice\(insertAt, 0,/, 'Add exercise should insert into this session');
+  assert.match(addExerciseHandler, /placement === 'next'/, 'Add exercise can go right after the current exercise');
+  assert.doesNotMatch(addExerciseHandler, /next\.cursor\s*=\s*\{/, 'Adding an exercise must keep the current exercise and set');
+  assert.match(addExerciseHandler, /next\.cursor = shift\(next\.cursor\)/, 'Cursor indexes after the insert point shift by one');
   assert.match(addExerciseHandler, /timingStartedAt: null/, 'The appended exercise should not start timing before it becomes active');
   assert.doesNotMatch(addExerciseHandler, /stopExerciseClock/, 'Appending must not stop the current exercise clock');
 
@@ -139,7 +142,7 @@ try {
   );
   assert.ok(quickAccess.includes('Add set'), 'Add set must be quick access before Manage');
   assert.ok(quickAccess.includes('Set added weight'), 'Set added weight must be quick access before Manage');
-  for (const label of ['Change exercise', 'Add exercise', 'Reorder exercises']) {
+  for (const label of ['Change exercise', 'Add exercise', 'Edit workout']) {
     assert.ok(manageGroup.includes(label), `${label} must be inside Manage`);
   }
   assert.ok(!manageGroup.includes('Add set'), 'Add set must not be inside Manage');

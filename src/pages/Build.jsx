@@ -10,6 +10,7 @@ import { LIBRARY_EXERCISES, LIBRARY_CATEGORIES, CATEGORIES, categoryColor, getAc
 import { buildCustomSession, getEquipmentCompatibleExercisePlan } from '@/lib/trainingLogic';
 import { loadCurrentWeek, saveActiveSession, loadSettings } from '@/lib/storage';
 import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
+import { searchExercises } from '@/lib/exerciseSearch';
 import { useCustomWorkouts, useCreateCustomWorkout, useDeleteCustomWorkout } from '@/hooks/useTrainingData';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import ConfirmSheet from '@/components/ConfirmSheet';
@@ -31,12 +32,10 @@ export default function Build() {
   );
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return LIBRARY_EXERCISES.filter((exercise) => {
+    return searchExercises(LIBRARY_EXERCISES.filter((exercise) => {
       if (!isExerciseEquipmentAvailable(exercise.id, equipment)) return false;
-      if (cat !== 'all' && exercise.category !== cat) return false;
-      return !needle || `${exercise.name} ${exercise.variation} ${exercise.difficulty}`.toLowerCase().includes(needle);
-    });
+      return cat === 'all' || exercise.category === cat;
+    }), query);
   }, [cat, query, equipment]);
 
   const startCustom = (workout) => {
@@ -70,16 +69,17 @@ export default function Build() {
 
       <header className="flex items-end justify-between gap-3 pb-5">
         <div className="min-w-0">
-          <h1 className="text-[1.85rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Routine builder</h1>
+          <h1 className="text-[1.85rem] font-extrabold leading-[1.08] tracking-[-0.03em] whitespace-nowrap">Routine builder</h1>
           <p className="mt-1 text-sm text-muted-foreground">Build custom sessions and browse movements.</p>
         </div>
         <button
           type="button"
           onClick={() => setBuilding(true)}
+          aria-label="New routine"
           className="apex-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
           style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
-          <Plus size={16} /> New routine
+          <Plus size={16} /> New
         </button>
       </header>
 
@@ -135,7 +135,7 @@ export default function Build() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search name, variation, or level"
+            placeholder="Name, muscle or equipment"
             aria-label="Search exercise library"
             className="h-11 w-full rounded-xl border border-border bg-card/60 pl-9 pr-11 text-sm placeholder:text-muted-foreground focus:border-foreground/30 focus:outline-none"
           />
@@ -245,12 +245,10 @@ function Builder({ onClose, onSaved, equipment = [] }) {
     () => selected.map((id) => LIBRARY_EXERCISES.find((exercise) => exercise.id === id)).filter(Boolean),
     [selected],
   );
-  const needle = query.trim().toLowerCase();
-  const list = useMemo(() => LIBRARY_EXERCISES.filter((exercise) => {
+  const list = useMemo(() => searchExercises(LIBRARY_EXERCISES.filter((exercise) => {
     if (!isExerciseEquipmentAvailable(exercise.id, equipment)) return false;
-    if (cat !== 'all' && exercise.category !== cat) return false;
-    return !needle || `${exercise.name} ${exercise.variation} ${exercise.difficulty}`.toLowerCase().includes(needle);
-  }), [cat, needle, equipment]);
+    return cat === 'all' || exercise.category === cat;
+  }), query), [cat, query, equipment]);
   const toggle = (id) => setSelected((current) => current.includes(id)
     ? current.filter((selectedId) => selectedId !== id)
     : [...current, id]);
@@ -362,7 +360,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search movements"
+                  placeholder="Name, muscle or equipment"
                   aria-label="Search movements to add"
                   className="w-full h-11 pl-9 pr-3 rounded-xl bg-background/60 border border-border text-sm focus:outline-none focus:border-foreground/30"
                 />

@@ -4,6 +4,27 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.4.0
+
+_14.12.2026_
+
+- **Übung hinzufügen neu:** Das Fenster zeigt Bilder und Zielvorgaben zu jeder Übung, Filter nach
+  Kategorie und deine zuletzt trainierten Übungen. Du wählst, ob die Übung direkt als Nächstes oder am
+  Ende kommt, und wie viele Sätze sie bekommt. Eine kurze Meldung bestätigt das Hinzufügen.
+- **Übung finden:** Die Suche verzeiht Schreibweisen („pullup“, „Pull-Up“) und versteht deutsche
+  Wörter („Klimmzug“, „Liegestütz“, „Bauch“), Muskeln und Geräte. Passende Namen stehen oben. Das gilt
+  auch im Routine-Builder.
+- **Übung tauschen:** Beim Tauschen schlägt die App zuerst Übungen mit dem gleichen Bewegungsmuster vor.
+- **Bearbeitungsmodus der Übersicht:** Er heißt jetzt „Workout bearbeiten“, lässt sich direkt in der
+  Übersicht über „Edit“ öffnen und mit „Done“ schließen. Pro Übung gibt es Hoch/Runter, Tauschen und
+  Entfernen (mit Rückfrage, wenn schon Sätze geloggt sind). Lange Übungsnamen werden nicht mehr
+  abgeschnitten.
+- Unter der Übersicht gibt es einen Knopf „Add exercise“.
+- **Behoben:** Wenn alle Sätze der aktuellen Übung erledigt waren, ließ sich keine neue Übung
+  hinzufügen. Der Hinweis zum Tauschen erscheint nicht mehr beim Hinzufügen.
+- Kleine Design-Details: Phasen im Trainingslast-Diagramm stehen ausgeschrieben unter ihren Wochen,
+  „Push/pull ratio“ ist sauber beschriftet, der Titel im Routine-Builder bricht nicht mehr um.
+
 ## 2.3.0
 
 _09.12.2026_

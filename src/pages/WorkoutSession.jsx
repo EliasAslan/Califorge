@@ -2,10 +2,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useNavigate } from 'react-router-dom';
 import {
   X, Info, Check, ChevronLeft, ChevronRight, Pause, Play, MoreVertical, Flag, Trash2,
-  StickyNote, ArrowLeftRight, Search, Plus, ListPlus, ArrowUpDown, Minus, Clock3, Weight,
+  StickyNote, ArrowLeftRight, Plus, ListPlus, ArrowUpDown, Minus, Clock3, Weight,
 } from 'lucide-react';
-import { categoryColor, getExercise, LIBRARY_EXERCISES, MODES } from '@/lib/programData';
-import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
+import { categoryColor, getExercise, MODES } from '@/lib/programData';
 import {
   getLastPerformance, formatLastPerformance, formatClock, getRepRecommendation, applyLoadToExerciseSets,
 } from '@/lib/trainingLogic';
@@ -23,6 +22,9 @@ import VariationSwitcher from '@/components/workout/VariationSwitcher';
 import RestState from '@/components/workout/RestState';
 import WheelSheet from '@/components/workout/WheelSheet';
 import ConsoleSheet from '@/components/workout/ConsoleSheet';
+import ExercisePickerSheet from '@/components/workout/ExercisePickerSheet';
+import ConfirmSheet from '@/components/ConfirmSheet';
+import { toast } from '@/components/ui/use-toast';
 import { triggerFeedback, playRestCountdownSound, playRestCompleteSound, vibrate } from '@/lib/workoutFeedback';
 import { withViewTransition } from '@/lib/viewTransition';
 
@@ -77,12 +79,13 @@ export default function WorkoutSession() {
   const [noteTarget, setNoteTarget] = useState(null);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
   const [pickerMode, setPickerMode] = useState('replace');
+  const [pickerTarget, setPickerTarget] = useState(null);
+  const [pendingRemove, setPendingRemove] = useState(null);
   const [reorderMode, setReorderMode] = useState(false);
   const [layoutBeforeReorder, setLayoutBeforeReorder] = useState(null);
   const [showOverviewRestAdjust, setShowOverviewRestAdjust] = useState(false);
   const overviewRestFiredRef = useRef(false);
   const overviewRestSecondRef = useRef(null);
-  const [exerciseQuery, setExerciseQuery] = useState('');
   const [, setIncrementTick] = useState(0);
   const [stageAnimate, setStageAnimate] = useState(false);
   const visualMode = loadSettings().workoutVisualMode || 'badge';
@@ -347,20 +350,20 @@ export default function WorkoutSession() {
     });
   };
 
-  const switchExercise = (targetId) => {
+  const switchExercise = (targetId, exerciseIndex = targetCursor.exerciseIndex) => {
     const definition = getExercise(targetId);
     if (!definition) return;
     triggerFeedback('selection');
     setMissingAt(null);
     setShowExercisePicker(false);
     setShowCue(false);
+    const isActive = exerciseIndex === targetCursor.exerciseIndex;
     setSession((prev) => {
       const next = structuredClone(prev);
-      const exerciseIndex = targetCursor.exerciseIndex;
       const exercise = next.exercises[exerciseIndex];
       if (!exercise || exercise.exerciseId === targetId) return prev;
 
-      stopExerciseClock(next, exerciseIndex);
+      if (isActive) stopExerciseClock(next, exerciseIndex);
       const completedSets = exercise.sets.filter((s) => s.completed);
       const pendingSets = exercise.sets.filter((s) => !s.completed);
       if (!pendingSets.length) return prev;
@@ -384,7 +387,7 @@ export default function WorkoutSession() {
         substitutedFrom: source.name,
         substitutedBy: undefined,
         durationMs: 0,
-        timingStartedAt: Date.now(),
+        timingStartedAt: isActive ? Date.now() : null,
         sets: sets.map((s) => ({
           ...s,
           targetReps: definition.targetReps ? [...definition.targetReps] : null,
@@ -401,6 +404,24 @@ export default function WorkoutSession() {
           completedAt: null,
         })),
       });
+
+      if (!isActive) {
+        // Swapping an exercise from the Overview editor leaves the one in
+        // progress (and a running rest) untouched.
+        if (completedSets.length) {
+          const completedEntry = { ...exercise, sets: completedSets, substitutedBy: definition.name };
+          next.exercises.splice(exerciseIndex, 1, completedEntry, makeReplacement(exercise, pendingSets));
+          const shift = (cursor) => (cursor && cursor.exerciseIndex > exerciseIndex
+            ? { ...cursor, exerciseIndex: cursor.exerciseIndex + 1 }
+            : cursor);
+          next.cursor = shift(next.cursor);
+          next.pendingNext = shift(next.pendingNext);
+        } else {
+          next.exercises[exerciseIndex] = makeReplacement(exercise, exercise.sets);
+        }
+        next.lastActivityAt = Date.now();
+        return next;
+      }
 
       if (completedSets.length) {
         const completedEntry = {
@@ -426,19 +447,19 @@ export default function WorkoutSession() {
     });
   };
 
-  const openExercisePicker = () => {
+  const openExercisePicker = (exerciseIndex = targetCursor.exerciseIndex) => {
     setPickerMode('replace');
+    setPickerTarget(Number.isInteger(exerciseIndex) ? exerciseIndex : targetCursor.exerciseIndex);
     setShowMenu(false);
     setShowCue(false);
-    setExerciseQuery('');
     setShowExercisePicker(true);
   };
 
   const openAddExercisePicker = () => {
     setPickerMode('add');
+    setPickerTarget(null);
     setShowMenu(false);
     setShowCue(false);
-    setExerciseQuery('');
     setShowExercisePicker(true);
   };
 
@@ -474,14 +495,18 @@ export default function WorkoutSession() {
     });
   };
 
-  const addExerciseToSession = (definition) => {
+  const addExerciseToSession = (definition, { placement = 'end', sets: requestedSets } = {}) => {
     if (!definition) return;
     triggerFeedback('selection');
     setShowExercisePicker(false);
+    toast({
+      title: `${definition.name} added`,
+      description: placement === 'next' ? 'Comes right after the current exercise.' : 'Added to the end of this workout.',
+    });
     setSession((prev) => {
       const next = structuredClone(prev);
       const now = Date.now();
-      const setCount = Math.max(1, Number(definition.sets) || 3);
+      const setCount = Math.max(1, Number(requestedSets) || Number(definition.sets) || 3);
       const sets = Array.from({ length: setCount }, (_, index) => ({
         id: `added_${now}_${index}`,
         index,
@@ -498,7 +523,11 @@ export default function WorkoutSession() {
         skipped: false,
         completedAt: null,
       }));
-      next.exercises.push({
+      const anchor = prev.phase === 'rest' && prev.pendingNext ? prev.pendingNext : prev.cursor;
+      const insertAt = placement === 'next'
+        ? Math.min(next.exercises.length, (anchor?.exerciseIndex ?? -1) + 1)
+        : next.exercises.length;
+      next.exercises.splice(insertAt, 0, {
         exerciseId: definition.id,
         originalId: definition.id,
         plannedExerciseId: null,
@@ -518,15 +547,81 @@ export default function WorkoutSession() {
         timingStartedAt: null,
         sets,
       });
-      // Append without interrupting the exercise currently in progress.
+      // Insert without interrupting the exercise currently in progress.
+      const shift = (cursor) => (cursor && cursor.exerciseIndex >= insertAt
+        ? { ...cursor, exerciseIndex: cursor.exerciseIndex + 1 }
+        : cursor);
+      next.cursor = shift(next.cursor);
+      next.pendingNext = shift(next.pendingNext);
       next.lastActivityAt = now;
       return next;
     });
   };
 
-  const handleExercisePick = (exercise) => {
-    if (pickerMode === 'add') addExerciseToSession(exercise);
-    else switchExercise(exercise.id);
+  // Drop a whole exercise from the running workout (Overview editor).
+  const removeExerciseAt = (exerciseIndex) => {
+    setPendingRemove(null);
+    triggerFeedback('selection');
+    setMissingAt(null);
+    setSession((prev) => {
+      if (!prev.exercises[exerciseIndex] || prev.exercises.length <= 1) return prev;
+      const next = structuredClone(prev);
+      const activeIndex = next.cursor?.exerciseIndex ?? 0;
+      const wasActive = activeIndex === exerciseIndex;
+      if (wasActive && !next.paused) stopExerciseClock(next, exerciseIndex);
+      next.exercises.splice(exerciseIndex, 1);
+
+      const firstOpenFrom = (start) => {
+        for (let offset = 0; offset < next.exercises.length; offset += 1) {
+          const e = (start + offset) % next.exercises.length;
+          const s = next.exercises[e].sets.findIndex((item) => !item.completed);
+          if (s >= 0) return { exerciseIndex: e, setIndex: s };
+        }
+        const last = next.exercises.length - 1;
+        return { exerciseIndex: last, setIndex: Math.max(0, next.exercises[last].sets.length - 1) };
+      };
+      const remap = (cursor) => {
+        if (!cursor) return cursor;
+        if (cursor.exerciseIndex > exerciseIndex) return { ...cursor, exerciseIndex: cursor.exerciseIndex - 1 };
+        if (cursor.exerciseIndex === exerciseIndex) return firstOpenFrom(Math.min(exerciseIndex, next.exercises.length - 1));
+        return cursor;
+      };
+      next.cursor = remap(next.cursor);
+      next.pendingNext = remap(next.pendingNext);
+      if (wasActive) {
+        next.phase = 'work';
+        next.restEndsAt = null;
+        next.pendingNext = null;
+        if (!next.paused) startExerciseClock(next, next.cursor.exerciseIndex);
+      }
+      next.lastActivityAt = Date.now();
+      return next;
+    });
+  };
+
+  const requestRemoveExercise = (exerciseIndex) => {
+    const exercise = session.exercises[exerciseIndex];
+    if (!exercise || session.exercises.length <= 1) return;
+    const logged = exercise.sets.filter((item) => item.completed && !item.skipped).length;
+    if (logged > 0) {
+      setPendingRemove({ exerciseIndex, name: exercise.name, logged });
+      return;
+    }
+    removeExerciseAt(exerciseIndex);
+  };
+
+  const toggleEditMode = () => {
+    triggerFeedback('selection');
+    if (reorderMode) {
+      setReorderMode(false);
+      if (layoutBeforeReorder) setLayout(layoutBeforeReorder);
+      setLayoutBeforeReorder(null);
+    } else {
+      setLayoutBeforeReorder(layout);
+      setLayout('list');
+      setReorderMode(true);
+    }
+    setShowMenu(false);
   };
 
   const addSetAt = (exerciseIndex) => {
@@ -603,17 +698,6 @@ export default function WorkoutSession() {
       return next;
     });
   };
-
-  const matchingExercises = LIBRARY_EXERCISES
-    .filter((exercise) => isExerciseEquipmentAvailable(exercise.id, availableEquipment))
-    .filter((exercise) => {
-      const query = exerciseQuery.trim().toLowerCase();
-      if (!query) return true;
-      return [exercise.name, exercise.variation, exercise.category, ...(exercise.equipment || [])]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query));
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
 
   const togglePause = () => {
     triggerFeedback('confirm');
@@ -1099,7 +1183,7 @@ export default function WorkoutSession() {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={openExercisePicker}
+                  onClick={() => openExercisePicker()}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
                 >
                   <ArrowLeftRight size={14} /> Change exercise
@@ -1115,21 +1199,10 @@ export default function WorkoutSession() {
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    if (reorderMode) {
-                      setReorderMode(false);
-                      if (layoutBeforeReorder) setLayout(layoutBeforeReorder);
-                      setLayoutBeforeReorder(null);
-                    } else {
-                      setLayoutBeforeReorder(layout);
-                      setLayout('list');
-                      setReorderMode(true);
-                    }
-                    setShowMenu(false);
-                  }}
+                  onClick={toggleEditMode}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
                 >
-                  <ArrowUpDown size={14} /> {reorderMode ? 'Done reordering' : 'Reorder exercises'}
+                  <ArrowUpDown size={14} /> {reorderMode ? 'Done editing' : 'Edit workout'}
                 </button>
                 <button
                   type="button"
@@ -1226,6 +1299,9 @@ export default function WorkoutSession() {
       </div>
     </div>
   );
+
+  const pickerIndex = pickerTarget != null && session.exercises[pickerTarget] ? pickerTarget : targetCursor.exerciseIndex;
+  const pickerExercise = session.exercises[pickerIndex];
 
   const sheets = (
     <>
@@ -1379,7 +1455,7 @@ export default function WorkoutSession() {
                   />
                   <button
                     type="button"
-                    onClick={openExercisePicker}
+                    onClick={() => openExercisePicker()}
                     disabled={!cur.sets.some((s) => !s.completed)}
                     className="group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-35"
                   >
@@ -1394,58 +1470,31 @@ export default function WorkoutSession() {
         );
       })()}
 
-      <ConsoleSheet
+      <ExercisePickerSheet
         open={showExercisePicker}
         onOpenChange={setShowExercisePicker}
-        title={pickerMode === 'add' ? 'Add exercise' : 'Change exercise'}
-        description={pickerMode === 'add' ? 'Add a movement to the end of this workout' : 'Choose an exercise for the remaining sets'}
-      >
-        <div className="space-y-3 pb-2">
-          <p className="text-[11px] leading-relaxed text-[var(--console-steel)]">
-            Completed sets stay attached to the exercise you actually performed. Remaining sets move to the new exercise and are tracked separately.
-          </p>
-          <div className="relative">
-            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--console-steel)]" />
-            <input
-              type="search"
-              value={exerciseQuery}
-              onChange={(event) => setExerciseQuery(event.target.value)}
-              placeholder="Search exercises or equipment"
-              className="h-11 w-full rounded-xl border border-[var(--console-line)] bg-transparent pl-9 pr-3 text-[13px] text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
-            />
-          </div>
-          {!cur.sets.some((s) => !s.completed) && (
-            <p className="rounded-lg bg-[var(--console-surface-2)] p-3 text-[12px] text-[var(--console-steel)]">
-              All sets for this exercise are already completed. Choose the next exercise instead.
-            </p>
-          )}
-          <div className="max-h-[48dvh] space-y-1 overflow-y-auto">
-            {matchingExercises.map((exercise) => {
-              const isCurrent = exercise.id === cur.exerciseId;
-              return (
-                <button
-                  key={exercise.id}
-                  type="button"
-                  disabled={isCurrent || !cur.sets.some((s) => !s.completed)}
-                  onClick={() => handleExercisePick(exercise)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-3 text-left transition-colors hover:border-[var(--console-line)] hover:bg-[var(--console-surface-2)] disabled:cursor-default disabled:opacity-45"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold text-[var(--console-chalk)]">{exercise.name}</span>
-                    <span className="mt-0.5 block truncate text-[10px] text-[var(--console-steel)]">
-                      {exercise.variation} · {exercise.category} · {exercise.difficulty || 'General'}
-                    </span>
-                  </span>
-                  {isCurrent && <span className="text-[10px] font-semibold text-[var(--console-steel)]">Current</span>}
-                </button>
-              );
-            })}
-            {matchingExercises.length === 0 && (
-              <p className="py-8 text-center text-[12px] text-[var(--console-steel)]">No matching exercises.</p>
-            )}
-          </div>
-        </div>
-      </ConsoleSheet>
+        mode={pickerMode}
+        target={pickerMode === 'replace' ? pickerExercise : null}
+        canReplace={!!pickerExercise?.sets.some((s) => !s.completed)}
+        sessionExercises={session.exercises}
+        sessions={sessions}
+        equipment={availableEquipment}
+        onReplace={(exercise) => switchExercise(exercise.id, pickerIndex)}
+        onAdd={addExerciseToSession}
+      />
+
+      <ConfirmSheet
+        open={Boolean(pendingRemove)}
+        title={pendingRemove ? `Remove ${pendingRemove.name}?` : 'Remove exercise?'}
+        description={pendingRemove
+          ? `${pendingRemove.logged} logged ${pendingRemove.logged === 1 ? 'set' : 'sets'} of this exercise will not be saved with the workout.`
+          : ''}
+        confirmLabel="Remove exercise"
+        cancelLabel="Keep it"
+        destructive
+        onCancel={() => setPendingRemove(null)}
+        onConfirm={() => pendingRemove && removeExerciseAt(pendingRemove.exerciseIndex)}
+      />
 
       <ConsoleSheet
         open={showNote}
@@ -1588,6 +1637,10 @@ export default function WorkoutSession() {
             onMoveExercise={moveExerciseInSession}
             onAddSet={addSetAt}
             onRemoveSet={removeSetAt}
+            onToggleEdit={toggleEditMode}
+            onSwapExercise={openExercisePicker}
+            onRemoveExercise={requestRemoveExercise}
+            onAddExercise={openAddExercisePicker}
             togglePause={togglePause}
             renderTopBar={renderTopBar}
             missingAt={missingAt}

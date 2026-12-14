@@ -195,10 +195,23 @@ export default function TrainingLoadChart({
       </div>
 
       {showPhaseBands && (
-        <div className="mt-2.5 grid grid-cols-8 gap-2.5 border-t border-border/60 pt-2 text-center">
-          {items.map((item) => (
-            <span key={item.week} className="truncate text-[9.5px] font-medium capitalize text-muted-foreground">
-              {item.phase ? item.phase.slice(0, 4) : ''}
+        <div className="mt-2.5 grid grid-cols-8 gap-x-2.5 pt-1 text-center">
+          {/* Consecutive weeks of the same phase share one band with the full name. */}
+          {items.reduce((groups, item) => {
+            const last = groups[groups.length - 1];
+            if (last && last.phase === item.phase) last.span += 1;
+            else groups.push({ phase: item.phase, week: item.week, span: 1 });
+            return groups;
+          }, []).map((group) => (
+            <span
+              key={group.week}
+              style={{ gridColumn: `span ${group.span} / span ${group.span}` }}
+              className={`min-w-0 border-t border-border pt-1.5 text-[9.5px] font-medium capitalize text-muted-foreground ${
+                group.span > 1 ? 'truncate' : 'overflow-visible whitespace-nowrap'
+              }`}
+              title={group.phase}
+            >
+              {group.phase || ''}
             </span>
           ))}
         </div>

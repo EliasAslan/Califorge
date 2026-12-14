@@ -113,7 +113,7 @@ export default function MuscleBalanceDetail() {
           <div className="min-w-0">
             <div className="flex items-baseline justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-muted-foreground">Push : Pull ratio</p>
+                <p className="text-xs font-medium text-muted-foreground">Push/pull ratio</p>
                 <p className="mt-1 text-[2.2rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
                   {insights.pushSets + insights.pullSets > 0
                     ? (insights.ratio == null ? `${insights.pushSets}:0` : `${insights.ratio.toFixed(2)} : 1`)

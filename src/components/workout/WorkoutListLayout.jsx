@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Pause, Play, ArrowUp, ArrowDown, Plus, Trash2, Info, Minus, Flag, StickyNote } from 'lucide-react';
+import {
+  Check, Pause, Play, ArrowUp, ArrowDown, Plus, Trash2, Info, Minus, Flag, StickyNote, ArrowLeftRight, Pencil, ListPlus,
+} from 'lucide-react';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import SetInputs, { missingFields, EffortRow } from '@/components/workout/SetInputs';
 import { getExercise, categoryColor } from '@/lib/programData';
@@ -30,7 +32,7 @@ function shortTarget(def) {
   const range = (t) => (t[0] === t[1] ? `${t[0]}` : `${t[0]}–${t[1]}`);
   if (def.targetSec) return `${range(def.targetSec)}s`;
   if (def.targetReps) return range(def.targetReps);
-  if (def.durationMin) return `${def.durationMin} min`;
+  if (def.durationMin) return `${def.durationMin}′`;
   return '—';
 }
 
@@ -58,6 +60,10 @@ export default function WorkoutListLayout({
   onMoveExercise,
   onAddSet,
   onRemoveSet,
+  onToggleEdit,
+  onSwapExercise,
+  onRemoveExercise,
+  onAddExercise,
   togglePause,
   renderTopBar,
   missingAt,
@@ -104,6 +110,31 @@ export default function WorkoutListLayout({
 
       <div className={`console-stage ${animate ? 'console-stage-enter' : ''}`}>
         <div className="min-h-0 flex-1 overflow-y-auto pt-2 pb-4">
+          {reorderMode ? (
+            <div className="console-edit-banner" role="status">
+              <Pencil size={14} className="shrink-0 text-[var(--console-steel)]" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-bold text-[var(--console-chalk)]">Editing workout</p>
+                <p className="truncate text-[11px] text-[var(--console-steel)]">Move, swap or remove exercises and sets</p>
+              </div>
+              <button type="button" onClick={onToggleEdit} className="console-primary console-primary-compact">
+                <Check size={14} strokeWidth={2.6} /> Done
+              </button>
+            </div>
+          ) : onToggleEdit && !paused && (
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-[11px] font-semibold text-[var(--console-steel)]">
+                {session.exercises.length} {session.exercises.length === 1 ? 'exercise' : 'exercises'}
+              </span>
+              <button
+                type="button"
+                onClick={onToggleEdit}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-surface)] hover:text-[var(--console-chalk)]"
+              >
+                <Pencil size={13} /> Edit
+              </button>
+            </div>
+          )}
 
           {session.exercises.map((exercise, exerciseIndex) => {
             const definition = getExercise(exercise.exerciseId);
@@ -116,7 +147,7 @@ export default function WorkoutListLayout({
             return (
               <section
                 key={`${exercise.exerciseId}-${exerciseIndex}`}
-                className="console-list-exercise"
+                className={`console-list-exercise ${reorderMode ? 'is-editing' : ''}`}
               >
                 <div className="console-list-exercise-head">
                   <button
@@ -174,32 +205,54 @@ export default function WorkoutListLayout({
                     <span className="console-list-exercise-count">
                       {completed}/{exercise.sets.length}
                     </span>
-                    {reorderMode && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Move ${exercise.name} up`}
-                          title="Move up"
-                          disabled={exerciseIndex === 0}
-                          onClick={() => onMoveExercise?.(exerciseIndex, -1)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--console-line)] text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-25"
-                        >
-                          <ArrowUp size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Move ${exercise.name} down`}
-                          title="Move down"
-                          disabled={exerciseIndex === session.exercises.length - 1}
-                          onClick={() => onMoveExercise?.(exerciseIndex, 1)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--console-line)] text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-25"
-                        >
-                          <ArrowDown size={15} />
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </div>
+
+                {reorderMode && (
+                  <div className="console-edit-tools">
+                    <button
+                      type="button"
+                      aria-label={`Move ${exercise.name} up`}
+                      title="Move up"
+                      disabled={exerciseIndex === 0}
+                      onClick={() => onMoveExercise?.(exerciseIndex, -1)}
+                      className="console-edit-tool is-icon"
+                    >
+                      <ArrowUp size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${exercise.name} down`}
+                      title="Move down"
+                      disabled={exerciseIndex === session.exercises.length - 1}
+                      onClick={() => onMoveExercise?.(exerciseIndex, 1)}
+                      className="console-edit-tool is-icon"
+                    >
+                      <ArrowDown size={15} />
+                    </button>
+                    {onSwapExercise && (
+                      <button
+                        type="button"
+                        disabled={!exercise.sets.some((s) => !s.completed)}
+                        onClick={() => onSwapExercise(exerciseIndex)}
+                        className="console-edit-tool"
+                      >
+                        <ArrowLeftRight size={13} /> Swap
+                      </button>
+                    )}
+                    {onRemoveExercise && (
+                      <button
+                        type="button"
+                        disabled={session.exercises.length <= 1}
+                        onClick={() => onRemoveExercise(exerciseIndex)}
+                        className="console-edit-tool is-danger ml-auto"
+                        aria-label={`Remove ${exercise.name} from this workout`}
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <div className="console-set-table" role="table" aria-label={`${exercise.name} sets`}>
                   <div className="console-set-head" role="row">
@@ -362,6 +415,12 @@ export default function WorkoutListLayout({
               </section>
             );
           })}
+
+          {!paused && onAddExercise && (
+            <button type="button" onClick={onAddExercise} className="console-add-exercise">
+              <ListPlus size={16} /> Add exercise
+            </button>
+          )}
         </div>
 
         {showRestBar && (

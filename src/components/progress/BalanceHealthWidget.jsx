@@ -112,7 +112,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
           ) : (
             <div className="flex items-baseline justify-between gap-2">
               <div>
-                <p className="text-[11px] font-medium text-muted-foreground">Push : Pull ratio</p>
+                <p className="text-[11px] font-medium text-muted-foreground">Push/pull ratio</p>
                 <p className="mt-1 text-[1.85rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums text-foreground">
                   {ratioText}
                 </p>
