@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   X, Info, Check, ChevronLeft, ChevronRight, Pause, Play, MoreVertical, Flag, Trash2,
@@ -6,8 +6,9 @@ import {
 } from 'lucide-react';
 import { categoryColor, getExercise, MODES } from '@/lib/programData';
 import {
-  getLastPerformance, formatLastPerformance, formatClock, getRepRecommendation, applyLoadToExerciseSets,
+  getLastPerformance, formatLastPerformance, formatClock, applyLoadToExerciseSets,
 } from '@/lib/trainingLogic';
+import { getCoachAdvice, buildAthleteProfile, applyCoachAdjustments } from '@/lib/coach';
 import {
   loadActiveSession, saveActiveSession, clearActiveSession, loadWorkoutLayout, saveWorkoutLayout,
   loadExerciseIncrement, saveExerciseIncrement, clearWarmupProgress, loadSettings, STALE_MS, AWAY_MS, getSessionElapsedMs,
@@ -92,6 +93,8 @@ export default function WorkoutSession() {
   const stageMountedRef = useRef(false);
   const isRestPhase = session?.phase === 'rest';
   const { data: sessions = [] } = useSessions();
+  // What the coach knows about the athlete overall; recomputed only when history changes.
+  const athlete = useMemo(() => buildAthleteProfile(sessions), [sessions]);
   const availableEquipment = loadSettings().equipment || [];
   useConsoleChrome();
 
@@ -293,9 +296,19 @@ export default function WorkoutSession() {
   const watermarkLayout = getWatermarkLayout(activeVisualId);
   const lastPerfData = getLastPerformance(cur.exerciseId, sessions);
   const lastPerf = lastPerfData ? formatLastPerformance(lastPerfData.sets, lastPerfData.type) : null;
-  const rec = getRepRecommendation(cur.exerciseId, sessions, session.week, session.programId, {
-    level: set?.progression || cur.progression || null,
+  const rec = getCoachAdvice({
+    entry: cur,
+    setIndex: targetCursor.setIndex,
+    sessions,
+    week: session.week,
+    programId: session.programId,
+    athlete,
   });
+  const applyCoach = (exerciseIndex, advice) => {
+    if (paused || !advice?.adjust) return;
+    triggerFeedback('confirm');
+    setSession((prev) => applyCoachAdjustments(prev, exerciseIndex, advice.adjust));
+  };
   const hasLevels = !!exDef?.progressionLevels?.length;
   const nextLoad = rec?.weight != null ? `+${rec.weight} kg` : null;
 
@@ -904,8 +917,13 @@ export default function WorkoutSession() {
   const sheetField = sheet?.field;
   const sheetLast = sheetExercise ? getLastPerformance(sheetExercise.exerciseId, sessions) : null;
   const sheetRecommendation = sheetExercise
-    ? getRepRecommendation(sheetExercise.exerciseId, sessions, session.week, session.programId, {
-        level: sheetSet?.progression || sheetExercise.progression || null,
+    ? getCoachAdvice({
+        entry: sheetExercise,
+        setIndex: sheet?.setIndex ?? 0,
+        sessions,
+        week: session.week,
+        programId: session.programId,
+        athlete,
       })
     : null;
   // The wheel opens on this set's recommended target when there is one.
@@ -918,7 +936,7 @@ export default function WorkoutSession() {
   const sheetWeightSeed = currentExerciseWeight ?? suggestedWeight ?? previousSessionWeight ?? 0;
   const sheetSeed = sheetField === 'weight'
     ? sheetWeightSeed
-    : (sheetField === 'reps' ? sheetSet?.suggestedReps : null)
+    : (sheetField === 'reps' ? sheetSet?.suggestedReps : sheetSet?.suggestedSec)
       ?? recommendedTarget
       ?? (sheetField === 'reps' ? first(sheetSet?.targetReps) : first(sheetSet?.targetSec) ?? first(sheetSet?.holdSec))
       ?? 0;
@@ -960,7 +978,7 @@ export default function WorkoutSession() {
     if (sheet.field !== 'weight') {
       updateAt(sheet.exerciseIndex, sheet.setIndex, {
         [FIELD_KEY[sheet.field]]: value,
-        ...(sheet.field === 'reps' ? { suggestedReps: null } : {}),
+        ...(sheet.field === 'reps' ? { suggestedReps: null } : { suggestedSec: null }),
       });
       return;
     }
@@ -1408,6 +1426,26 @@ export default function WorkoutSession() {
                     )}
                   </div>
                   <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{cueRec.text}</p>
+                  {cueRec.note && (
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--console-steel)]">{cueRec.note}</p>
+                  )}
+                  {cueRec.reasons?.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1" aria-label="Why the coach suggests this">
+                      {cueRec.reasons.map((reason) => (
+                        <span key={reason} className="coach-reason">{reason}</span>
+                      ))}
+                    </div>
+                  )}
+                  {cueRec.adjust && (
+                    <button
+                      type="button"
+                      onClick={() => applyCoach(cueIdx, cueRec)}
+                      className="apex-press mt-2.5 mr-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--console-chalk)] px-3 py-1.5 text-[11px] font-bold text-[var(--console-bg)]"
+                    >
+                      <Check size={12} />
+                      Apply to remaining sets
+                    </button>
+                  )}
                   {(cueRec.nextExerciseId || cueRec.prevExerciseId) && (
                     <button
                       type="button"
@@ -1570,6 +1608,7 @@ export default function WorkoutSession() {
       const lastSlot = lastPerfData?.sets?.[targetCursor.setIndex]?.actualReps ?? lastPerfData?.sets?.[0]?.actualReps;
       return Number.isFinite(lastSlot) ? lastSlot : null;
     }
+    if (Number.isFinite(set.suggestedSec)) return set.suggestedSec;
     const priorSet = cur.sets.slice(0, targetCursor.setIndex).reverse().find((s) => s.completed && !s.skipped && Number.isFinite(s.actualSec));
     if (priorSet) return priorSet.actualSec;
     const lastSlot = lastPerfData?.sets?.[targetCursor.setIndex]?.actualSec ?? lastPerfData?.sets?.[0]?.actualSec;
@@ -1583,12 +1622,12 @@ export default function WorkoutSession() {
     const currentVal = set[key];
     const fallbackSeed = field === 'reps'
       ? (set.suggestedReps ?? first(set.targetReps) ?? 0)
-      : (first(set.targetSec) ?? first(set.holdSec) ?? 0);
+      : (set.suggestedSec ?? first(set.targetSec) ?? first(set.holdSec) ?? 0);
     const base = currentVal != null ? currentVal : Math.max(0, fallbackSeed - delta);
     const nextVal = Math.max(0, Math.min(FIELD_MAX[field], Number((base + delta).toFixed(2))));
     update({
       [key]: nextVal,
-      ...(field === 'reps' ? { suggestedReps: null } : {}),
+      ...(field === 'reps' ? { suggestedReps: null } : { suggestedSec: null }),
     });
   };
 
@@ -1597,7 +1636,7 @@ export default function WorkoutSession() {
     triggerFeedback('selection');
     update({
       [FIELD_KEY[field]]: val,
-      ...(field === 'reps' ? { suggestedReps: null } : {}),
+      ...(field === 'reps' ? { suggestedReps: null } : { suggestedSec: null }),
     });
   };
 
@@ -1841,7 +1880,20 @@ export default function WorkoutSession() {
                   aria-hidden="true"
                   style={rec.grade ? { color: `var(--grade-${rec.grade})` } : undefined}
                 />
-                <span className="flex-1">{rec.text}</span>
+                <span className="flex-1">
+                  {rec.text}
+                  {rec.note && <span className="console-tools-coach-note">{rec.note}</span>}
+                </span>
+                {rec.adjust && (
+                  <button
+                    type="button"
+                    onClick={() => applyCoach(targetCursor.exerciseIndex, rec)}
+                    aria-label="Apply the coach's adjustments to the remaining sets"
+                    className="apex-press shrink-0 rounded-lg bg-[var(--console-chalk)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--console-bg)]"
+                  >
+                    Apply
+                  </button>
+                )}
                 {(rec.nextExerciseId || rec.prevExerciseId) && (
                   <button
                     type="button"

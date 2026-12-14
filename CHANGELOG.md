@@ -4,6 +4,23 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.5.0
+
+_14.12.2026_
+
+- **Persönlicher Coach:** Der Coach lernt dich aus deinen eigenen Trainings kennen. Er erkennt, wie
+  schnell du dich bei jeder Übung steigerst, wie stark deine Leistung über die Sätze abfällt, wie
+  anstrengend sich deine Sätze anfühlen und wann du festhängst, und passt Ziele, Gewicht, Pause und
+  Stufe daran an.
+- **Coach reagiert live:** Nach jedem Satz passt der Coach die restlichen Sätze an. Zu schwer gewesen?
+  Weniger Wiederholungen und längere Pause. Zu leicht? Höhere Ziele oder mehr Gewicht. Bei
+  Handgelenk-, Ellbogen- oder Schulterbeschwerden schlägt er eine leichtere Stufe vor.
+- **Mit einem Tipp übernehmen:** „Apply“ trägt die Vorschläge des Coachs in die offenen Sätze ein.
+  Eine Pause, die dauerhaft zu dir passt, merkt sich die App fürs nächste Training.
+- **Warum?** Der Coach zeigt kurz, worauf sein Vorschlag beruht, zum Beispiel „You progress fast here“.
+- **Nach dem Training:** Neue Frage „How did it feel?“ (zu leicht, genau richtig, zu schwer) und eine
+  Übersicht „Coach · next time“ mit neuen Bestwerten und dem Plan fürs nächste Mal.
+
 ## 2.4.0
 
 _14.12.2026_

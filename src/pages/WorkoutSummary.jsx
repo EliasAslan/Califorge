@@ -12,6 +12,7 @@ import useConsoleChrome from '@/hooks/useConsoleChrome';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import WeightWheelSheet from '@/components/workout/WeightWheelSheet';
 import { withViewTransition } from '@/lib/viewTransition';
+import { FEEL_OPTIONS, getCoachDebrief, describeAthlete } from '@/lib/coach';
 
 function resultLine(sets, type) {
   const reps = sets.map((set) => set.actualReps ?? 0);
@@ -40,6 +41,7 @@ export default function WorkoutSummary() {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+  const [feel, setFeel] = useState(null);
   const [weightSheetOpen, setWeightSheetOpen] = useState(false);
   const [weightLogged, setWeightLogged] = useState(false);
   const [finisherDismissed, setFinisherDismissed] = useState(false);
@@ -144,6 +146,9 @@ export default function WorkoutSummary() {
     withViewTransition(() => navigate('/workout'), 'console-out');
   };
 
+  const debrief = getCoachDebrief(session, sessions);
+  const athleteLine = describeAthlete(debrief.athlete);
+
   const handleSave = async () => {
     if (saved) {
       navigate('/');
@@ -162,6 +167,7 @@ export default function WorkoutSummary() {
       mode: session.mode || 'full',
       timeBudgetMin: session.timeBudgetMin || null,
       note: note || '',
+      feel: feel || null,
       startedAt: session.startedAt,
       finishedAt: session.finishedAt,
       durationSec: Math.round(activeMs / 1000),
@@ -325,6 +331,52 @@ export default function WorkoutSummary() {
               </p>
             )}
           </div>
+
+          <section aria-label="Coach" className="mt-10">
+            <p className="text-[11px] font-semibold text-[var(--console-steel)]">How did it feel?</p>
+            <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="How did the workout feel">
+              {FEEL_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={feel === option.id}
+                  disabled={saving || saved}
+                  onClick={() => setFeel(feel === option.id ? null : option.id)}
+                  className={`h-10 rounded-xl border text-[12px] font-semibold transition-colors ${
+                    feel === option.id
+                      ? 'border-[var(--console-chalk)] bg-[var(--console-chalk)] text-[var(--console-bg)]'
+                      : 'border-[var(--console-line)] text-[var(--console-steel)] hover:text-[var(--console-chalk)]'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-[10.5px] text-[var(--console-steel)]">The coach uses this to set your next targets.</p>
+
+            {debrief.items.length > 0 && (
+              <div className="mt-7">
+                <p className="text-[11px] font-semibold text-[var(--console-steel)]">Coach · next time</p>
+                <ul className="mt-2 divide-y divide-[var(--console-line)] border-y border-[var(--console-line)]">
+                  {debrief.items.map((item) => (
+                    <li key={item.exerciseId} className="py-3">
+                      <p className="text-[12.5px] font-semibold text-[var(--console-chalk)]">{item.name}</p>
+                      {item.learned && (
+                        <p className="mt-0.5 text-[11.5px] font-semibold text-[var(--console-chalk)]">{item.learned}</p>
+                      )}
+                      {item.next && (
+                        <p className="mt-0.5 text-[12px] leading-snug text-[var(--console-steel)]">{item.next}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {athleteLine && (
+                  <p className="mt-2.5 text-[11px] leading-snug text-[var(--console-steel)]">{athleteLine}</p>
+                )}
+              </div>
+            )}
+          </section>
 
           <div className="mt-10">
             <label

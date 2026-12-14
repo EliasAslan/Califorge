@@ -188,6 +188,7 @@ export const DEFAULT_SETTINGS = {
   activeProgram: 'skill',
   workoutVisualMode: 'badge',
   enjoyment: {}, // { [exerciseId]: 1–5 }
+  coachRest: {}, // { [exerciseId]: seconds } rest the coach learned per exercise
 };
 
 // Local day key ("2026-11-08") of the last session reminder that fired, so
