@@ -95,6 +95,11 @@ const modeSetCount = (ex, mode, deload) => {
   return n;
 };
 
+const personalRestSec = (ex) => {
+  const value = Number(loadSettings().coachRest?.[ex.id]);
+  return Number.isFinite(value) && value > 0 ? value : null;
+};
+
 // ── Build a single exercise entry (shared by scheduled + custom sessions) ────
 const buildExerciseEntry = (exId, mode, deload, timeBudgetMin = null, options = {}) => {
   const ex = getExercise(exId);
@@ -132,7 +137,8 @@ const buildExerciseEntry = (exId, mode, deload, timeBudgetMin = null, options = 
     durationMin: (ex.type === 'skill' || ex.type === 'prehab') && timeBudgetMin && parseMin(ex.durationMin) > Number(timeBudgetMin)
       ? String(Math.floor(Number(timeBudgetMin)))
       : (ex.durationMin || null),
-    restSec: ex.restSec || null,
+    // Rest the coach learned for this athlete wins over the program default.
+    restSec: personalRestSec(ex) || ex.restSec || null,
     rpe: ex.rpe || null,
     rir: ex.rir || null,
     progression: null,

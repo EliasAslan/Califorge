@@ -900,6 +900,19 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.22) * 0.
   font-size: 11px;
   line-height: 1.4;
 }
+.console-tools-coach-note {
+  display: block;
+  margin-top: 2px;
+  opacity: 0.8;
+}
+.coach-reason {
+  border: 1px solid var(--console-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  color: var(--console-steel);
+  font-size: 10px;
+  font-weight: 600;
+}
 .console-tools-coach svg {
   flex: 0 0 auto;
   margin-top: 1px;
