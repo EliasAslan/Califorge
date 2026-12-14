@@ -1,0 +1,165 @@
+# Califorge: Änderungen
+
+Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ_`), das Neueste
+oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
+`package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
+
+## 2.3.0
+
+_09.12.2026_
+
+- **Trainings löschen:** Ein Training lässt sich im Verlauf öffnen und mit Rückfrage löschen. Der
+  Fortschritt rechnet danach ohne dieses Training weiter.
+- **Routine-Builder:** Die Seite zum Bauen eigener Workouts ist aufgeräumt, mit gespeicherten
+  Routinen oben und der Übungsbibliothek mit Suche darunter. Löschen fragt vorher nach.
+- **Sichere Rückfragen:** Neuen 8-Wochen-Zyklus starten, Backup einspielen und alle Daten löschen
+  fragen jetzt in einem eigenen Fenster nach, bevor etwas passiert.
+- Die Übungsbilder bekommen eine leichte Atem-Animation und Schattierung, die Muskelkarte ist neu
+  gezeichnet.
+- Die Fehlerseite (404) hat ein klareres Layout mit Knopf zurück.
+
+## 2.2.0
+
+_09.12.2026_
+
+- **Neue Übungsbilder:** Jede Übung hat ein eigenes Piktogramm im Silhouetten-Stil.
+- **Mehr Fortschritt:** Neue Widgets für Anwesenheit der letzten 14 Wochen (Heatmap), Trainingslast,
+  Körpergewicht als Flächendiagramm, Muskelbalance und eine Muskelkarte des Körpers.
+- Detailseiten für Woche, Phase, Rekorde, Skill-Tree, Gewohnheiten und Gewicht überarbeitet.
+- Übungen lassen sich jetzt auch direkt über ihre Adresse öffnen.
+- Trainingslogik erweitert und mit mehr automatischen Tests abgesichert, unter anderem gegen doppelte
+  Übungen in der Bibliothek.
+
+## 2.1.0
+
+_08.12.2026_
+
+- **Eigene Progressions-Übungen:** Front Lever, Planche, Handstand, HSPU und L-Sit haben jetzt
+  getrennte Stufen als eigene Übungen. Beim Wechseln zeigt die App die ganze Progressions-Familie.
+- **Skill-Tree und Rekorde** neu gestaltet, mit Rangliste der besten Leistungen.
+- **Vibration einstellbar:** In den Einstellungen wählst du die Stärke der Vibration oder schaltest
+  sie aus, mit Vorschau beim Antippen.
+- Die Zahlenauswahl reagiert mit feinerem Feedback.
+
+## 2.0.1
+
+_07.12.2026_
+
+- Im Workout-Fokus stehen keine doppelten Angaben mehr.
+
+## 2.0.0
+
+_07.12.2026_
+
+- **Neues Design:** Ruhiges Graphit als dunkles Design und ein neutrales helles Design. Tab-Leiste,
+  Einstellungen (als gruppierte Listen) und Fortschritts-Widgets sehen jetzt einheitlich aus.
+- **Startseite neu gebaut:** Die Session-Karte zeigt Dauer und «Fertig um» und teilt die Zeit in
+  Aufwärmen, Workout und Cooldown. Wählbar sind 15, 30, 45 oder 60 Minuten.
+- **Workout:** Satz-Punkte im geführten Modus, eine Satz-Tabelle in der Übersicht und die
+  Zahlenauswahl mit ausgerichteter Markierung.
+- **Persönliches Tempo:** Die App lernt aus der Zeit zwischen deinen Sätzen, wie lange jede Übung
+  bei dir dauert. Die gewählte Zeit deckt Aufwärmen, Workout und Cooldown ab, «Fertig um» rechnet
+  live mit den offenen Sätzen.
+- **Bessere Wiederholungs-Empfehlung** (doppelte Progression pro Stufe). Rekorde zählen erst die
+  Last, dann die Wiederholungen.
+- Korrigiert: Aufwärmen wurde als erledigt angezeigt, «Last 0» bei Skill-Blöcken, Startwert beim
+  Halte-Rad.
+- Neues README mit Bildern.
+
+## 1.6.1
+
+_09.11.2026_
+
+- Eine Test-Erinnerung unterdrückt nicht mehr die geplante Erinnerung des Tages.
+- Zurücksetzen der Daten löscht auch den Erinnerungs-Status.
+- Das Layout des Übungstitels ist wieder wie vorher, nachdem eine Änderung daran nicht gefallen hat.
+
+## 1.6.0
+
+_09.11.2026_
+
+- **Trainings-Erinnerungen:** Benachrichtigung vor geplanten Sessions, mit wählbarer Uhrzeit und
+  Ton-Vorschau.
+- **Pausen-Töne wählbar:** Eigene Töne für den Countdown am Ende der Pause.
+- Workout-Menü und Erholungs-Karte verfeinert.
+
+## 1.5.1
+
+_08.11.2026_
+
+- Die großen Übungsbilder im Workout haben mehr Platz, der Übungstitel liegt sauber darüber.
+
+## 1.5.0
+
+_08.11.2026_
+
+- **Workout passt sich an:** Die Planung berücksichtigt deine Ausrüstung und schlägt passende
+  Alternativen vor.
+- **Persönliche Zeiten:** Die Dauer der Übungen richtet sich nach dir. Zeit, in der die App nicht
+  offen war, zählt nicht mit.
+- **Session live bearbeiten:** Übungen anhängen, umsortieren und Sätze im Umsortieren-Modus ändern.
+  Die Pause lässt sich in der Übersicht direkt anpassen.
+- **Übungsbilder in Kategorie-Farben.**
+- **Fortschritt neu:** Layouts je Programm, eigene Widgets für Trainingszeit und Anwesenheit, ein
+  Tipp auf ein Widget öffnet die Details.
+- Einstellungen auf dem Handy leichter zu bedienen (größere Tippflächen).
+
+## 1.4.0
+
+_07.11.2026_
+
+- **Körpergewicht:** Gewicht nach dem Training oder jederzeit eintragen, mit eigener Verlaufs-Seite
+  und Widget. Das Profilgewicht bleibt automatisch aktuell, und Backups enthalten die Einträge.
+- **Neuer Zyklus nach Woche 8:** Danach startet ein frischer Zyklus. Fortschritt, Muskel-Volumen und
+  Wochenkalender zeigen nur den aktuellen Zyklus.
+- **Fortschritt kompakt:** Alle Kacheln passen in ein Raster, das Layout lässt sich selbst anordnen.
+- Jede Session merkt sich, mit welchem Programm sie gestartet wurde.
+
+## 1.3.0
+
+_07.11.2026_
+
+- **Übungen im Workout tauschen,** ohne dass der Verlauf durcheinander kommt. Neu: Stuhl-Dips als
+  Alternative zu Ring-Dips.
+- **Aufwärmen, Cooldown und Erholung** als einklappbare Checklisten.
+- Der Bildschirm bleibt während des Workouts an.
+- **Pausen-Countdown** mit lauter werdenden Tönen in den letzten fünf Sekunden und einem Abschluss-Ton.
+- Die Satz-Balken lassen sich antippen. Leichtere und schwerere Varianten sind schneller erreichbar.
+- Trainingsplan und Wochenansicht neu angeordnet.
+
+## 1.2.1
+
+_02.11.2026_
+
+- Workout verlassen fragt jetzt im App-eigenen Fenster nach. Die Zusammenfassung zeigt einen Hinweis,
+  wenn keine Sätze erfasst wurden.
+- Weichere Übergänge zwischen den Seiten.
+
+## 1.2.0
+
+_01.11.2026_
+
+- **Eigene Workouts:** Workouts selbst zusammenstellen und speichern. Sie erscheinen auf der
+  Startseite als Alternative.
+- **Bewegung, Töne und Vibration:** Workout-Aktionen geben Rückmeldung mit Animation, Ton und
+  Vibration, getrennt einstellbar. Bei «Bewegung reduzieren» bleibt es ruhig.
+
+## 1.1.0
+
+_01.11.2026_
+
+- **Workout-Session neu gestaltet:** Konsole mit neuem Pausen-Timer, Navigation zwischen Übungen und
+  eine Listen-Ansicht als zweites Layout.
+- **Zahlenauswahl:** Wiederholungen und Gewicht über ein Zahlenrad, auch für große Handys, mit
+  direkter Eingabe als Alternative. Fehlende Werte werden vor dem Abschließen nachgefragt.
+- Größere, höher liegende Navigation unten.
+- Fortschritts-Übersicht vereinfacht.
+- Korrigiert: Absturz der Workout-Seite, fehlender Import auf der Startseite und ein Fehler im
+  Offline-Speicher.
+
+## 1.0.0
+
+_31.10.2026_
+
+- **Erste Version** von Califorge: Calisthenics-Trainingsprogramm mit Workouts, Fortschritt und
+  Verlauf, als App installierbar.
