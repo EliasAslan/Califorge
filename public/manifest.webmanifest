@@ -1,6 +1,6 @@
 {
-  "name": "APEX Calisthenics",
-  "short_name": "APEX",
+  "name": "Califorge",
+  "short_name": "Califorge",
   "description": "A personal, offline-first calisthenics training app.",
   "start_url": "/",
   "scope": "/",

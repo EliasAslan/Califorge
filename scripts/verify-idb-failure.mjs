@@ -25,8 +25,8 @@ globalThis.indexedDB = {
 };
 
 const { listSessions } = await import('../src/lib/localDatabase.js');
-await assert.rejects(listSessions(), /Could not open APEX local storage/);
+await assert.rejects(listSessions(), /Could not open Califorge local storage/);
 assert.equal(storage.get('apex.local.v1.sessions'), JSON.stringify(fallbackRows),
   'IndexedDB failures must not silently switch to localStorage data.');
 
-console.log('APEX IndexedDB failure handling checks passed.');
+console.log('Califorge IndexedDB failure handling checks passed.');

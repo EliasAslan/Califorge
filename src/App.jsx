@@ -2,12 +2,14 @@ import { useEffect } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from '@/components/ui/toaster';
+import { toast } from '@/components/ui/use-toast';
 import Layout from '@/components/Layout';
 import ScrollToTop from '@/components/ScrollToTop';
 import PageNotFound from '@/lib/PageNotFound';
 import { queryClientInstance } from '@/lib/query-client';
 import { loadSettings } from '@/lib/storage';
 import { maybeFireSessionReminder } from '@/lib/sessionReminders';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import Home from '@/pages/Home';
 import Progress from '@/pages/Progress';
 import WeightProgress from '@/pages/WeightProgress';
@@ -59,6 +61,21 @@ function SessionReminderSync() {
   return null;
 }
 
+function StorageWarningSync() {
+  useEffect(() => {
+    const handleStorageError = (event) => {
+      toast({
+        title: 'Could not save locally',
+        description: event?.detail?.message || 'Browser storage may be full or restricted. Export a backup in Settings.',
+        variant: 'destructive',
+      });
+    };
+    window.addEventListener('califorge:storage-error', handleStorageError);
+    return () => window.removeEventListener('califorge:storage-error', handleStorageError);
+  }, []);
+  return null;
+}
+
 function AppRoutes() {
   return (
     <Routes>
@@ -94,14 +111,17 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClientInstance}>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <MotionPreferenceSync />
-        <SessionReminderSync />
-        <ScrollToTop />
-        <AppRoutes />
-      </BrowserRouter>
-      <Toaster />
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClientInstance}>
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MotionPreferenceSync />
+          <SessionReminderSync />
+          <StorageWarningSync />
+          <ScrollToTop />
+          <AppRoutes />
+        </BrowserRouter>
+        <Toaster />
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

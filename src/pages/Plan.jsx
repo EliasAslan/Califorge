@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
 import { getSchedule, getActiveProgram, getWorkout, getExercise, categoryColor } from '@/lib/programData';
 import { getPhaseForWeek, getWeekMeta, isDeloadWeek, isTestWeek, buildSession } from '@/lib/trainingLogic';
-import { planSessionForTimeBudget } from '@/lib/routines';
+import { planSessionForTimeBudget, getWarmupPlan } from '@/lib/routines';
 import {
   loadCurrentWeek, saveCurrentWeek, startNewCycle, loadActiveSession, saveActiveSession, getEnjoyment, loadSettings,
   loadTimeBudget,
@@ -11,25 +11,40 @@ import {
 import { useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
 import ConfirmSheet from '@/components/ConfirmSheet';
-import { ChevronRight, Dumbbell, Moon, Play } from 'lucide-react';
+import ExerciseVisual from '@/components/ExerciseVisual';
+import { ChevronDown, ChevronRight, Dumbbell, Moon, Play } from 'lucide-react';
 
 const DOW_TO_SCHED = [6, 0, 1, 2, 3, 4, 5];
 
 export default function Plan() {
   const navigate = useNavigate();
-  const [week, setWeek] = useState(1);
-  const [active, setActive] = useState(null);
+  const [programId, setProgramId] = useState(() => getActiveProgram().id);
+  const [week, setWeek] = useState(() => loadCurrentWeek(getActiveProgram().id));
+  const [active, setActive] = useState(() => loadActiveSession());
   // Session length is chosen on Home; the plan just follows it.
-  const [availableMinutes] = useState(loadTimeBudget);
+  const [availableMinutes, setAvailableMinutes] = useState(loadTimeBudget);
   const [selectedDay, setSelectedDay] = useState(null);
+  const [warmupPreviewDay, setWarmupPreviewDay] = useState(null);
   const [confirmNewCycle, setConfirmNewCycle] = useState(false);
   const { data: sessions = [] } = useSessions();
+
   useEffect(() => {
-    setWeek(loadCurrentWeek());
-    setActive(loadActiveSession());
+    const sync = () => {
+      const nextProgramId = getActiveProgram().id;
+      setProgramId(nextProgramId);
+      setWeek(loadCurrentWeek(nextProgramId));
+      setActive(loadActiveSession());
+      setAvailableMinutes(loadTimeBudget());
+    };
+    sync();
+    window.addEventListener('califorge:settings-changed', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('califorge:settings-changed', sync);
+      window.removeEventListener('focus', sync);
+    };
   }, []);
 
-  const programId = getActiveProgram().id;
   const planContext = { sessions, enjoyment: getEnjoyment(), equipment: loadSettings().equipment, programId };
 
   const startWorkout = (workoutId) => {
@@ -56,18 +71,18 @@ export default function Plan() {
       setConfirmNewCycle(true);
       return;
     }
-    saveCurrentWeek(w);
+    saveCurrentWeek(w, programId);
     setWeek(w);
   };
 
   const confirmStartNewCycle = () => {
-    startNewCycle();
+    startNewCycle(programId);
     setWeek(1);
     setConfirmNewCycle(false);
   };
 
-  const phase = getPhaseForWeek(week);
-  const weekMeta = getWeekMeta(week);
+  const phase = getPhaseForWeek(week, programId);
+  const weekMeta = getWeekMeta(week, programId);
   const todayIdx = DOW_TO_SCHED[new Date().getDay()];
 
   return (
@@ -85,8 +100,8 @@ export default function Plan() {
           </div>
           {(isDeloadWeek(week) || isTestWeek(week)) && (
             <span
-              className="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold text-[var(--accent-ink)]"
-              style={{ background: phaseColor(phase.key) }}
+              className="shrink-0 pt-0.5 text-xs font-semibold"
+              style={{ color: phaseColor(phase.key) }}
             >
               {isDeloadWeek(week) ? 'Lighter week' : 'Test week'}
             </span>
@@ -98,7 +113,7 @@ export default function Plan() {
           {Array.from({ length: 8 }, (_, i) => i + 1).map((w) => {
             const selected = w === week;
             const past = w < week;
-            const wm = getWeekMeta(w);
+            const wm = getWeekMeta(w, programId);
             return (
               <button
                 key={w}
@@ -156,11 +171,19 @@ export default function Plan() {
             const dayPlan = expanded
               ? planSessionForTimeBudget(workout, week, availableMinutes, planContext)
               : null;
+            const dayWarmup = dayPlan
+              ? getWarmupPlan(dayPlan.exerciseIds, { equipment: planContext.equipment })
+              : null;
+            const warmupOpen = warmupPreviewDay === d.day;
             return (
               <div key={d.day} className={`surface rounded-2xl ${isToday ? 'ring-1 ring-brand-soft' : ''}`}>
                 <button
                   type="button"
-                  onClick={() => setSelectedDay(expanded ? null : d.day)}
+                  onClick={() => {
+                    const nextDay = expanded ? null : d.day;
+                    setSelectedDay(nextDay);
+                    if (!nextDay) setWarmupPreviewDay(null);
+                  }}
                   aria-expanded={expanded}
                   className="flex w-full items-center gap-3 p-3.5 text-left"
                 >
@@ -176,11 +199,42 @@ export default function Plan() {
                     <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{workout.subtitle}</span>
                   </span>
                   {isActiveWorkout ? (
-                    <span className="shrink-0 rounded-full bg-[var(--brand)] px-2.5 py-1 text-[11px] font-bold text-[var(--brand-fg)]">Active</span>
+                    <span className="shrink-0 text-xs font-semibold text-[var(--brand)]">Active</span>
                   ) : isToday ? <TodayBadge /> : null}
                 </button>
                 {expanded && (
                   <div className="animate-drawer border-t border-border/60 px-3.5 pt-2.5 pb-3.5">
+                    {dayWarmup && (
+                      <div className="mb-2 border-b border-border/60 pb-2">
+                        <button
+                          type="button"
+                          onClick={() => setWarmupPreviewDay(warmupOpen ? null : d.day)}
+                          aria-expanded={warmupOpen}
+                          className="flex min-h-[40px] w-full items-center justify-between gap-2 py-1 text-left text-xs transition-colors hover:text-foreground"
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-semibold text-foreground">Warm-up</span>
+                            <span className="mx-1.5 text-muted-foreground" aria-hidden="true">·</span>
+                            <span className="tabular-nums text-muted-foreground">{dayWarmup.minutes} min</span>
+                          </span>
+                          <ChevronDown
+                            size={14}
+                            aria-hidden="true"
+                            className={`shrink-0 text-muted-foreground transition-transform duration-200 ${warmupOpen ? 'rotate-180' : ''}`}
+                          />
+                        </button>
+                        {warmupOpen && (
+                          <ul className="mt-1 divide-y divide-border/40 pb-1">
+                            {dayWarmup.items.map((item) => (
+                              <li key={`${item.name}::${item.detail}`} className="flex items-center justify-between gap-3 py-1.5 text-[12px]">
+                                <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">{item.name}</span>
+                                <span className="shrink-0 tabular-nums text-muted-foreground">{item.detail}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                     {dayPlan?.exercisePlan?.length > 0 && (
                       <ul className="mb-3 divide-y divide-border/50">
                         {dayPlan.exercisePlan.map((item) => {
@@ -190,8 +244,11 @@ export default function Plan() {
                             <li key={item.id}>
                               <Link
                                 to={`/exercise/${ex.id}`}
-                                className="flex min-h-[42px] items-center justify-between gap-2 py-1.5 text-xs transition-colors hover:text-foreground"
+                                className="flex min-h-[44px] items-center gap-2.5 py-1.5 text-xs transition-colors hover:text-foreground"
                               >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background/70 p-0.5">
+                                  <ExerciseVisual visualId={ex.visualId} category={ex.category} animate={false} />
+                                </span>
                                 <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">{ex.name}</span>
                                 <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
                                   {item.sets} {item.sets === 1 ? 'set' : 'sets'}
@@ -241,7 +298,7 @@ function DayLabel({ short, isToday }) {
 }
 
 function TodayBadge() {
-  return <span className="shrink-0 rounded-full border border-brand-soft bg-brand-soft px-2.5 py-1 text-[11px] font-bold text-foreground">Today</span>;
+  return <span className="shrink-0 text-xs font-semibold text-foreground">Today</span>;
 }
 
 function Legend({ color, label }) {

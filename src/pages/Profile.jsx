@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -7,37 +7,62 @@ import {
   Download,
   Upload,
 } from 'lucide-react';
-import { loadSettings, saveSettings, loadActiveSession, loadAllProgramWeeks, loadProgramCycleStarts, restoreLocalState, clearLocalData } from '@/lib/storage';
-import { COUNTDOWN_SOUNDS, HAPTIC_INTENSITIES, previewHaptic, previewRestCountdownSound, previewNotificationSound } from '@/lib/workoutFeedback';
+import {
+  loadSettings, saveSettings, loadActiveSession, loadAllProgramWeeks,
+  loadProgramCycleStarts, restoreLocalState, mergeLocalState, clearLocalData,
+} from '@/lib/storage';
+import {
+  COUNTDOWN_SOUNDS, HAPTIC_INTENSITIES, previewHaptic,
+  previewRestCountdownSound, previewNotificationSound, previewUiSound,
+} from '@/lib/workoutFeedback';
 import { requestNotificationPermission, getNotificationPermission, fireSessionReminder } from '@/lib/sessionReminders';
 import { PROGRAM_LIST } from '@/lib/programData';
 import { ACCENT_LIST, applyAppearance } from '@/lib/appearance';
-import { useDeleteAllSessions, useDeleteAllCustomWorkouts } from '@/hooks/useTrainingData';
-import { listCustomWorkouts, listSessions, listBodyweightEntries, replaceAllTrainingData, deleteAllBodyweightEntries } from '@/lib/localDatabase';
+import {
+  useSessions, useCustomWorkouts, useBodyweightEntries,
+  useDeleteAllSessions, useDeleteAllCustomWorkouts,
+} from '@/hooks/useTrainingData';
+import {
+  listCustomWorkouts, listSessions, listBodyweightEntries,
+  replaceAllTrainingData, mergeTrainingData, deleteAllBodyweightEntries,
+} from '@/lib/localDatabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
 import ConfirmSheet from '@/components/ConfirmSheet';
+import BackupSheet from '@/components/BackupSheet';
 
-const EQUIPMENT_OPTIONS = ['Parallettes', 'Rings', 'Pull-up bar', 'Resistance bands', 'Dumbbells', 'Backpack', 'Weight belt', 'Wall', 'Bench / stable chair', 'Step / box'];
+const EQUIPMENT_OPTIONS = ['Parallettes', 'Rings', 'Pull-up bar', 'Door / doorframe', 'Towel', 'Resistance bands', 'Dumbbells', 'Backpack', 'Weight belt', 'Wall', 'Bench / stable chair', 'Step / box'];
+
+function formatLastBackup(iso) {
+  if (!iso) return 'Not backed up yet';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Not backed up yet';
+  return `Last backed up ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
 
 export default function Profile() {
   const navigate = useNavigate();
   const [settings, setSettings] = useState(loadSettings());
   const [clearing, setClearing] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [pendingBackup, setPendingBackup] = useState(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupSheetMode, setBackupSheetMode] = useState(null); // 'export' | 'restore' | null
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const fileInputRef = useRef(null);
   const queryClient = useQueryClient();
+  const { data: sessions = [] } = useSessions();
+  const { data: customWorkouts = [] } = useCustomWorkouts();
+  const { data: bodyweightEntries = [] } = useBodyweightEntries();
   const { mutateAsync: deleteAllSessions } = useDeleteAllSessions();
   const { mutateAsync: deleteAllCustomWorkouts } = useDeleteAllCustomWorkouts();
 
-  const update = (patch) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
-    saveSettings(next);
-    if ('theme' in patch || 'accent' in patch) applyAppearance(next);
+  const update = (patchOrFn) => {
+    setSettings((prev) => {
+      const patch = typeof patchOrFn === 'function' ? patchOrFn(prev) : patchOrFn;
+      if (!patch) return prev;
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      if ('theme' in patch || 'accent' in patch) applyAppearance(next);
+      return next;
+    });
   };
 
   const toggleNotifications = async (value) => {
@@ -52,7 +77,7 @@ export default function Profile() {
       return;
     }
     if (permission === 'unsupported') {
-      toast({ title: 'Notifications not supported', description: 'This browser cannot show notifications. The in-app sound still works while APEX is open.', variant: 'destructive' });
+      toast({ title: 'Notifications not supported', description: 'This browser cannot show notifications. The in-app sound still works while Califorge is open.', variant: 'destructive' });
     } else {
       toast({ title: 'Notifications blocked', description: 'Allow notifications in your browser settings, then turn reminders on again.', variant: 'destructive' });
     }
@@ -69,88 +94,142 @@ export default function Profile() {
   };
 
   const toggleEquipment = (item) => {
-    const equipment = settings.equipment || [];
-    update({ equipment: equipment.includes(item) ? equipment.filter((entry) => entry !== item) : [...equipment, item] });
+    update((prev) => {
+      const equipment = prev.equipment || [];
+      return {
+        equipment: equipment.includes(item)
+          ? equipment.filter((entry) => entry !== item)
+          : [...equipment, item],
+      };
+    });
   };
 
   const changeUnits = (units) => {
-    if (units === settings.units) return;
-    const currentWeight = Number(settings.bodyweight);
-    const convertedWeight = Number.isFinite(currentWeight) && currentWeight > 0
-      ? Number((units === 'lb' ? currentWeight * 2.2046226218 : currentWeight / 2.2046226218).toFixed(1))
-      : settings.bodyweight;
-    update({ units, bodyweight: convertedWeight });
+    update((prev) => {
+      if (units === prev.units) return null;
+      const currentWeight = Number(prev.bodyweight);
+      const convertedWeight = Number.isFinite(currentWeight) && currentWeight > 0
+        ? Number((units === 'lb' ? currentWeight * 2.2046226218 : currentWeight / 2.2046226218).toFixed(1))
+        : prev.bodyweight;
+      return { units, bodyweight: convertedWeight };
+    });
   };
 
   const selectProgram = (programId) => {
     if (programId === settings.activeProgram) return;
     update({ activeProgram: programId });
-    toast({ title: 'Training plan updated', description: 'Your selected program is now active. Your previous program data is preserved.' });
+    toast({ title: 'Program updated', description: 'Your selected program is now active. Your previous program data is preserved.' });
   };
 
-  const doExport = async () => {
-    setExporting(true);
+  const buildBackupPayload = async () => {
+    const [allSessions, allWorkouts, allWeighIns] = await Promise.all([
+      listSessions(),
+      listCustomWorkouts(),
+      listBodyweightEntries(),
+    ]);
+    const exportedAt = new Date().toISOString();
+    return {
+      app: 'Califorge',
+      formatVersion: 4,
+      sessions: allSessions,
+      customWorkouts: allWorkouts,
+      bodyweightEntries: allWeighIns,
+      settings: loadSettings(),
+      programWeeks: loadAllProgramWeeks(),
+      programCycleStarts: loadProgramCycleStarts(),
+      activeSession: loadActiveSession(),
+      exportedAt,
+    };
+  };
+
+  const doDownloadBackup = async () => {
+    setBackupBusy(true);
     try {
-      const [sessions, customWorkouts, bodyweightEntries] = await Promise.all([listSessions(), listCustomWorkouts(), listBodyweightEntries()]);
-      const data = {
-        app: 'APEX',
-        formatVersion: 3,
-        sessions,
-        customWorkouts,
-        bodyweightEntries,
-        settings: loadSettings(),
-        programWeeks: loadAllProgramWeeks(),
-        programCycleStarts: loadProgramCycleStarts(),
-        activeSession: loadActiveSession(),
-        exportedAt: new Date().toISOString(),
-      };
+      const data = await buildBackupPayload();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `apex-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.download = `califorge-backup-${data.exportedAt.slice(0, 10)}.json`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast({ title: 'Backup exported', description: `${sessions.length} sessions, ${customWorkouts.length} routines and ${bodyweightEntries.length} weigh-ins saved.` });
+      update({ lastBackupAt: data.exportedAt });
+      toast({
+        title: 'Backup downloaded',
+        description: `${data.sessions.length} sessions, ${data.customWorkouts.length} routines, and ${data.bodyweightEntries.length} weigh-ins saved.`,
+      });
+      setBackupSheetMode(null);
     } catch (error) {
       toast({ title: 'Backup failed', description: error.message || 'Could not read local training data.', variant: 'destructive' });
     } finally {
-      setExporting(false);
+      setBackupBusy(false);
     }
   };
 
-  const handleImportFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const doCopyBackup = async () => {
+    setBackupBusy(true);
     try {
-      const backup = JSON.parse(await file.text());
-      if (!backup || typeof backup !== 'object' || !Array.isArray(backup.sessions) || !Array.isArray(backup.customWorkouts)) {
-        throw new Error('This file is not a valid APEX backup.');
+      const data = await buildBackupPayload();
+      const json = JSON.stringify(data, null, 2);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = json;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
       }
-      setPendingBackup(backup);
+      update({ lastBackupAt: data.exportedAt });
+      toast({
+        title: 'Backup copied',
+        description: 'Paste it somewhere safe or into Restore backup on another device.',
+      });
+      return true;
     } catch (error) {
-      toast({ title: 'Import failed', description: error.message || 'Could not read this backup file.', variant: 'destructive' });
+      toast({ title: 'Copy failed', description: error.message || 'Clipboard access was blocked. Try Download JSON instead.', variant: 'destructive' });
+      return false;
+    } finally {
+      setBackupBusy(false);
     }
   };
 
-  const confirmImportBackup = async () => {
-    if (!pendingBackup) return;
-    setImporting(true);
+  const doRestoreBackup = async (backup, mode) => {
+    setBackupBusy(true);
     try {
-      await replaceAllTrainingData(pendingBackup);
-      clearLocalData();
-      restoreLocalState(pendingBackup);
-      await queryClient.invalidateQueries();
-      const restored = loadSettings();
-      setSettings(restored);
-      applyAppearance(restored);
-      setPendingBackup(null);
-      toast({ title: 'Backup imported', description: 'Your local APEX data has been restored.' });
+      if (mode === 'merge') {
+        const result = await mergeTrainingData(backup);
+        mergeLocalState(backup);
+        await queryClient.invalidateQueries();
+        const refreshed = loadSettings();
+        setSettings(refreshed);
+        setBackupSheetMode(null);
+        const totalAdded = result.addedSessions + result.addedWorkouts + result.addedWeighIns;
+        toast({
+          title: totalAdded > 0 ? 'Backup merged' : 'Already up to date',
+          description: totalAdded > 0
+            ? `Added ${result.addedSessions} sessions, ${result.addedWorkouts} routines, and ${result.addedWeighIns} weigh-ins.`
+            : 'All records from that backup were already in this browser.',
+        });
+      } else {
+        await replaceAllTrainingData(backup);
+        clearLocalData();
+        restoreLocalState(backup);
+        await queryClient.invalidateQueries();
+        const restored = loadSettings();
+        setSettings(restored);
+        applyAppearance(restored);
+        setBackupSheetMode(null);
+        toast({ title: 'Backup restored', description: 'Your local Califorge data has been replaced with the backup snapshot.' });
+      }
     } catch (error) {
-      toast({ title: 'Import failed', description: error.message || 'Could not restore this backup file.', variant: 'destructive' });
+      toast({ title: 'Restore failed', description: error.message || 'Could not restore this backup.', variant: 'destructive' });
     } finally {
-      setImporting(false);
+      setBackupBusy(false);
     }
   };
 
@@ -164,14 +243,13 @@ export default function Profile() {
       applyAppearance(reset);
       await queryClient.invalidateQueries();
       setConfirmClearOpen(false);
-      toast({ title: 'Local data cleared', description: 'Your APEX training history and preferences were removed.' });
+      toast({ title: 'Local data cleared', description: 'Your Califorge training history and preferences were removed.' });
     } catch (error) {
       toast({ title: 'Could not clear data', description: error.message || 'Please try again.', variant: 'destructive' });
     } finally {
       setClearing(false);
     }
   };
-
 
   const selectedSound = settings.restCountdownSound || 'basic';
   const visualMode = settings.workoutVisualMode || 'badge';
@@ -189,7 +267,7 @@ export default function Profile() {
             value={settings.athleteName}
             onChange={(event) => update({ athleteName: event.target.value })}
             placeholder="Your name"
-            className="apex-row-input" style={{ width: "10rem" }}
+            className="apex-row-input" style={{ width: '10rem' }}
           />
         </label>
         <div className="apex-row">
@@ -202,7 +280,7 @@ export default function Profile() {
             inputMode="decimal"
             value={settings.bodyweight}
             onChange={(event) => update({ bodyweight: event.target.value === '' ? '' : Number(event.target.value) })}
-            className="apex-row-input tnum" style={{ width: "4rem" }}
+            className="apex-row-input tnum" style={{ width: '4rem' }}
           />
           <Segment
             label="Weight unit"
@@ -263,7 +341,7 @@ export default function Profile() {
               <span className="apex-row-label">
                 Send a test reminder
                 {getNotificationPermission() !== 'granted' && (
-                  <span className="apex-row-hint">System notifications are off; you'll only hear the sound while APEX is open.</span>
+                  <span className="apex-row-hint">System notifications are off; you'll only hear the sound while Califorge is open.</span>
                 )}
               </span>
               <Bell size={15} className="text-muted-foreground" aria-hidden="true" />
@@ -272,7 +350,7 @@ export default function Profile() {
         )}
       </Group>
 
-      <Group label="Workout feedback" footer="Choosing a countdown plays a short preview.">
+      <Group label="Workout feedback" footer="Warm acoustic chimes & tactile clicks. Choosing a countdown plays a short preview.">
         <ToggleRow label="Rest timer sound" value={settings.restSound} onChange={(value) => update({ restSound: value })} />
         <div className="apex-row">
           <span className="apex-row-label">Countdown</span>
@@ -284,7 +362,14 @@ export default function Profile() {
           />
         </div>
         <ToggleRow label="Rest timer vibration" value={settings.restVibration} onChange={(value) => update({ restVibration: value })} />
-        <ToggleRow label="Interface sounds" value={settings.interfaceSound} onChange={(value) => update({ interfaceSound: value })} />
+        <ToggleRow
+          label="Interface sounds"
+          value={settings.interfaceSound}
+          onChange={(value) => {
+            update({ interfaceSound: value });
+            if (value) previewUiSound('setComplete');
+          }}
+        />
         <ToggleRow label="Haptics" value={settings.interfaceHaptics} onChange={(value) => { update({ interfaceHaptics: value }); if (value) previewHaptic(settings.hapticIntensity || 'medium', 'selection'); }} />
         <div className="apex-row">
           <span className="apex-row-label">Vibration strength</span>
@@ -355,14 +440,21 @@ export default function Profile() {
         </button>
       </Group>
 
-      <Group label="Data" footer="Everything lives in this browser. Export a backup before switching devices or clearing site data.">
-        <button type="button" onClick={doExport} disabled={exporting} className="apex-row disabled:opacity-50">
-          <span className="apex-row-label">{exporting ? 'Preparing backup…' : 'Export backup'}</span>
+      <Group label="Data" footer="Everything lives in this browser. Export a file or copy JSON before switching devices or clearing site data.">
+        <button type="button" onClick={() => setBackupSheetMode('export')} className="apex-row">
+          <span className="apex-row-label">
+            Export backup
+            <span className="apex-row-hint tnum">
+              {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'} · {customWorkouts.length} {customWorkouts.length === 1 ? 'routine' : 'routines'} · {formatLastBackup(settings.lastBackupAt)}
+            </span>
+          </span>
           <Download size={15} className="text-muted-foreground" aria-hidden="true" />
         </button>
-        <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportFile} />
-        <button type="button" onClick={() => fileInputRef.current?.click()} disabled={importing} className="apex-row disabled:opacity-50">
-          <span className="apex-row-label">{importing ? 'Importing backup…' : 'Restore backup'}</span>
+        <button type="button" onClick={() => setBackupSheetMode('restore')} className="apex-row">
+          <span className="apex-row-label">
+            Restore backup
+            <span className="apex-row-hint">JSON file or pasted backup · Merge or Replace</span>
+          </span>
           <Upload size={15} className="text-muted-foreground" aria-hidden="true" />
         </button>
       </Group>
@@ -373,19 +465,21 @@ export default function Profile() {
         </button>
       </Group>
 
-      <p className="mt-2 text-center text-[11px] text-muted-foreground/70">APEX · Personal Calisthenics · Offline-first</p>
+      <p className="mt-2 text-center text-[11px] text-muted-foreground/70">Califorge · Personal Calisthenics · Offline-first</p>
 
-      <ConfirmSheet
-        open={Boolean(pendingBackup)}
-        title="Replace local data with backup?"
-        description={pendingBackup
-          ? `${pendingBackup.sessions.length} workout sessions, ${pendingBackup.customWorkouts.length} custom workouts, and ${(pendingBackup.bodyweightEntries || []).length} weigh-ins will be imported. Current local data will be replaced.`
-          : ''}
-        confirmLabel="Restore backup"
-        destructive
-        busy={importing}
-        onCancel={() => setPendingBackup(null)}
-        onConfirm={confirmImportBackup}
+      <BackupSheet
+        mode={backupSheetMode}
+        counts={{
+          sessions: sessions.length,
+          customWorkouts: customWorkouts.length,
+          bodyweightEntries: bodyweightEntries.length,
+        }}
+        lastBackupAt={settings.lastBackupAt}
+        busy={backupBusy}
+        onClose={() => setBackupSheetMode(null)}
+        onDownloadFile={doDownloadBackup}
+        onCopyJson={doCopyBackup}
+        onRestoreBackup={doRestoreBackup}
       />
 
       <ConfirmSheet

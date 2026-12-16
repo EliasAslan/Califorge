@@ -5,7 +5,14 @@ import React from 'react';
 // Display only: long level names are shortened so the track never truncates.
 const shortLevel = (level) => level.replace(/^Advanced\s+/i, 'Adv. ');
 
-export default function ProgressionSelector({ levels, value, onChange, accent = '#3FB6F8', compact = false }) {
+export default function ProgressionSelector({
+  levels,
+  value,
+  onChange,
+  accent = '#3FB6F8',
+  compact = false,
+  disabled = false,
+}) {
   if (!levels || !levels.length) return null;
 
   const current = levels.indexOf(value);
@@ -24,7 +31,11 @@ export default function ProgressionSelector({ levels, value, onChange, accent = 
           <button
             key={level}
             type="button"
-            onClick={() => onChange(isCurrent ? null : level)}
+            disabled={disabled}
+            onClick={() => {
+              if (disabled) return;
+              onChange(isCurrent ? null : level);
+            }}
             aria-pressed={isCurrent}
             title={level}
             className={`console-ladder-step ${isPast ? 'is-past' : ''} ${isCurrent ? 'is-current' : ''}`}

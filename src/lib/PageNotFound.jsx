@@ -13,7 +13,7 @@ export default function PageNotFound() {
           Page not found
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {pageName ? `“/${pageName}” isn’t a screen in APEX.` : 'That screen doesn’t exist in APEX.'}
+          {pageName ? `“/${pageName}” isn’t a screen in Califorge.` : 'That screen doesn’t exist in Califorge.'}
         </p>
         <div className="mt-6 flex flex-col gap-2">
           <Link

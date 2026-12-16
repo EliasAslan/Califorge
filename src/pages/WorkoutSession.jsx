@@ -2,30 +2,33 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useNavigate } from 'react-router-dom';
 import {
   X, Info, Check, ChevronLeft, ChevronRight, Pause, Play, MoreVertical, Flag, Trash2,
-  StickyNote, ArrowLeftRight, Plus, ListPlus, ArrowUpDown, Minus, Clock3, Weight,
+  StickyNote, ArrowLeftRight, Plus, ListPlus, ArrowUpDown, Weight, RotateCcw, SkipForward,
 } from 'lucide-react';
 import { categoryColor, getExercise, MODES } from '@/lib/programData';
 import {
   getLastPerformance, formatLastPerformance, formatClock, applyLoadToExerciseSets,
+  getWeightUnit, kgToDisplayWeight, displayWeightToKg, formatLoad, formatTarget,
 } from '@/lib/trainingLogic';
 import { getCoachAdvice, buildAthleteProfile, applyCoachAdjustments } from '@/lib/coach';
 import {
   loadActiveSession, saveActiveSession, clearActiveSession, loadWorkoutLayout, saveWorkoutLayout,
-  loadExerciseIncrement, saveExerciseIncrement, clearWarmupProgress, loadSettings, STALE_MS, AWAY_MS, getSessionElapsedMs,
+  loadExerciseIncrement, saveExerciseIncrement, clearWarmupProgress, loadSettings, STALE_MS, AWAY_MS,
+  getSessionElapsedMs, pauseSessionTimers, resumeSessionTimers,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import useConsoleChrome from '@/hooks/useConsoleChrome';
-import ExerciseVisual, { getWatermarkLayout, hasPoseMotion } from '@/components/ExerciseVisual';
+import ExerciseVisual, { getWatermarkLayout } from '@/components/ExerciseVisual';
 import SetInputs, { missingFields, EffortRow, SetTagsRow } from '@/components/workout/SetInputs';
 import WorkoutListLayout from '@/components/workout/WorkoutListLayout';
 import ProgressionSelector from '@/components/workout/ProgressionSelector';
-import VariationSwitcher from '@/components/workout/VariationSwitcher';
+import CoachCueSheet from '@/components/workout/CoachCueSheet';
 import RestState from '@/components/workout/RestState';
 import WheelSheet from '@/components/workout/WheelSheet';
 import ConsoleSheet from '@/components/workout/ConsoleSheet';
 import ExercisePickerSheet from '@/components/workout/ExercisePickerSheet';
 import ConfirmSheet from '@/components/ConfirmSheet';
 import { toast } from '@/components/ui/use-toast';
+import { ToastAction } from '@/components/ui/toast';
 import { triggerFeedback, playRestCountdownSound, playRestCompleteSound, vibrate } from '@/lib/workoutFeedback';
 import { withViewTransition } from '@/lib/viewTransition';
 
@@ -75,7 +78,6 @@ export default function WorkoutSession() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showCue, setShowCue] = useState(false);
   const [cueExerciseIndex, setCueExerciseIndex] = useState(null);
-  const [cuePhaseMode, setCuePhaseMode] = useState('auto');
   const [showNote, setShowNote] = useState(false);
   const [noteTarget, setNoteTarget] = useState(null);
   const [showExercisePicker, setShowExercisePicker] = useState(false);
@@ -84,7 +86,8 @@ export default function WorkoutSession() {
   const [pendingRemove, setPendingRemove] = useState(null);
   const [reorderMode, setReorderMode] = useState(false);
   const [layoutBeforeReorder, setLayoutBeforeReorder] = useState(null);
-  const [showOverviewRestAdjust, setShowOverviewRestAdjust] = useState(false);
+  const [lastUndo, setLastUndo] = useState(null);
+  const lastUndoRef = useRef(null);
   const overviewRestFiredRef = useRef(false);
   const overviewRestSecondRef = useRef(null);
   const [, setIncrementTick] = useState(0);
@@ -180,18 +183,17 @@ export default function WorkoutSession() {
   }, [layout]);
 
   // live workout timer (active time only; frozen while paused).
+  const hasSession = Boolean(session);
+  const isSessionPaused = Boolean(session?.paused);
   useEffect(() => {
-    if (!session || session.paused) return undefined;
+    if (!hasSession || isSessionPaused) return undefined;
     const id = setInterval(() => {
       setNow(Date.now());
       setSession((prev) => {
         if (!prev || prev.paused || !prev.resumeAt || !prev.lastActivityAt) return prev;
         if (Date.now() - prev.lastActivityAt > STALE_MS) {
           const next = structuredClone(prev);
-          stopExerciseClock(next, prev.cursor?.exerciseIndex ?? 0, prev.lastActivityAt);
-          next.activeMs = (next.activeMs || 0) + Math.max(0, prev.lastActivityAt - prev.resumeAt);
-          next.resumeAt = null;
-          next.paused = true;
+          pauseSessionTimers(next, prev.lastActivityAt);
           return next;
         }
         // Heartbeat: lets a reload keep the time trained before the app closed.
@@ -200,7 +202,7 @@ export default function WorkoutSession() {
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [session]);
+  }, [hasSession, isSessionPaused]);
 
   useEffect(() => {
     const markSeen = () => {
@@ -211,7 +213,13 @@ export default function WorkoutSession() {
     return () => document.removeEventListener('visibilitychange', markSeen);
   }, []);
 
+  const clearLastUndo = useCallback(() => {
+    lastUndoRef.current = null;
+    setLastUndo(null);
+  }, []);
+
   const finishRest = useCallback(() => {
+    clearLastUndo();
     setSession((prev) => {
       if (!prev) return prev;
       const next = structuredClone(prev);
@@ -220,16 +228,21 @@ export default function WorkoutSession() {
       next.phase = 'work';
       next.cursor = nextCursor;
       next.restEndsAt = null;
+      next.pausedRestSec = null;
       next.pendingNext = null;
       return next;
     });
-  }, []);
+  }, [clearLastUndo]);
 
   const adjustRest = useCallback((delta) => {
     setSession((prev) => {
       if (!prev) return prev;
       const next = structuredClone(prev);
-      next.restEndsAt = Math.max(Date.now(), (next.restEndsAt || Date.now()) + delta * 1000);
+      if (next.paused && next.phase === 'rest') {
+        next.pausedRestSec = Math.max(0, (Number(next.pausedRestSec) || 0) + delta);
+      } else {
+        next.restEndsAt = Math.max(Date.now(), (next.restEndsAt || Date.now()) + delta * 1000);
+      }
       return next;
     });
   }, []);
@@ -237,10 +250,9 @@ export default function WorkoutSession() {
   // Overview keeps the exercise list visible during rest, with the same
   // countdown behavior and completion cues as the focused rest screen.
   useEffect(() => {
-    if (layout !== 'list' || !session || session.phase !== 'rest' || !session.restEndsAt) {
+    if (layout !== 'list' || !session || session.paused || session.phase !== 'rest' || !session.restEndsAt) {
       overviewRestFiredRef.current = false;
       overviewRestSecondRef.current = null;
-      setShowOverviewRestAdjust(false);
       return undefined;
     }
     overviewRestFiredRef.current = false;
@@ -263,9 +275,9 @@ export default function WorkoutSession() {
     tick();
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
-  }, [layout, session?.phase, session?.restEndsAt, finishRest]);
+  }, [layout, session?.paused, session?.phase, session?.restEndsAt, finishRest]);
 
-  if (!loaded || !session) {
+  if (!loaded || !session || !session.exercises?.length) {
     return (
       <div className="console-page flex min-h-dvh items-center justify-center">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-[var(--console-line)] border-t-[var(--console-chalk)]" />
@@ -274,16 +286,24 @@ export default function WorkoutSession() {
   }
 
   const isRest = isRestPhase;
-  const targetCursor = isRest && session.pendingNext ? session.pendingNext : session.cursor;
-  const cur = session.exercises[targetCursor.exerciseIndex];
-  const set = cur.sets[targetCursor.setIndex];
+  const rawCursor = isRest && session.pendingNext ? session.pendingNext : (session.cursor || { exerciseIndex: 0, setIndex: 0 });
+  const safeExerciseIndex = Math.max(0, Math.min(rawCursor.exerciseIndex ?? 0, session.exercises.length - 1));
+  const cur = session.exercises[safeExerciseIndex];
+  const safeSetIndex = Math.max(0, Math.min(rawCursor.setIndex ?? 0, Math.max(0, (cur.sets?.length || 1) - 1)));
+  const targetCursor = { exerciseIndex: safeExerciseIndex, setIndex: safeSetIndex };
+  const set = cur.sets[safeSetIndex] || { completed: false, skipped: false };
+  const weightUnit = getWeightUnit();
   const accent = categoryColor(cur.category);
   const totalSets = session.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
   const doneSets = session.exercises.reduce(
+    (total, exercise) => total + exercise.sets.filter((s) => s.completed && !s.skipped).length,
+    0,
+  );
+  const progressedSets = session.exercises.reduce(
     (total, exercise) => total + exercise.sets.filter((s) => s.completed).length,
     0,
   );
-  const progress = totalSets ? doneSets / totalSets : 0;
+  const progress = totalSets ? progressedSets / totalSets : 0;
   const elapsed = getSessionElapsedMs(session, now);
   const paused = !!session.paused;
   const focusKey = `${targetCursor.exerciseIndex}:${targetCursor.setIndex}`;
@@ -310,10 +330,12 @@ export default function WorkoutSession() {
     setSession((prev) => applyCoachAdjustments(prev, exerciseIndex, advice.adjust));
   };
   const hasLevels = !!exDef?.progressionLevels?.length;
-  const nextLoad = rec?.weight != null ? `+${rec.weight} kg` : null;
+  const nextLoad = rec?.weight != null ? formatLoad(rec.weight, weightUnit) : null;
 
   const updateAt = (exerciseIndex, setIndex, patch) => {
+    if (paused) return;
     setMissingAt(null);
+    clearLastUndo();
     setSession((prev) => {
       const next = structuredClone(prev);
       Object.assign(next.exercises[exerciseIndex].sets[setIndex], patch);
@@ -354,6 +376,8 @@ export default function WorkoutSession() {
   };
 
   const updateProgression = (level) => {
+    if (paused) return;
+    clearLastUndo();
     setSession((prev) => {
       const next = structuredClone(prev);
       const exercise = next.exercises[targetCursor.exerciseIndex];
@@ -364,8 +388,10 @@ export default function WorkoutSession() {
   };
 
   const switchExercise = (targetId, exerciseIndex = targetCursor.exerciseIndex) => {
+    if (paused) return;
     const definition = getExercise(targetId);
     if (!definition) return;
+    clearLastUndo();
     triggerFeedback('selection');
     setMissingAt(null);
     setShowExercisePicker(false);
@@ -461,6 +487,7 @@ export default function WorkoutSession() {
   };
 
   const openExercisePicker = (exerciseIndex = targetCursor.exerciseIndex) => {
+    if (paused) return;
     setPickerMode('replace');
     setPickerTarget(Number.isInteger(exerciseIndex) ? exerciseIndex : targetCursor.exerciseIndex);
     setShowMenu(false);
@@ -469,6 +496,7 @@ export default function WorkoutSession() {
   };
 
   const openAddExercisePicker = () => {
+    if (paused) return;
     setPickerMode('add');
     setPickerTarget(null);
     setShowMenu(false);
@@ -477,7 +505,9 @@ export default function WorkoutSession() {
   };
 
   const addSetToCurrentExercise = () => {
+    if (paused) return;
     setShowMenu(false);
+    clearLastUndo();
     triggerFeedback('selection');
     setSession((prev) => {
       const next = structuredClone(prev);
@@ -574,6 +604,7 @@ export default function WorkoutSession() {
   // Drop a whole exercise from the running workout (Overview editor).
   const removeExerciseAt = (exerciseIndex) => {
     setPendingRemove(null);
+    clearLastUndo();
     triggerFeedback('selection');
     setMissingAt(null);
     setSession((prev) => {
@@ -665,6 +696,7 @@ export default function WorkoutSession() {
   };
 
   const removeSetAt = (exerciseIndex, setIndex) => {
+    clearLastUndo();
     triggerFeedback('selection');
     setSession((prev) => {
       const next = structuredClone(prev);
@@ -690,6 +722,7 @@ export default function WorkoutSession() {
   const moveExerciseInSession = (exerciseIndex, delta) => {
     const targetIndex = exerciseIndex + delta;
     if (targetIndex < 0 || targetIndex >= session.exercises.length) return;
+    clearLastUndo();
     triggerFeedback('selection');
     setSession((prev) => {
       const next = structuredClone(prev);
@@ -716,17 +749,59 @@ export default function WorkoutSession() {
     triggerFeedback('confirm');
     setSession((prev) => {
       const next = structuredClone(prev);
+      const nowMs = Date.now();
       if (next.paused) {
-        next.paused = false;
-        next.resumeAt = Date.now();
-        next.lastActivityAt = Date.now();
-        startExerciseClock(next, next.cursor?.exerciseIndex ?? 0);
+        resumeSessionTimers(next, nowMs);
+        startExerciseClock(next, next.cursor?.exerciseIndex ?? 0, nowMs);
       } else {
-        if (next.resumeAt) next.activeMs = getSessionElapsedMs(next);
-        stopExerciseClock(next, next.cursor?.exerciseIndex ?? 0);
-        next.resumeAt = null;
-        next.paused = true;
+        pauseSessionTimers(next, nowMs);
       }
+      return next;
+    });
+  };
+
+  const findNextOpenCursor = (exercises, fromCursor) => {
+    if (!exercises?.length) return null;
+    const startE = Math.max(0, Math.min(fromCursor?.exerciseIndex ?? 0, exercises.length - 1));
+    const startS = Math.max(0, fromCursor?.setIndex ?? 0);
+    // 1. Remaining sets in the current exercise after startS
+    for (let s = startS + 1; s < exercises[startE].sets.length; s += 1) {
+      if (!exercises[startE].sets[s].completed) return { exerciseIndex: startE, setIndex: s };
+    }
+    // 2. Subsequent exercises in order
+    for (let e = startE + 1; e < exercises.length; e += 1) {
+      const s = exercises[e].sets.findIndex((item) => !item.completed);
+      if (s >= 0) return { exerciseIndex: e, setIndex: s };
+    }
+    // 3. Wrap from the start to catch any earlier sets skipped over
+    for (let e = 0; e <= startE; e += 1) {
+      const limit = e === startE ? startS : exercises[e].sets.length;
+      for (let s = 0; s < limit; s += 1) {
+        if (!exercises[e].sets[s].completed) return { exerciseIndex: e, setIndex: s };
+      }
+    }
+    return null;
+  };
+
+  const undoSetAction = (snapshot) => {
+    const activeSnapshot = snapshot || lastUndoRef.current;
+    if (!activeSnapshot || lastUndoRef.current?.id !== activeSnapshot.id) return;
+    triggerFeedback('selection');
+    setMissingAt(null);
+    clearLastUndo();
+    setSession((prev) => {
+      if (!prev || prev.paused) return prev;
+      const next = structuredClone(prev);
+      const exercise = next.exercises?.[activeSnapshot.exerciseIndex];
+      if (!exercise?.sets?.[activeSnapshot.setIndex]) return prev;
+      exercise.sets[activeSnapshot.setIndex] = structuredClone(activeSnapshot.previousSet);
+      switchExerciseClock(next, next.cursor?.exerciseIndex, activeSnapshot.exerciseIndex);
+      next.cursor = { ...activeSnapshot.previousCursor };
+      next.phase = 'work';
+      next.restEndsAt = null;
+      next.pausedRestSec = null;
+      next.pendingNext = null;
+      next.lastActivityAt = Date.now();
       return next;
     });
   };
@@ -736,24 +811,14 @@ export default function WorkoutSession() {
     next.lastActivityAt = Date.now();
     next.cursor = { exerciseIndex: cursor.exerciseIndex, setIndex: cursor.setIndex };
     const exercise = next.exercises[cursor.exerciseIndex];
+    const previousSet = structuredClone(exercise.sets[cursor.setIndex]);
     Object.assign(exercise.sets[cursor.setIndex], markPatch);
     const carriedProgression = exercise.sets[cursor.setIndex].progression || null;
 
-    const upcoming = (() => {
-      const { exerciseIndex, setIndex } = cursor;
-      const current = next.exercises[exerciseIndex];
-      if (setIndex + 1 < current.sets.length) return { exerciseIndex, setIndex: setIndex + 1 };
-      if (exerciseIndex + 1 < next.exercises.length) return { exerciseIndex: exerciseIndex + 1, setIndex: 0 };
-      // Reached the end, but sets jumped over earlier (Overview / set ladder)
-      // are still open: go back to the first one instead of finishing.
-      for (let e = 0; e < next.exercises.length; e += 1) {
-        const s = next.exercises[e].sets.findIndex((item) => !item.completed);
-        if (s >= 0) return { exerciseIndex: e, setIndex: s };
-      }
-      return null;
-    })();
+    const upcoming = findNextOpenCursor(next.exercises, cursor);
 
     if (!upcoming) {
+      clearLastUndo();
       next.finishedAt = Date.now();
       stopExerciseClock(next, cursor.exerciseIndex);
       if (next.resumeAt && !next.paused) {
@@ -779,10 +844,27 @@ export default function WorkoutSession() {
     }
 
     const justFinished = next.exercises[cursor.exerciseIndex];
-    const useRest = justFinished.restSec && justFinished.type !== 'skill' && justFinished.type !== 'prehab';
+    const useRest = !markPatch.skipped
+      && Boolean(justFinished.restSec)
+      && justFinished.type !== 'skill'
+      && justFinished.type !== 'prehab';
+
+    const snapshot = {
+      id: Date.now(),
+      exerciseIndex: cursor.exerciseIndex,
+      setIndex: cursor.setIndex,
+      exerciseName: justFinished.name,
+      previousSet,
+      previousCursor: { exerciseIndex: cursor.exerciseIndex, setIndex: cursor.setIndex },
+      wasSkipped: Boolean(markPatch.skipped),
+    };
+    lastUndoRef.current = snapshot;
+    setLastUndo(snapshot);
+
     if (useRest) {
       next.phase = 'rest';
       next.restEndsAt = Date.now() + justFinished.restSec * 1000;
+      next.pausedRestSec = null;
       next.pendingNext = upcoming;
     } else {
       if (upcoming.exerciseIndex !== cursor.exerciseIndex) {
@@ -791,9 +873,24 @@ export default function WorkoutSession() {
       next.phase = 'work';
       next.cursor = upcoming;
       next.restEndsAt = null;
+      next.pausedRestSec = null;
       next.pendingNext = null;
     }
     setSession(next);
+
+    // When Rest screen does not open (no rest timer, skipped set, or Overview mode),
+    // surface a brief non-blocking Undo toast for instant mistake recovery.
+    if (!useRest || layout === 'list') {
+      toast({
+        title: markPatch.skipped ? `Set ${cursor.setIndex + 1} skipped` : `Set ${cursor.setIndex + 1} logged`,
+        description: justFinished.name,
+        action: (
+          <ToastAction altText="Undo set" onClick={() => undoSetAction(snapshot)}>
+            Undo
+          </ToastAction>
+        ),
+      });
+    }
   };
 
   const completeSetAt = (exerciseIndex, setIndex, force = false) => {
@@ -824,6 +921,7 @@ export default function WorkoutSession() {
     if (paused) return;
     triggerFeedback('selection');
     setMissingAt(null);
+    clearLastUndo();
     setSession((prev) => {
       const next = structuredClone(prev);
       const target = next.exercises?.[exerciseIndex]?.sets?.[setIndex];
@@ -839,7 +937,6 @@ export default function WorkoutSession() {
 
   const openCueFor = (exerciseIndex = targetCursor.exerciseIndex) => {
     setCueExerciseIndex(exerciseIndex);
-    setCuePhaseMode('auto');
     setShowCue(true);
   };
 
@@ -848,6 +945,8 @@ export default function WorkoutSession() {
     const finished = structuredClone(session);
     stopExerciseClock(finished, finished.cursor?.exerciseIndex ?? 0);
     finished.finishedAt = Date.now();
+    finished.restEndsAt = null;
+    finished.pausedRestSec = null;
     if (finished.resumeAt && !finished.paused) {
       finished.activeMs = getSessionElapsedMs(finished);
       finished.resumeAt = null;
@@ -881,6 +980,7 @@ export default function WorkoutSession() {
       next.cursor = { exerciseIndex, setIndex };
       next.phase = 'work';
       next.restEndsAt = null;
+      next.pausedRestSec = null;
       next.pendingNext = null;
       return next;
     });
@@ -902,12 +1002,14 @@ export default function WorkoutSession() {
       };
       next.phase = 'work';
       next.restEndsAt = null;
+      next.pausedRestSec = null;
       next.pendingNext = null;
       return next;
     });
   };
 
   const openSheet = (field, exerciseIndex = targetCursor.exerciseIndex, setIndex = targetCursor.setIndex) => {
+    if (paused) return;
     setSheet({ field, exerciseIndex, setIndex });
     setSheetOpen(true);
   };
@@ -934,8 +1036,9 @@ export default function WorkoutSession() {
   const previousSessionWeight = sheetLast?.sets?.find((entry) => Number.isFinite(entry.weight))?.weight;
   const suggestedWeight = sheetRecommendation?.weight;
   const sheetWeightSeed = currentExerciseWeight ?? suggestedWeight ?? previousSessionWeight ?? 0;
+  const sheetWeightSeedDisplay = kgToDisplayWeight(sheetWeightSeed, weightUnit) ?? 0;
   const sheetSeed = sheetField === 'weight'
-    ? sheetWeightSeed
+    ? sheetWeightSeedDisplay
     : (sheetField === 'reps' ? sheetSet?.suggestedReps : sheetSet?.suggestedSec)
       ?? recommendedTarget
       ?? (sheetField === 'reps' ? first(sheetSet?.targetReps) : first(sheetSet?.targetSec) ?? first(sheetSet?.holdSec))
@@ -945,19 +1048,35 @@ export default function WorkoutSession() {
     .reverse()
     .find((entry) => entry.completed && !entry.skipped && Number.isFinite(entry.actualReps))
     ?.actualReps;
+  const sheetStepOptions = sheetField === 'weight'
+    ? (weightUnit === 'lb' ? [2.5, 5, 10, 25] : STEP_OPTIONS.weight)
+    : STEP_OPTIONS[sheetField];
+  const sheetDefaultStep = sheetField === 'weight'
+    ? (weightUnit === 'lb' ? 5 : DEFAULT_STEP.weight)
+    : DEFAULT_STEP[sheetField];
+  const sheetStepKey = sheetField === 'weight' && weightUnit === 'lb' ? 'weight_lb' : sheetField;
   const sheetStep = sheetExercise && sheetField
-    ? loadExerciseIncrement(sheetExercise.exerciseId, sheetField, DEFAULT_STEP[sheetField])
+    ? loadExerciseIncrement(sheetExercise.exerciseId, sheetStepKey, sheetDefaultStep)
     : 1;
-  const sheetUnit = sheetField ? FIELD_UNIT[sheetField] : '';
+  const sheetUnit = sheetField === 'weight' ? weightUnit : (sheetField ? FIELD_UNIT[sheetField] : '');
+  const sheetMax = sheetField === 'weight' ? (weightUnit === 'lb' ? 450 : FIELD_MAX.weight) : FIELD_MAX[sheetField];
+  const sheetDisplayValue = sheetField === 'weight'
+    ? kgToDisplayWeight(sheetSet?.weight, weightUnit)
+    : sheetSet?.[FIELD_KEY[sheetField]];
   const sheetPresets = (() => {
     if (!sheetField || !sheetSet) return [];
     if (sheetField === 'weight') {
-      const lastWeight = previousSessionWeight;
+      const lastWeightDisplay = Number.isFinite(previousSessionWeight)
+        ? kgToDisplayWeight(previousSessionWeight, weightUnit)
+        : null;
+      const suggestedWeightDisplay = Number.isFinite(suggestedWeight)
+        ? kgToDisplayWeight(suggestedWeight, weightUnit)
+        : null;
       return [
         { label: 'Bodyweight', value: 0 },
-        ...(Number.isFinite(lastWeight) ? [{ label: `Last ${lastWeight} kg`, value: lastWeight }] : []),
-        ...(Number.isFinite(suggestedWeight) && suggestedWeight !== sheetSeed
-          ? [{ label: `Suggested +${suggestedWeight} kg`, value: suggestedWeight }]
+        ...(Number.isFinite(lastWeightDisplay) ? [{ label: `Last ${lastWeightDisplay} ${weightUnit}`, value: lastWeightDisplay }] : []),
+        ...(Number.isFinite(suggestedWeightDisplay) && suggestedWeightDisplay !== sheetSeed
+          ? [{ label: `Suggested +${suggestedWeightDisplay} ${weightUnit}`, value: suggestedWeightDisplay }]
           : []),
       ];
     }
@@ -983,6 +1102,7 @@ export default function WorkoutSession() {
       return;
     }
 
+    const kgValue = displayWeightToKg(value, weightUnit);
     setMissingAt(null);
     setSession((prev) => {
       const next = structuredClone(prev);
@@ -990,7 +1110,7 @@ export default function WorkoutSession() {
       if (!exercise?.sets?.[sheet.setIndex]) return prev;
       // One load selection configures every remaining set, while already
       // completed sets retain the load that was actually performed.
-      next.exercises[sheet.exerciseIndex] = applyLoadToExerciseSets(exercise, sheet.setIndex, value);
+      next.exercises[sheet.exerciseIndex] = applyLoadToExerciseSets(exercise, sheet.setIndex, kgValue);
       next.lastActivityAt = Date.now();
       return next;
     });
@@ -998,7 +1118,7 @@ export default function WorkoutSession() {
 
   const changeSheetStep = (step) => {
     if (!sheetExercise || !sheetField) return;
-    saveExerciseIncrement(sheetExercise.exerciseId, sheetField, step);
+    saveExerciseIncrement(sheetExercise.exerciseId, sheetStepKey, step);
     setIncrementTick((tick) => tick + 1);
   };
 
@@ -1013,102 +1133,6 @@ export default function WorkoutSession() {
         >
           <X size={17} />
         </button>
-        {layout === 'list' && isRest && (() => {
-          const remainingSec = Math.max(0, Math.ceil(((session.restEndsAt || Date.now()) - now) / 1000));
-          const plannedRestSec = Math.max(1, Number(session.exercises[session.cursor.exerciseIndex]?.restSec) || remainingSec || 1);
-          const restProgress = Math.min(1, Math.max(0, 1 - remainingSec / plannedRestSec));
-          return (
-            <div className="relative flex items-center">
-              <button
-                type="button"
-                onClick={() => setShowOverviewRestAdjust((open) => !open)}
-                aria-expanded={showOverviewRestAdjust}
-                aria-label={showOverviewRestAdjust ? 'Hide rest timer card' : 'Open rest timer controls'}
-                className="flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold tabular-nums transition-all duration-200"
-                style={{
-                  borderColor: 'color-mix(in srgb, var(--brand) 42%, transparent)',
-                  background: 'color-mix(in srgb, var(--brand) 16%, var(--console-surface))',
-                  color: 'var(--brand)',
-                  boxShadow: showOverviewRestAdjust ? '0 0 0 2px color-mix(in srgb, var(--brand) 16%, transparent)' : 'none',
-                }}
-              >
-                <Clock3 size={13} strokeWidth={2.3} />
-                {formatClock(remainingSec * 1000)}
-              </button>
-              {showOverviewRestAdjust && (
-                <div
-                  role="group"
-                  aria-label="Rest timer controls"
-                  className="console-menu-enter absolute left-0 top-10 z-50 w-[min(320px,calc(100vw-24px))] rounded-2xl border p-4 shadow-2xl shadow-black/50"
-                  style={{
-                    borderColor: 'color-mix(in srgb, var(--brand) 28%, var(--console-line))',
-                    background: 'var(--console-surface)',
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em]" style={{ color: 'var(--brand)' }}>
-                      <Clock3 size={14} /> Rest timer
-                    </div>
-                    <span className="text-[10px] font-medium text-[var(--console-steel)]">Overview</span>
-                  </div>
-                  <div className="mt-3 text-center">
-                    <div className="text-[42px] font-extrabold leading-none tracking-[-0.055em] tabular-nums text-[var(--console-chalk)]">
-                      {formatClock(remainingSec * 1000)}
-                    </div>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: 'var(--console-line)' }}>
-                      <div
-                        className="h-full rounded-full transition-[width] duration-300 ease-linear"
-                        style={{ width: `${restProgress * 100}%`, background: 'var(--brand)' }}
-                      />
-                    </div>
-                    <div className="mt-1.5 flex justify-between text-[10px] tabular-nums text-[var(--console-steel)]">
-                      <span>Rest progress</span>
-                      <span>{Math.round(restProgress * 100)}%</span>
-                    </div>
-                  </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => adjustRest(-30)}
-                      aria-label="Reduce rest by 30 seconds"
-                      className="flex h-11 items-center justify-center gap-2 rounded-xl border text-[13px] font-bold transition-transform active:scale-[0.97]"
-                      style={{
-                        borderColor: 'color-mix(in srgb, var(--brand) 36%, transparent)',
-                        background: 'color-mix(in srgb, var(--brand) 13%, var(--console-surface-2))',
-                        color: 'var(--brand)',
-                      }}
-                    >
-                      <Minus size={16} /> 30 sec
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => adjustRest(30)}
-                      aria-label="Add 30 seconds of rest"
-                      className="flex h-11 items-center justify-center gap-2 rounded-xl border text-[13px] font-bold transition-transform active:scale-[0.97]"
-                      style={{
-                        borderColor: 'color-mix(in srgb, var(--brand) 36%, transparent)',
-                        background: 'color-mix(in srgb, var(--brand) 13%, var(--console-surface-2))',
-                        color: 'var(--brand)',
-                      }}
-                    >
-                      <Plus size={16} /> 30 sec
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOverviewRestAdjust(false);
-                      finishRest();
-                    }}
-                    className="mt-2 flex h-9 w-full items-center justify-center rounded-lg text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
-                  >
-                    Skip timer
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })()}
       </div>
 
       <div className="min-w-0 flex-1 text-center">
@@ -1124,9 +1148,16 @@ export default function WorkoutSession() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <span className="text-[15px] font-semibold tabular-nums tracking-[-0.02em] text-[var(--console-chalk)]">
-          {formatClock(elapsed)}
-        </span>
+        <button
+          type="button"
+          onClick={togglePause}
+          aria-pressed={paused}
+          aria-label={paused ? 'Resume workout timer' : 'Pause workout timer'}
+          className={`console-timer-btn ${paused ? 'is-paused' : ''}`}
+        >
+          {paused ? <Play size={11} fill="currentColor" aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+          <span>{formatClock(elapsed)}</span>
+        </button>
         <div className="relative">
           <button
             type="button"
@@ -1146,7 +1177,7 @@ export default function WorkoutSession() {
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') setShowMenu(false);
                 }}
-                className="console-menu-enter absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-1 shadow-2xl shadow-black/60"
+                className="console-menu-enter absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-1 shadow-2xl shadow-black/50"
               >
                 <p className="px-3 pb-1 pt-2 text-[10px] font-semibold text-[var(--console-steel)]">
                   View
@@ -1176,49 +1207,56 @@ export default function WorkoutSession() {
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={paused}
                   onClick={addSetToCurrentExercise}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <Plus size={14} /> Add set
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    // Opens the weight wheel for the current set; picking a
-                    // load applies it to every remaining set of this exercise
-                    // (applyLoadToExerciseSets), so the added weight is tracked.
-                    setShowMenu(false);
-                    openSheet('weight');
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
-                >
-                  <Weight size={14} /> Set added weight
-                </button>
+                {!isSkill && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={paused}
+                    onClick={() => {
+                      // Opens the weight wheel for the current set; picking a
+                      // load applies it to every remaining set of this exercise
+                      // (applyLoadToExerciseSets), so the added weight is tracked.
+                      setShowMenu(false);
+                      openSheet('weight');
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
+                  >
+                    <Weight size={14} /> Set added weight
+                  </button>
+                )}
                 <p className="px-3 pb-1 pt-2 text-[10px] font-semibold text-[var(--console-steel)]">
                   Manage
                 </p>
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={paused}
                   onClick={() => openExercisePicker()}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <ArrowLeftRight size={14} /> Change exercise
                 </button>
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={paused}
                   onClick={openAddExercisePicker}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <ListPlus size={14} /> Add exercise
                 </button>
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={paused}
                   onClick={toggleEditMode}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <ArrowUpDown size={14} /> {reorderMode ? 'Done editing' : 'Edit workout'}
                 </button>
@@ -1253,69 +1291,28 @@ export default function WorkoutSession() {
   );
 
   const confirmLeave = confirmMode === 'leave';
-  const confirmModal = confirmMode && (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-6"
-      onClick={() => setConfirmMode(null)}
-    >
-      <div
-        className="w-full max-w-[340px] rounded-2xl border border-[var(--console-line)] bg-[var(--console-surface)] p-5"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div
-          className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl"
-          style={{
-            background: confirmLeave
-              ? 'color-mix(in srgb, var(--console-chalk) 10%, transparent)'
-              : 'color-mix(in srgb, var(--console-oxide) 16%, transparent)',
-          }}
-        >
-          {confirmLeave ? (
-            <X size={18} className="text-[var(--console-chalk)]" />
-          ) : (
-            <Trash2 size={18} className="text-[var(--console-oxide)]" />
-          )}
-        </div>
-        <h3 className="text-[16px] font-bold text-[var(--console-chalk)]">
-          {confirmLeave ? 'Leave workout?' : 'Cancel workout?'}
-        </h3>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--console-steel)]">
-          {confirmLeave
-            ? 'Your progress is saved. You can resume from the dock.'
-            : 'Your progress for this session will be discarded. This cannot be undone.'}
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setConfirmMode(null)}
-            className="h-11 rounded-xl border border-[var(--console-line)] text-[13px] font-semibold text-[var(--console-chalk)]"
-          >
-            Keep training
-          </button>
-          {confirmLeave ? (
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmMode(null);
-                withViewTransition(() => navigate('/'), 'console-out');
-              }}
-              className="h-11 rounded-xl bg-[var(--console-chalk)] text-[13px] font-semibold text-[var(--console-bg)]"
-            >
-              Leave workout
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={cancelWorkout}
-              className="h-11 rounded-xl text-[13px] font-semibold text-white"
-              style={{ background: 'var(--console-oxide)' }}
-            >
-              Cancel workout
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+  const confirmModal = (
+    <ConfirmSheet
+      open={Boolean(confirmMode)}
+      title={confirmLeave ? 'Leave workout?' : 'Cancel workout?'}
+      description={
+        confirmLeave
+          ? 'Your progress is saved. You can resume anytime from the active workout banner.'
+          : 'Your progress for this session will be discarded. This cannot be undone.'
+      }
+      confirmLabel={confirmLeave ? 'Leave workout' : 'Cancel workout'}
+      cancelLabel="Keep training"
+      destructive={!confirmLeave}
+      onCancel={() => setConfirmMode(null)}
+      onConfirm={() => {
+        if (confirmLeave) {
+          setConfirmMode(null);
+          withViewTransition(() => navigate('/'), 'console-out');
+        } else {
+          cancelWorkout();
+        }
+      }}
+    />
   );
 
   const pickerIndex = pickerTarget != null && session.exercises[pickerTarget] ? pickerTarget : targetCursor.exerciseIndex;
@@ -1325,19 +1322,19 @@ export default function WorkoutSession() {
     <>
       {sheet && sheetSet && sheetField && (
         <WheelSheet
-          key={`${sheet.exerciseIndex}-${sheet.setIndex}-${sheetField}`}
+          key={`${sheet.exerciseIndex}-${sheet.setIndex}-${sheetField}-${weightUnit}`}
           open={sheetOpen}
           onOpenChange={setSheetOpen}
           title={FIELD_TITLE[sheetField]}
           description={`${sheetExercise.name}, set ${sheet.setIndex + 1}`}
           unit={sheetUnit}
-          value={sheetSet[FIELD_KEY[sheetField]]}
+          value={sheetDisplayValue}
           seed={sheetSeed}
           min={0}
-          max={FIELD_MAX[sheetField]}
+          max={sheetMax}
           step={sheetStep}
           presets={sheetPresets}
-          stepOptions={STEP_OPTIONS[sheetField]}
+          stepOptions={sheetStepOptions}
           onStepChange={changeSheetStep}
           onCommit={commitSheet}
         />
@@ -1349,162 +1346,26 @@ export default function WorkoutSession() {
           : targetCursor.exerciseIndex;
         const cueEx = session.exercises[cueIdx] || cur;
         const cueDef = getExercise(cueEx.exerciseId);
-        const cueVisualId = cueDef?.visualId || cueEx.visualId;
-        const cueAccent = categoryColor(cueEx.category);
-        const cueAnimated = hasPoseMotion(cueVisualId);
         const isCurrentCue = cueIdx === targetCursor.exerciseIndex;
         const cueRec = isCurrentCue ? rec : null;
 
         return (
-          <ConsoleSheet
+          <CoachCueSheet
             open={showCue}
             onOpenChange={(open) => {
               setShowCue(open);
               if (!open) setCueExerciseIndex(null);
             }}
-            title={cueEx.name}
-            description="Form cue and exercise details"
-            footer={
-              <button type="button" onClick={() => setShowCue(false)} className="console-primary">
-                Done
-              </button>
-            }
-          >
-            <div className="space-y-4 pb-2">
-              <div className="rounded-2xl border border-[var(--console-line)] bg-[var(--console-surface-2)] p-3">
-                <div className="flex items-center gap-3.5">
-                  <div className="h-24 w-24 shrink-0 rounded-xl border border-[var(--console-line)] bg-[var(--console-bg)] p-1.5">
-                    <ExerciseVisual
-                      visualId={cueVisualId}
-                      category={cueEx.category}
-                      phaseMode={cuePhaseMode}
-                      className="h-full w-full"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-bold capitalize" style={{ color: cueAccent }}>{cueEx.category}</p>
-                    <p className="mt-0.5 text-[14px] font-bold text-[var(--console-chalk)]">{cueEx.name}</p>
-                    {cueEx.variation && (
-                      <p className="mt-0.5 text-[12px] text-[var(--console-steel)]">{cueEx.variation}</p>
-                    )}
-                    {cueAnimated && (
-                      <div className="mt-2.5 inline-flex gap-1 rounded-lg border border-[var(--console-line)] bg-[var(--console-bg)] p-0.5" role="group" aria-label="Movement phase">
-                        {[
-                          { id: 'auto', label: 'Auto' },
-                          { id: 'start', label: 'Start' },
-                          { id: 'peak', label: 'Peak' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={cuePhaseMode === opt.id}
-                            onClick={() => setCuePhaseMode(opt.id)}
-                            className={`rounded-md px-2 py-1 text-[10.5px] font-semibold transition-colors ${
-                              cuePhaseMode === opt.id
-                                ? 'bg-[var(--console-chalk)] text-[var(--console-bg)]'
-                                : 'text-[var(--console-steel)] hover:text-[var(--console-chalk)]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              {cueRec?.text && (
-                <div className="surface-subtle rounded-2xl p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-semibold text-[var(--console-steel)]">Coach</p>
-                    {cueRec.grade && (
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ background: `var(--grade-${cueRec.grade})` }}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </div>
-                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{cueRec.text}</p>
-                  {cueRec.note && (
-                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--console-steel)]">{cueRec.note}</p>
-                  )}
-                  {cueRec.reasons?.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1" aria-label="Why the coach suggests this">
-                      {cueRec.reasons.map((reason) => (
-                        <span key={reason} className="coach-reason">{reason}</span>
-                      ))}
-                    </div>
-                  )}
-                  {cueRec.adjust && (
-                    <button
-                      type="button"
-                      onClick={() => applyCoach(cueIdx, cueRec)}
-                      className="apex-press mt-2.5 mr-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--console-chalk)] px-3 py-1.5 text-[11px] font-bold text-[var(--console-bg)]"
-                    >
-                      <Check size={12} />
-                      Apply to remaining sets
-                    </button>
-                  )}
-                  {(cueRec.nextExerciseId || cueRec.prevExerciseId) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        switchExercise(cueRec.nextExerciseId || cueRec.prevExerciseId);
-                        setShowCue(false);
-                      }}
-                      className="apex-press mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[var(--pastel-butter)] px-3 py-1.5 text-[11px] font-bold text-[#1E1A2E]"
-                    >
-                      <ArrowLeftRight size={12} />
-                      Switch to {getExercise(cueRec.nextExerciseId || cueRec.prevExerciseId)?.name}
-                    </button>
-                  )}
-                </div>
-              )}
-              {cueDef?.notes && (
-                <div>
-                  <p className="text-[10px] font-semibold text-[var(--console-steel)]">Form cue</p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">{cueDef.notes}</p>
-                </div>
-              )}
-              {cueDef?.muscles?.length > 0 && (
-                <div>
-                  <p className="text-[10px] font-semibold text-[var(--console-steel)]">Muscles</p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">
-                    {cueDef.muscles.join(', ')}
-                  </p>
-                </div>
-              )}
-              {cueDef?.equipment?.length > 0 && (
-                <div>
-                  <p className="text-[10px] font-semibold text-[var(--console-steel)]">Equipment</p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--console-chalk)]">
-                    {cueDef.equipment.join(', ')}
-                  </p>
-                </div>
-              )}
-              {isCurrentCue && (
-                <>
-                  <VariationSwitcher
-                    originalId={cur.originalId || cur.exerciseId}
-                    currentId={cur.exerciseId}
-                    onSwitch={switchExercise}
-                    equipment={availableEquipment}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => openExercisePicker()}
-                    disabled={!cur.sets.some((s) => !s.completed)}
-                    className="group flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-35"
-                  >
-                    <ArrowLeftRight size={13} className="shrink-0 opacity-75 transition-transform group-hover:rotate-180" />
-                    <span className="flex-1">Choose a different exercise</span>
-                    <span className="text-[10px] font-medium opacity-60">Replace</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </ConsoleSheet>
+            exercise={cueEx}
+            definition={cueDef}
+            recommendation={cueRec}
+            isCurrentExercise={isCurrentCue}
+            hasOpenSets={Boolean(cueEx?.sets?.some((s) => !s.completed))}
+            equipment={availableEquipment}
+            onApplyCoach={(advice) => applyCoach(cueIdx, advice)}
+            onSwitchExercise={switchExercise}
+            onOpenExercisePicker={() => openExercisePicker(cueIdx)}
+          />
         );
       })()}
 
@@ -1575,7 +1436,7 @@ export default function WorkoutSession() {
               onChange={(event) => updateExerciseNote(event.target.value)}
               placeholder="Anything to remember for next time…"
               rows={5}
-              className="w-full resize-none border border-[var(--console-line)] bg-transparent p-3 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
+              className="w-full resize-none rounded-xl border border-[var(--console-line)] bg-[var(--console-bg)] p-3 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
             />
           </div>
         </div>
@@ -1592,14 +1453,54 @@ export default function WorkoutSession() {
     const last = exercise ? getLastPerformance(exercise.exerciseId, sessions) : null;
     const prev = last?.sets?.[setIndex];
     if (!prev) return null;
-    if (last.type === 'weighted') return prev.weight > 0 ? `+${prev.weight}×${prev.actualReps ?? 0}` : `${prev.actualReps ?? 0}`;
+    if (last.type === 'weighted') return prev.weight > 0 ? `+${kgToDisplayWeight(prev.weight, weightUnit)}×${prev.actualReps ?? 0}` : `${prev.actualReps ?? 0}`;
     if (last.type === 'reps_hold') return `${prev.actualReps ?? 0}+${prev.actualSec ?? 0}s`;
     if (prev.actualSec != null && prev.actualReps == null) return `${prev.actualSec}s`;
     return prev.actualReps != null ? `${prev.actualReps}` : null;
   };
 
+  const targetFor = (exerciseIndex, setIndex) => {
+    const exercise = session.exercises[exerciseIndex];
+    const rowSet = exercise?.sets?.[setIndex];
+    if (!exercise || !rowSet) return null;
+    const advice = getCoachAdvice({
+      entry: exercise,
+      setIndex,
+      sessions,
+      week: session.week,
+      programId: session.programId,
+      athlete,
+    });
+    if (advice?.targets?.length) {
+      const value = advice.targets[Math.min(setIndex, advice.targets.length - 1)];
+      if (Number.isFinite(value)) {
+        return advice.field === 'hold' ? `${value}s` : `${value}`;
+      }
+    }
+    const fmt = (range, suffix = '') => {
+      if (!Array.isArray(range)) return range != null ? `${range}${suffix}` : null;
+      return range[0] === range[1] || range[1] == null
+        ? `${range[0]}${suffix}`
+        : `${range[0]}–${range[1]}${suffix}`;
+    };
+    if (rowSet.targetSec) return fmt(rowSet.targetSec, 's');
+    if (rowSet.targetReps) return fmt(rowSet.targetReps);
+    return null;
+  };
+
   const guidedPrimaryField = cur.type === 'hold' ? 'hold' : 'reps';
   const guidedStep = loadExerciseIncrement(cur.exerciseId, guidedPrimaryField, DEFAULT_STEP[guidedPrimaryField]);
+  const guidedTargetFillValue = (() => {
+    if (isSkill) return null;
+    if (rec?.field === guidedPrimaryField && rec?.targets?.length) {
+      const candidate = rec.targets[Math.min(targetCursor.setIndex, rec.targets.length - 1)];
+      if (Number.isFinite(candidate)) return candidate;
+    }
+    const base = guidedPrimaryField === 'reps'
+      ? first(set.targetReps)
+      : (first(set.targetSec) ?? first(set.holdSec));
+    return Number.isFinite(base) ? base : null;
+  })();
   const guidedPrevValue = (() => {
     if (guidedPrimaryField === 'reps') {
       if (Number.isFinite(set.suggestedReps)) return set.suggestedReps;
@@ -1621,8 +1522,8 @@ export default function WorkoutSession() {
     const key = FIELD_KEY[field];
     const currentVal = set[key];
     const fallbackSeed = field === 'reps'
-      ? (set.suggestedReps ?? first(set.targetReps) ?? 0)
-      : (set.suggestedSec ?? first(set.targetSec) ?? first(set.holdSec) ?? 0);
+      ? (set.suggestedReps ?? guidedTargetFillValue ?? first(set.targetReps) ?? 0)
+      : (set.suggestedSec ?? guidedTargetFillValue ?? first(set.targetSec) ?? first(set.holdSec) ?? 0);
     const base = currentVal != null ? currentVal : Math.max(0, fallbackSeed - delta);
     const nextVal = Math.max(0, Math.min(FIELD_MAX[field], Number((base + delta).toFixed(2))));
     update({
@@ -1646,6 +1547,37 @@ export default function WorkoutSession() {
   };
 
   const upNextExercise = session.exercises[targetCursor.exerciseIndex + 1] || null;
+  const isViewingClosedSet = Boolean(set.completed);
+  const nextOpenCursor = findNextOpenCursor(session.exercises, targetCursor);
+  const isFinalOpenSet = !isViewingClosedSet && session.exercises.every((item, e) =>
+    item.sets.every((entry, s) => entry.completed || (e === targetCursor.exerciseIndex && s === targetCursor.setIndex)));
+
+  const returnToActiveSet = () => {
+    if (paused) return;
+    if (nextOpenCursor) {
+      selectSetInList(nextOpenCursor.exerciseIndex, nextOpenCursor.setIndex);
+    } else {
+      finishWorkout();
+    }
+  };
+
+  const restTargetLabel = (() => {
+    let base = null;
+    if (rec?.targets?.length) {
+      const val = rec.targets[Math.min(nextSetIndex, rec.targets.length - 1)];
+      if (Number.isFinite(val)) {
+        base = rec.field === 'hold' ? `${val}s` : `${val} ${val === 1 ? 'rep' : 'reps'}`;
+      }
+    }
+    if (!base) base = formatTarget(exDef || cur);
+    const upcomingWeight = Number.isFinite(set?.weight) && set.weight > 0
+      ? formatLoad(set.weight, weightUnit)
+      : null;
+    if (base && upcomingWeight) return `${base} · +${upcomingWeight}`;
+    return base || (upcomingWeight ? `+${upcomingWeight}` : null);
+  })();
+  const restCoachHeadline = rec?.text || null;
+  const restUndoLabel = lastUndo ? `Set ${lastUndo.setIndex + 1}` : null;
 
   // ── LIST: editable overview ──
   if (layout === 'list') {
@@ -1668,6 +1600,7 @@ export default function WorkoutSession() {
             onOpenNote={openNoteFor}
             onFinishWorkout={finishWorkout}
             restEndsAt={session.restEndsAt}
+            pausedRestSec={session.pausedRestSec}
             restTotalSec={justFinished?.restSec || 90}
             onAdjustRest={adjustRest}
             onFinishRest={finishRest}
@@ -1684,6 +1617,7 @@ export default function WorkoutSession() {
             renderTopBar={renderTopBar}
             missingAt={missingAt}
             previousFor={previousFor}
+            targetFor={targetFor}
             animate={stageAnimate}
           />
         </div>
@@ -1713,11 +1647,18 @@ export default function WorkoutSession() {
         >
           {isRest ? (
             <RestState
-              restEndsAt={session.restEndsAt || Date.now()}
+              restEndsAt={session.restEndsAt}
+              paused={paused}
+              pausedRestSec={session.pausedRestSec}
               totalDurationSec={justFinished?.restSec || 90}
               nextExercise={cur}
               nextSetIndex={nextSetIndex}
+              targetLabel={restTargetLabel}
+              coachHeadline={restCoachHeadline}
+              undoLabel={restUndoLabel}
+              onUndo={lastUndo ? () => undoSetAction(lastUndo) : null}
               onDone={finishRest}
+              onResume={togglePause}
               onAdjust={adjustRest}
               onOpenCue={() => openCueFor(targetCursor.exerciseIndex)}
               accent={accent}
@@ -1755,9 +1696,11 @@ export default function WorkoutSession() {
                 </div>
                 <div className="console-watermark-meta">
                   <span className="console-signal" aria-hidden="true" />
-                  <p className="console-category">{cur.category}</p>
+                  <div className="console-category-row">
+                    <p className="console-category">{cur.category}</p>
+                  </div>
                   {cur.variation && cur.variation.toLowerCase() !== cur.name.toLowerCase() && (
-                    <p className="mt-1 text-[13px] text-[var(--console-steel)]">{cur.variation}</p>
+                    <p className="mt-0.5 text-[12.5px] text-[var(--console-steel)]">{cur.variation}</p>
                   )}
                 </div>
               </>
@@ -1769,9 +1712,13 @@ export default function WorkoutSession() {
                   </div>
                   <div className="console-hero-copy">
                     <span className="console-signal" aria-hidden="true" />
-                    <p className="console-category">{cur.category}</p>
+                    <div className="console-category-row">
+                      <p className="console-category">{cur.category}</p>
+                    </div>
                     <h1 className="console-title">{cur.name}</h1>
-                    <p className="mt-1 text-[13px] text-[var(--console-steel)]">{cur.variation}</p>
+                    {cur.variation && cur.variation.toLowerCase() !== cur.name.toLowerCase() && (
+                      <p className="mt-0.5 text-[12.5px] text-[var(--console-steel)]">{cur.variation}</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1783,6 +1730,7 @@ export default function WorkoutSession() {
                 value={set.progression}
                 onChange={updateProgression}
                 accent={accent}
+                disabled={paused}
                 compact={Boolean(watermarkLayout.compactLadder) || ['fl_tuck', 'fl_adv_tuck', 'fl_straddle', 'fl_half_lay', 'fl_full', 'feet_elev_row', 'prone_lat_hold', 'prone_w_raise', 'prone_ytw', 'hollow', 'dead_bug', 'reverse_crunch', 'frontlever', 'flrow', 'ringrow'].includes(activeVisualId)}
               />
             )}
@@ -1852,19 +1800,21 @@ export default function WorkoutSession() {
               onOpen={openSheet}
               onStep={handleGuidedStep}
               step={guidedStep}
+              targetFillValue={guidedTargetFillValue}
+              onFillTarget={handleGuidedMatchPrev}
               prevValue={guidedPrevValue}
               onMatchPrev={handleGuidedMatchPrev}
               onCommitHold={handleCommitHold}
               disabled={paused}
             />
-            <EffortRow exercise={cur} set={set} update={update} />
+            <EffortRow exercise={cur} set={set} update={update} disabled={paused} />
             {showMissing && missing.length > 0 && (
               <div className="console-warning">
                 <span>No {missing.join(' or ')} entered for this set.</span>
                 <button
                   type="button"
                   onClick={() => completeSetAt(targetCursor.exerciseIndex, targetCursor.setIndex, true)}
-                  className="shrink-0 border-b border-[#E3B56B] text-[12px] font-semibold text-[#E3B56B]"
+                  className="shrink-0 border-b border-[var(--grade-caution)] text-[12px] font-semibold text-[var(--grade-caution)]"
                 >
                   Log anyway
                 </button>
@@ -1873,23 +1823,19 @@ export default function WorkoutSession() {
           </section>
 
           <section className="console-tools" aria-label="Session tools">
-            {rec?.text && (
+            {rec?.text && (rec.adjust || rec.nextExerciseId || rec.prevExerciseId) && (
               <div className="console-tools-coach">
-                <Info
-                  size={13}
-                  aria-hidden="true"
-                  style={rec.grade ? { color: `var(--grade-${rec.grade})` } : undefined}
-                />
-                <span className="flex-1">
-                  {rec.text}
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="text-[var(--console-chalk)] opacity-90">{rec.text}</span>
                   {rec.note && <span className="console-tools-coach-note">{rec.note}</span>}
                 </span>
                 {rec.adjust && (
                   <button
                     type="button"
+                    disabled={paused}
                     onClick={() => applyCoach(targetCursor.exerciseIndex, rec)}
                     aria-label="Apply the coach's adjustments to the remaining sets"
-                    className="apex-press shrink-0 rounded-lg bg-[var(--console-chalk)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--console-bg)]"
+                    className="apex-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--console-chalk)] disabled:opacity-40"
                   >
                     Apply
                   </button>
@@ -1897,8 +1843,9 @@ export default function WorkoutSession() {
                 {(rec.nextExerciseId || rec.prevExerciseId) && (
                   <button
                     type="button"
+                    disabled={paused}
                     onClick={() => switchExercise(rec.nextExerciseId || rec.prevExerciseId)}
-                    className="apex-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1 text-[10.5px] font-bold text-[var(--console-chalk)]"
+                    className="apex-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--console-chalk)] disabled:opacity-40"
                   >
                     Switch
                   </button>
@@ -1913,6 +1860,9 @@ export default function WorkoutSession() {
               >
                 <Info size={14} aria-hidden="true" />
                 <span>Form cue</span>
+                {rec?.text && !(rec.adjust || rec.nextExerciseId || rec.prevExerciseId) && (
+                  <span className="console-tool-dot" aria-hidden="true" />
+                )}
               </button>
               <span className="console-tool-sep" aria-hidden="true">·</span>
               <button
@@ -1928,51 +1878,92 @@ export default function WorkoutSession() {
                     : ''}
                 </span>
               </button>
+              {isViewingClosedSet ? (
+                <>
+                  <span className="console-tool-sep" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    disabled={paused}
+                    onClick={() => uncompleteSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
+                    className="console-tool-link"
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    <span>Undo set</span>
+                  </button>
+                </>
+              ) : !isSkill && (
+                <>
+                  <span className="console-tool-sep" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    disabled={paused}
+                    onClick={() => skipSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
+                    className="console-tool-link"
+                  >
+                    <SkipForward size={13} aria-hidden="true" />
+                    <span>Skip set</span>
+                  </button>
+                </>
+              )}
             </div>
           </section>
         </main>
 
         <footer className="console-action">
-          {paused ? (
-            <button type="button" onClick={togglePause} className="console-primary">
-              <Play size={17} fill="currentColor" /> Resume workout
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => completeSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
-              className="console-primary"
-            >
-              <Check size={18} strokeWidth={2.6} /> {isSkill ? 'Mark done' : 'Complete set'}
-            </button>
-          )}
-
-          <div className="console-secondary-actions">
+          <div className="console-dock">
             <button
               type="button"
               onClick={() => moveToExercise(-1)}
               disabled={paused || targetCursor.exerciseIndex === 0}
-              className="console-text-action"
+              className="console-dock-nav"
               aria-label="Previous exercise"
             >
-              <ChevronLeft size={14} /> Previous
+              <ChevronLeft size={18} />
             </button>
-            <button
-              type="button"
-              onClick={togglePause}
-              className="console-text-action"
-            >
-              {paused ? <Play size={13} /> : <Pause size={13} />}
-              {paused ? 'Resume' : 'Pause'}
-            </button>
+            {paused ? (
+              <button type="button" onClick={togglePause} className="console-primary">
+                <Play size={16} fill="currentColor" /> Resume workout
+              </button>
+            ) : isViewingClosedSet ? (
+              <button type="button" onClick={returnToActiveSet} className="console-primary">
+                {nextOpenCursor ? (
+                  <>
+                    <ChevronRight size={17} strokeWidth={2.5} />
+                    {nextOpenCursor.exerciseIndex === targetCursor.exerciseIndex
+                      ? `Back to set ${nextOpenCursor.setIndex + 1}`
+                      : 'Back to active set'}
+                  </>
+                ) : (
+                  <>
+                    <Flag size={15} /> Finish workout
+                  </>
+                )}
+              </button>
+            ) : isFinalOpenSet ? (
+              <button
+                type="button"
+                onClick={() => completeSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
+                className="console-primary"
+              >
+                <Flag size={15} /> Finish workout
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => completeSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
+                className="console-primary"
+              >
+                <Check size={17} strokeWidth={2.6} /> {isSkill ? 'Mark done' : 'Complete set'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => moveToExercise(1)}
               disabled={paused || targetCursor.exerciseIndex === session.exercises.length - 1}
-              className="console-text-action"
+              className="console-dock-nav"
               aria-label="Next exercise"
             >
-              Next <ChevronRight size={14} />
+              <ChevronRight size={18} />
             </button>
           </div>
               </footer>

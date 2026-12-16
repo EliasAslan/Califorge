@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Minus, Play, RotateCcw, Square, Plus } from 'lucide-react';
-import { missingFields, isSkillType, SET_TAGS } from '@/lib/trainingLogic';
+import { missingFields, isSkillType, SET_TAGS, getWeightUnit, kgToDisplayWeight } from '@/lib/trainingLogic';
 import { playRestCountdownSound, triggerFeedback } from '@/lib/workoutFeedback';
 
 export { missingFields, isSkillType };
@@ -36,8 +36,9 @@ function TargetValue({ target, unit = '' }) {
 // Big tappable value. Before anything is logged it shows the target, dimmed,
 // so the field reads as "aim for this, tap to log". Once logged, the label
 // keeps the target so it is not lost. In Guided mode, the readout floats
-// calmly centered between borderless ghost -/+ glyphs while tapping the
-// number opens the precision wheel sheet.
+// centered between tactile -/+ steppers while tapping the number opens the
+// precision wheel sheet, and a clean one-tap action fills the target or
+// matches the previous set.
 function Readout({
   label,
   value,
@@ -47,12 +48,19 @@ function Readout({
   compact = false,
   onStep = null,
   step = 1,
+  targetFillValue = null,
+  onFillTarget = null,
   prevValue = null,
   onMatchPrev = null,
   disabled = false,
 }) {
   const goal = formatRange(target);
-  const showMatchPrev = !compact && prevValue != null && value !== prevValue && onMatchPrev;
+  const showFillTarget = !compact && value == null && targetFillValue != null && onFillTarget;
+  const showMatchPrev = !compact
+    && prevValue != null
+    && value !== prevValue
+    && (!showFillTarget || prevValue !== targetFillValue)
+    && onMatchPrev;
   const fieldLabel = !goal
     ? label
     : value == null
@@ -64,7 +72,12 @@ function Readout({
       <div>
         <span className="console-field-label">{fieldLabel}</span>
         <div className="mt-1">
-          <button type="button" onClick={onOpen} className="block min-w-0 w-full text-left">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => { if (!disabled) onOpen(); }}
+            className="block w-full min-w-0 text-left disabled:opacity-45"
+          >
             <span className="console-value-compact">
               {value == null ? (
                 <TargetValue target={target} unit={unit} />
@@ -94,13 +107,18 @@ function Readout({
             onClick={() => onStep(-step)}
             className="console-ghost-step"
           >
-            <Minus size={19} strokeWidth={1.8} />
+            <Minus size={19} strokeWidth={2} />
           </button>
         ) : (
           <span className="console-ghost-step-spacer" aria-hidden="true" />
         )}
 
-        <button type="button" onClick={onOpen} className="console-readout-trigger">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => { if (!disabled) onOpen(); }}
+          className="console-readout-trigger disabled:opacity-55"
+        >
           <span className="console-value">
             {value == null ? (
               <TargetValue target={target} unit={unit} />
@@ -121,30 +139,80 @@ function Readout({
             onClick={() => onStep(step)}
             className="console-ghost-step"
           >
-            <Plus size={19} strokeWidth={1.8} />
+            <Plus size={19} strokeWidth={2} />
           </button>
         ) : (
           <span className="console-ghost-step-spacer" aria-hidden="true" />
         )}
       </div>
 
-      {showMatchPrev && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onMatchPrev(prevValue)}
-          className="console-match-link tnum"
-        >
-          Match prev {prevValue}{unit}
-        </button>
+      {(showFillTarget || showMatchPrev) && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {showFillTarget && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onFillTarget(targetFillValue)}
+              className="console-match-link tnum"
+            >
+              Fill target · {targetFillValue}{unit}
+            </button>
+          )}
+          {showMatchPrev && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onMatchPrev(prevValue)}
+              className={
+                showFillTarget
+                  ? 'mt-2 inline-flex min-h-[36px] items-center px-2 text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-35 tnum'
+                  : 'console-match-link tnum'
+              }
+            >
+              Match prev · {prevValue}{unit}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-function SecondaryRow({ label, value, unit = '', onOpen }) {
+function SecondaryRow({ label, value, unit = '', onOpen, inline = false, prefix = '', disabled = false }) {
+  if (inline) {
+    const hasValue = value != null;
+    const display = !hasValue
+      ? '—'
+      : (unit === 'kg' || unit === 'lb') && value === 0
+        ? 'BW'
+        : `${prefix}${value}${unit ? ` ${unit}` : ''}`;
+
+    return (
+      <div className="console-inline-modifier-wrap">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => { if (!disabled) onOpen(); }}
+          className="console-inline-modifier disabled:opacity-45"
+        >
+          <span className="console-inline-modifier-label">{label}</span>
+          <span className="console-inline-modifier-sep" aria-hidden="true">·</span>
+          <span className={`console-inline-modifier-value tnum ${hasValue ? '' : 'is-empty'}`}>
+            {display}
+          </span>
+          <ChevronRight size={13} className="console-inline-modifier-chev" aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <button type="button" onClick={onOpen} className="console-secondary-row">
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => { if (!disabled) onOpen(); }}
+      className="console-secondary-row disabled:opacity-45"
+    >
       <span className="text-[12px] font-medium">{label}</span>
       <span className="flex items-center gap-1.5">
         <span className="console-secondary-value">
@@ -169,7 +237,7 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
   const prepEndsAtRef = useRef(null);
   const lastPrepBeepRef = useRef(null);
 
-  // Reset cleanly whenever the user switches set or exercise.
+  // Reset cleanly whenever the user switches set/exercise or pauses the workout.
   useEffect(() => {
     setStatus('idle');
     setElapsedMs(0);
@@ -177,10 +245,10 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
     startedAtRef.current = null;
     prepEndsAtRef.current = null;
     lastPrepBeepRef.current = null;
-  }, [setKey]);
+  }, [setKey, disabled]);
 
   useEffect(() => {
-    if (status === 'idle') return undefined;
+    if (status === 'idle' || disabled) return undefined;
     const id = window.setInterval(() => {
       const now = Date.now();
       if (status === 'prep') {
@@ -201,7 +269,7 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
       }
     }, 80);
     return () => window.clearInterval(id);
-  }, [status]);
+  }, [status, disabled]);
 
   const start = () => {
     if (disabled) return;
@@ -219,6 +287,7 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
   };
 
   const stopAndLog = () => {
+    if (disabled) return;
     const now = Date.now();
     const totalMs = startedAtRef.current ? Math.max(0, now - startedAtRef.current) : elapsedMs;
     const seconds = Math.max(1, Math.round(totalMs / 1000));
@@ -240,9 +309,9 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
   if (status === 'prep') {
     return (
       <div className="console-stopwatch is-prep">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-[var(--console-steel)]">Get set</span>
-          <span className="tnum text-[18px] font-extrabold text-[var(--console-chalk)]">{prepLeft}</span>
+        <div className="flex items-baseline gap-2">
+          <span className="text-[12px] font-medium text-[var(--console-steel)]">Get set</span>
+          <span className="tnum text-[17px] font-bold text-[var(--console-chalk)]">{prepLeft}</span>
         </div>
         <button type="button" onClick={cancel} className="console-stopwatch-ghost">
           Cancel
@@ -256,12 +325,11 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
     return (
       <div className="console-stopwatch is-running">
         <div className="flex items-baseline gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--console-signal,var(--brand))]" aria-hidden="true" />
-          <span className="tnum text-[20px] font-extrabold tracking-tight text-[var(--console-chalk)]">
-            {display}<span className="ml-0.5 text-[12px] font-semibold text-[var(--console-steel)]">s</span>
+          <span className="tnum text-[19px] font-bold tracking-tight text-[var(--console-chalk)]">
+            {display}<span className="ml-0.5 text-[12px] font-medium text-[var(--console-steel)]">s</span>
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={cancel}
@@ -271,7 +339,7 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
             <RotateCcw size={14} />
           </button>
           <button type="button" onClick={stopAndLog} className="console-stopwatch-stop">
-            <Square size={12} fill="currentColor" />
+            <Square size={10} fill="currentColor" />
             Stop &amp; log
           </button>
         </div>
@@ -282,8 +350,8 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
   return (
     <div className="console-stopwatch">
       <button type="button" disabled={disabled} onClick={start} className="console-stopwatch-start">
-        <Play size={13} fill="currentColor" />
-        Start hold timer
+        <Play size={12} fill="currentColor" />
+        Hold timer
       </button>
       <button
         type="button"
@@ -295,7 +363,7 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
         }}
         className={`console-stopwatch-prep ${usePrep ? 'is-on' : ''}`}
       >
-        3s prep
+        3s prep {usePrep ? '· On' : '· Off'}
       </button>
     </div>
   );
@@ -308,6 +376,8 @@ export default function SetInputs({
   variant = 'focus',
   onStep = null,
   step = 1,
+  targetFillValue = null,
+  onFillTarget = null,
   prevValue = null,
   onMatchPrev = null,
   onCommitHold = null,
@@ -322,11 +392,16 @@ export default function SetInputs({
   // show it; skill practice never does.
   const weightTracked = type !== 'weighted' && !isSkillType(type)
     && (exercise.sets || []).some((entry) => Number.isFinite(entry.weight));
+  const weightUnit = getWeightUnit();
+  const displayWeight = kgToDisplayWeight(set.weight, weightUnit);
   const weightRow = weightTracked ? (
     <SecondaryRow
       label="Added weight"
-      value={set.weight}
-      unit="kg"
+      value={displayWeight}
+      unit={weightUnit}
+      prefix="+"
+      inline={!compact}
+      disabled={disabled}
       onOpen={() => onOpen('weight')}
     />
   ) : null;
@@ -343,6 +418,7 @@ export default function SetInputs({
           label="Best hold"
           value={set.actualSec}
           unit="s"
+          disabled={disabled}
           onOpen={() => onOpen('hold')}
         />
         {!compact && onCommitHold && type === 'skill' && (
@@ -363,14 +439,19 @@ export default function SetInputs({
           compact={compact}
           onStep={onStep ? (delta) => onStep('reps', delta) : null}
           step={step}
+          targetFillValue={targetFillValue}
+          onFillTarget={onFillTarget ? (val) => onFillTarget('reps', val) : null}
           prevValue={prevValue}
           onMatchPrev={onMatchPrev ? (val) => onMatchPrev('reps', val) : null}
           disabled={disabled}
         />
         <SecondaryRow
           label="Added weight"
-          value={set.weight}
-          unit="kg"
+          value={displayWeight}
+          unit={weightUnit}
+          prefix="+"
+          inline={!compact}
+          disabled={disabled}
           onOpen={() => onOpen('weight')}
         />
       </div>
@@ -388,6 +469,8 @@ export default function SetInputs({
           compact={compact}
           onStep={onStep ? (delta) => onStep('reps', delta) : null}
           step={step}
+          targetFillValue={targetFillValue}
+          onFillTarget={onFillTarget ? (val) => onFillTarget('reps', val) : null}
           prevValue={prevValue}
           onMatchPrev={onMatchPrev ? (val) => onMatchPrev('reps', val) : null}
           disabled={disabled}
@@ -396,6 +479,8 @@ export default function SetInputs({
           label="Hold"
           value={set.actualSec}
           unit="s"
+          inline={!compact}
+          disabled={disabled}
           onOpen={() => onOpen('hold')}
         />
         {!compact && onCommitHold && (
@@ -418,6 +503,8 @@ export default function SetInputs({
           compact={compact}
           onStep={onStep ? (delta) => onStep('hold', delta) : null}
           step={step}
+          targetFillValue={targetFillValue}
+          onFillTarget={onFillTarget ? (val) => onFillTarget('hold', val) : null}
           prevValue={prevValue}
           onMatchPrev={onMatchPrev ? (val) => onMatchPrev('hold', val) : null}
           disabled={disabled}
@@ -440,6 +527,8 @@ export default function SetInputs({
         compact={compact}
         onStep={onStep ? (delta) => onStep('reps', delta) : null}
         step={step}
+        targetFillValue={targetFillValue}
+        onFillTarget={onFillTarget ? (val) => onFillTarget('reps', val) : null}
         prevValue={prevValue}
         onMatchPrev={onMatchPrev ? (val) => onMatchPrev('reps', val) : null}
         disabled={disabled}
@@ -475,7 +564,7 @@ function parseTargetStops(rawTarget) {
   return set;
 }
 
-export function EffortRow({ exercise, set, update }) {
+export function EffortRow({ exercise, set, update, disabled = false }) {
   const kind = exercise.rpe ? 'rpe' : exercise.rir ? 'rir' : null;
   if (!kind) return null;
   const stops = kind === 'rpe' ? RPE_STOPS : RIR_STOPS;
@@ -492,8 +581,7 @@ export function EffortRow({ exercise, set, update }) {
         <span className="console-effort-label">Effort</span>
         <span className="console-effort-target tnum">Target {targetHint}</span>
       </div>
-      <div className="console-effort-track" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
-        <span className="console-effort-line" aria-hidden="true" />
+      <div className="console-effort-bar" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
         {stops.map((stop) => {
           const on = set[kind] === stop.value;
           const isTarget = targetValues.has(stop.value);
@@ -501,16 +589,18 @@ export function EffortRow({ exercise, set, update }) {
             <button
               key={stop.value}
               type="button"
+              disabled={disabled}
               aria-pressed={on}
+              aria-label={`${stop.label} (${kind.toUpperCase()} ${stop.sub})`}
               onClick={() => {
+                if (disabled) return;
                 triggerFeedback('selection');
                 update({ [kind]: on ? null : stop.value });
               }}
-              className={`console-effort-node-btn ${on ? 'is-on' : ''} ${isTarget ? 'is-target' : ''}`}
+              className={`console-effort-seg disabled:opacity-40 ${on ? 'is-on' : ''} ${isTarget ? 'is-target' : ''}`}
             >
-              <span className="console-effort-dot" aria-hidden="true" />
-              <span className="console-effort-word">{stop.label}</span>
-              <span className="console-effort-sub tnum">{stop.sub}</span>
+              <span>{stop.label}</span>
+              {isTarget && <span className="console-effort-target-dot" aria-hidden="true" />}
             </button>
           );
         })}

@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 // relative imports explicit. This avoids needing a browser or remote account.
 const sourceRoot = path.resolve('src/lib');
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-training-test-'));
-const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'trainingLogic.js', 'routines.js'];
+const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'exerciseSearch.js', 'trainingLogic.js', 'routines.js'];
 try {
   for (const file of modules) {
     let source = await fs.readFile(path.join(sourceRoot, file), 'utf8');
@@ -17,6 +17,8 @@ try {
       .replaceAll("'./appearance'", "'./appearance.mjs'")
       .replaceAll("'./programData'", "'./programData.mjs'")
       .replaceAll("'./exerciseAdaptations'", "'./exerciseAdaptations.mjs'")
+      .replaceAll("'./coachCues'", "'./coachCues.mjs'")
+      .replaceAll("'./exerciseSearch'", "'./exerciseSearch.mjs'")
       .replaceAll("'./trainingLogic'", "'./trainingLogic.mjs'");
     const outputName = file.replace(/\.js$/, '.mjs');
     await fs.writeFile(path.join(tempRoot, outputName), source);
@@ -34,6 +36,8 @@ try {
   const storage = await import(pathToFileURL(path.join(tempRoot, 'storage.mjs')));
   const routines = await import(pathToFileURL(path.join(tempRoot, 'routines.mjs')));
   const adaptations = await import(pathToFileURL(path.join(tempRoot, 'exerciseAdaptations.mjs')));
+  const search = await import(pathToFileURL(path.join(tempRoot, 'exerciseSearch.mjs')));
+  const coachCues = await import(pathToFileURL(path.join(tempRoot, 'coachCues.mjs')));
   const completedSession = (workoutId, week = 1, date = '2026-10-01T12:00:00.000Z') => ({
     workoutId,
     workoutName: programs.getWorkout(workoutId)?.name || workoutId,
@@ -156,6 +160,51 @@ try {
   assert.ok(warm + session45.estimatedMinutes + cool <= 45, 'Warm-up + workout + cooldown must fit the chosen minutes');
   assert.ok(session45.workoutBudgetMin < 45);
 
+  // Workout-specific RAMP warm-ups: distinct workouts receive distinct tailored
+  // drills with phases and cues, adapt to available equipment, and slim down on short sessions.
+  const fullGear = storage.loadSettings().equipment;
+  const pushAWarmup = routines.getWarmupPlan(programs.getWorkout('push_a').exercises, { equipment: fullGear });
+  const pushBWarmup = routines.getWarmupPlan(programs.getWorkout('push_b').exercises, { equipment: fullGear });
+  const pullAWarmup = routines.getWarmupPlan(programs.getWorkout('pull_a').exercises, { equipment: fullGear });
+  const pullBWarmup = routines.getWarmupPlan(programs.getWorkout('pull_b').exercises, { equipment: fullGear });
+  const lowerAWarmup = routines.getWarmupPlan(programs.getWorkout('lower_a').exercises, { equipment: fullGear });
+  const lowerBWarmup = routines.getWarmupPlan(programs.getWorkout('lower_b').exercises, { equipment: fullGear });
+  const legsCoreWarmup = routines.getWarmupPlan(programs.getWorkout('legs_core').exercises, { equipment: fullGear });
+  const upperAWarmup = routines.getWarmupPlan(programs.getWorkout('upper_a').exercises, { equipment: fullGear });
+  const upperBWarmup = routines.getWarmupPlan(programs.getWorkout('upper_b').exercises, { equipment: fullGear });
+
+  const allWorkoutWarmups = [
+    pushAWarmup, pushBWarmup, pullAWarmup, pullBWarmup,
+    legsCoreWarmup, upperAWarmup, upperBWarmup, lowerAWarmup, lowerBWarmup,
+  ];
+  for (const plan of allWorkoutWarmups) {
+    assert.ok(plan.focus && plan.focus.length > 5, 'Every warm-up needs a clear focus summary');
+    assert.ok(plan.items.length >= 4 && plan.items.length <= 6, `Warm-up should stay focused (4–6 drills), got ${plan.items.length}`);
+    assert.ok(plan.items.every((item) => item.phase && item.cue && item.detail), 'Every warm-up drill needs phase, cue, and detail');
+  }
+  assert.notEqual(pushAWarmup.focus, pushBWarmup.focus, 'Push A and Push B should get distinct warm-up focuses');
+  assert.notEqual(pullAWarmup.focus, pullBWarmup.focus, 'Pull A (muscle-up) and Pull B (weighted pull) should get distinct warm-up focuses');
+  assert.notEqual(lowerAWarmup.focus, lowerBWarmup.focus, 'Lower A (quad/hang) and Lower B (RDL/L-sit) should get distinct warm-up focuses');
+  assert.notEqual(upperAWarmup.focus, upperBWarmup.focus, 'Upper A and Upper B should get distinct warm-up focuses');
+  assert.ok(
+    pullAWarmup.items.some((item) => /explosive|transition|false-grip/i.test(`${item.name} ${item.cue}`)),
+    'Pull A warm-up should prepare muscle-up transitions and explosive pulls',
+  );
+  assert.ok(
+    lowerBWarmup.items.some((item) => /hamstring|hinge/i.test(`${item.name} ${item.cue}`)),
+    'Lower B warm-up should prepare hip-hinge and hamstring work for RDLs',
+  );
+  const handstandOnlyWarmup = routines.getWarmupPlan(['hs_freestanding'], { equipment: fullGear });
+  assert.ok(handstandOnlyWarmup.items.length <= 4, 'Compact 1-exercise session should produce a compact warm-up');
+  assert.match(handstandOnlyWarmup.focus, /Handstand/i);
+  const floorOnlyPullWarmup = routines.getWarmupPlan(programs.getWorkout('pull_a').exercises, { equipment: ['Floor'] });
+  assert.ok(
+    floorOnlyPullWarmup.items.every((item) => !/\bband\b|\bbar\b|\bring/i.test(item.name)),
+    'Floor-only warm-ups must not prescribe band, bar, or ring drills',
+  );
+  assert.deepEqual(routines.parseTimerSpec({ detail: '30s / side' }), { seconds: 30, sides: 2 });
+  assert.deepEqual(routines.parseTimerSpec({ detail: '60s', durationSec: 60 }), { seconds: 60, sides: 1 });
+
   // Records rank load first, then reps; a logged 0 kg never hides reps.
   // Legacy duplicate IDs (pa_ringdips + h_ring_dip) merge cleanly into canonical ring_dips.
   const prHistory = [
@@ -250,7 +299,7 @@ try {
     'pl_lean',
     'hs_freestanding',
     'pppu',
-    'pushup',
+    'archer_pushup',
   ]);
 
   const pullB = programs.getWorkout('pull_b');
@@ -558,6 +607,141 @@ try {
   assert.equal(bwSeries.delta, 1);
   assert.equal(bwSeries.min, 70);
   assert.equal(bwSeries.max, 72);
+
+  // ── Task 1: Hierarchical Personal Pace & Tight 15-min Session Planning ──
+  const fastStrengthHistory = [1, 2, 3].map((n) => ({
+    date: recent(n * 3),
+    exercises: [
+      { exerciseId: 'ring_dips', sets: stamped(n * 1e11, [75, 75, 75]) },
+      { exerciseId: 'bodyweight_pullup', sets: stamped(n * 1e11 + 310000, [80, 80, 80]) },
+    ],
+  }));
+  const paceProfile = logic.getPersonalPaceProfile(fastStrengthHistory);
+  assert.ok(paceProfile.globalRatio < 0.9, 'Fast logger should produce a personal pace ratio < 0.9');
+  assert.ok(paceProfile.transitionSec >= 20 && paceProfile.transitionSec <= 120, 'Learned transition time should stay within sane bounds');
+  // Unseen exercise in the same movement tier borrows blended personal ratio rather than pure static default.
+  const unseenPace = logic.getBlendedExercisePace(programs.getExercise('archer_pushup'), Infinity, fastStrengthHistory);
+  assert.ok(unseenPace.source === 'tier' || unseenPace.source === 'global');
+  assert.ok(unseenPace.cycleSec < logic.estimateSetSeconds(programs.getExercise('archer_pushup')) + (programs.getExercise('archer_pushup').restSec || 90));
+
+  // 15-minute session includes contextual warm-up and fits within the budget without spilling.
+  const session15 = routines.planSessionForTimeBudget(programs.getWorkout('upper_a'), 1, 15, {
+    equipment: storage.loadSettings().equipment,
+    sessions: fastStrengthHistory,
+  });
+  assert.ok(session15.warmupMinutes >= 3 && session15.warmupMinutes <= 5);
+  assert.equal(session15.includeCooldown, false, 'Tight 15-min sessions omit cooldown from the budget');
+  assert.ok(session15.exercisePlan.length >= 1);
+  assert.ok(session15.totalEstimatedMinutes <= 16, `15-min session total (${session15.totalEstimatedMinutes}m) should fit cleanly`);
+
+  // ── Task 1 & 2: Plateau detection, drop-off rest coaching, and Live Target Context ──
+  const plateauHistory = [1, 4, 7].map((daysAgo) => ({
+    date: recent(daysAgo),
+    exercises: [{
+      exerciseId: 'bodyweight_pullup',
+      sets: [7, 7, 7].map((actualReps) => ({ completed: true, skipped: false, actualReps })),
+    }],
+  }));
+  const plateauRec = logic.getRepRecommendation('bodyweight_pullup', plateauHistory, 1, 'skill');
+  assert.equal(plateauRec.plateau, true, '3 flat sessions should trigger plateau detection');
+  assert.match(plateauRec.headline, /Plateau/i);
+  assert.ok(plateauRec.suggestedRestSec >= 150, 'High-CNS pull-up plateau should suggest extended rest');
+
+  const dropOffHistory = [{
+    date: recent(2),
+    exercises: [{
+      exerciseId: 'hspu_wall_chest',
+      sets: [6, 3, 2].map((actualReps) => ({ completed: true, skipped: false, actualReps })),
+    }],
+  }];
+  const dropOffRec = logic.getRepRecommendation('hspu_wall_chest', dropOffHistory, 1, 'skill');
+  assert.ok(dropOffRec.suggestedRestSec >= 180, 'Sharp drop-off on HSPU should suggest 3+ min rest');
+
+  const targetCtx = logic.getSetTargetContext(
+    programs.getExercise('bodyweight_pullup'),
+    0,
+    plateauRec,
+    plateauHistory[0].exercises[0].sets,
+    null,
+  );
+  assert.equal(targetCtx.lastValue, 7);
+  assert.ok(targetCtx.activeTarget >= 7);
+  const adjustedCtx = logic.getSetTargetContext(
+    programs.getExercise('bodyweight_pullup'),
+    0,
+    plateauRec,
+    plateauHistory[0].exercises[0].sets,
+    9,
+  );
+  assert.equal(adjustedCtx.activeTarget, 9);
+  assert.equal(adjustedCtx.isAdjusted, true);
+
+  // Structured Coach Cues exist for every exercise in the library.
+  for (const ex of programs.LIBRARY_EXERCISES) {
+    const cue = coachCues.getStructuredCoachCue(ex);
+    assert.ok(cue.setup.length >= 2, `Missing setup cues for ${ex.id}`);
+    assert.ok(cue.mistakes.length >= 1, `Missing mistake cues for ${ex.id}`);
+    assert.ok(cue.tempo && cue.tempo.length > 5, `Missing tempo cue for ${ex.id}`);
+  }
+
+  // ── Task 3: Normalized, Fuzzy & Acronym Exercise Search ──
+  const lib = programs.LIBRARY_EXERCISES;
+  for (const q of ['pull up', 'pull-up', 'pullup', 'PULL UP']) {
+    const hits = search.searchExercises(lib, q);
+    assert.ok(hits.some((e) => e.id === 'bodyweight_pullup'), `"${q}" must match bodyweight_pullup`);
+    assert.ok(hits.some((e) => e.id === 'door_pullup'), `"${q}" must match door_pullup`);
+  }
+  const hspuHits = search.searchExercises(lib, 'HSPU');
+  assert.ok(hspuHits.length > 0 && /hspu|handstand|pike/i.test(hspuHits[0].name), 'HSPU acronym must rank HSPU / Handstand Push-Up matches first');
+  const pullCategoryHits = search.searchExercises(lib, '', { category: 'pull' });
+  assert.ok(pullCategoryHits.length > 0 && pullCategoryHits.every((e) => e.category === 'pull'), 'Category filter must scope results cleanly');
+  const lsitHits = search.searchExercises(lib, 'Lsit');
+  assert.ok(lsitHits.some((e) => /l-sit/i.test(e.name)), 'Lsit without hyphen must match L-Sit exercises');
+  const doorPullHits = search.searchExercises(lib, 'door pull');
+  assert.equal(doorPullHits[0]?.id, 'door_pullup', '"door pull" must rank Door Pull-Ups #1');
+
+  // ── Task 4: Door Pull-Up Independent Tracking (Never Skew Bar Pull-Up Stats) ──
+  assert.equal(programs.normalizeExerciseId('door_pullup'), 'door_pullup');
+  assert.equal(programs.normalizeExerciseId('towel_pullup'), 'towel_pullup');
+  assert.equal(programs.normalizeExerciseId('bodyweight_pullup'), 'bodyweight_pullup');
+  const doorOnlyHistory = [{
+    date: recent(1),
+    exercises: [{
+      exerciseId: 'door_pullup',
+      sets: [5, 5, 4].map((actualReps) => ({ completed: true, skipped: false, actualReps })),
+    }],
+  }];
+  assert.equal(logic.getPersonalRecord('door_pullup', doorOnlyHistory)?.label, '5 reps');
+  assert.equal(logic.getPersonalRecord('bodyweight_pullup', doorOnlyHistory), null, 'Door Pull-Up logs must NOT pollute Bar Pull-Up PRs');
+
+  // ── Task 5: Contextual 3-5 min Warm-Up for Door Pull-Ups & No Awkward Filler Drills ──
+  const doorWarmup = routines.getWarmupPlan(['door_pullup', 'pike_pushup_floor', 'cossack_squat'], {
+    equipment: ['Door / doorframe', 'Wall', 'Floor'],
+  });
+  assert.ok(doorWarmup.minutes >= 3 && doorWarmup.minutes <= 5, `Warm-up should stay 3-5 min, got ${doorWarmup.minutes}`);
+  assert.ok(
+    doorWarmup.items.every((item) => !/swimmers|reverse-table|straight-arm elbow leans/i.test(item.name)),
+    'Awkward legacy filler drills must not appear in warm-ups',
+  );
+
+  // ── Same-difficulty alternatives & bespoke step-by-step How-to cues ──
+  for (const ex of programs.LIBRARY_EXERCISES) {
+    const cue = coachCues.getStructuredCoachCue(ex);
+    assert.ok(Array.isArray(cue.steps) && cue.steps.length >= 2, `Missing step-by-step How-to cues for ${ex.id}`);
+    const alts = programs.getCategorizedAlternatives(ex.id, ['Floor', 'Rings', 'Pull-up bar', 'Parallettes', 'Door / doorframe', 'Bench / stable chair']);
+    const totalOptions = alts.sameDifficulty.length + alts.progressionGroup.length + alts.easier.length + alts.harder.length;
+    assert.ok(totalOptions >= 2, `Exercise ${ex.id} must offer multiple alternatives`);
+  }
+  const pullupAlts = programs.getCategorizedAlternatives('bodyweight_pullup', ['Floor', 'Door / doorframe', 'Pull-up bar', 'Rings']);
+  assert.ok(
+    pullupAlts.sameDifficulty.some((item) => item.exercise.id === 'door_pullup'),
+    'Pull-ups must surface Door Pull-Ups as a same-difficulty alternative',
+  );
+  const ringDipAlts = programs.getCategorizedAlternatives('ring_dips', ['Floor', 'Rings']);
+  assert.ok(
+    ringDipAlts.sameDifficulty.some((item) => item.exercise.id === 'archer_pushup'),
+    'Ring Dips must surface Archer Push-Ups as a same-difficulty floor alternative',
+  );
 
   console.log('APEX training logic checks passed.');
 } finally {

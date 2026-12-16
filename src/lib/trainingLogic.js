@@ -6,9 +6,45 @@ import {
 } from './programData';
 import { loadCurrentWeek, saveCurrentWeek, loadCycleStartAt, loadSettings } from './storage';
 import { getExerciseAlternativeIds, isExerciseEquipmentAvailable, OPTIONAL_WORKOUT_EXERCISES } from './exerciseAdaptations';
+import { HIGH_CNS_EXERCISE_IDS } from './coachCues';
 
 // JS getDay: 0=Sun..6=Sat. Schedule is Monday-first (index 0=Mon).
 const DOW_TO_SCHEDULE = [6, 0, 1, 2, 3, 4, 5]; // getDay -> schedule index
+
+export const KG_TO_LB = 2.2046226218;
+
+export const getWeightUnit = (unit) => {
+  if (unit === 'lb' || unit === 'kg') return unit;
+  return loadSettings().units === 'lb' ? 'lb' : 'kg';
+};
+
+export const kgToDisplayWeight = (kg, unit) => {
+  if (kg == null || !Number.isFinite(Number(kg))) return null;
+  const u = getWeightUnit(unit);
+  const val = Number(kg);
+  if (u === 'lb') return Math.round(val * KG_TO_LB * 2) / 2;
+  return Number(val.toFixed(2));
+};
+
+export const displayWeightToKg = (value, unit) => {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  const u = getWeightUnit(unit);
+  const val = Number(value);
+  if (u === 'lb') return Number((val / KG_TO_LB).toFixed(3));
+  return Number(val.toFixed(2));
+};
+
+export const formatLoadValue = (kg, unit) => {
+  const display = kgToDisplayWeight(kg, unit);
+  if (display == null) return '0';
+  return Number.isInteger(display) ? String(display) : String(Number(display.toFixed(2)));
+};
+
+export const formatLoad = (kg, unit, { plus = true, space = true } = {}) => {
+  const u = getWeightUnit(unit);
+  const num = formatLoadValue(kg, u);
+  return `${plus ? '+' : ''}${num}${space ? ' ' : ''}${u}`;
+};
 
 export const getTodayScheduleIndex = (date = new Date()) => DOW_TO_SCHEDULE[date.getDay()];
 export const getTodaySchedule = (date = new Date()) => getSchedule()[getTodayScheduleIndex(date)];
@@ -167,7 +203,7 @@ export const buildSession = (workoutId, week, mode = 'full', context = {}) => {
   if (exercises[0]) exercises[0].timingStartedAt = Date.now();
 
   return {
-    id: 's_' + Date.now(),
+    id: `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     workoutId,
     workoutName: workout.name,
     workoutCategory: workout.category,
@@ -186,6 +222,7 @@ export const buildSession = (workoutId, week, mode = 'full', context = {}) => {
     cursor: { exerciseIndex: 0, setIndex: 0 },
     phase: 'work',
     restEndsAt: null,
+    pausedRestSec: null,
   };
 };
 
@@ -204,7 +241,7 @@ export const buildCustomSession = (name, exerciseIds, week, mode = 'full', progr
   if (exercises[0]) exercises[0].timingStartedAt = Date.now();
 
   return {
-    id: 's_' + Date.now(),
+    id: `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     workoutId: 'custom_' + Date.now(),
     workoutName: name,
     workoutCategory: exercises[0]?.category || 'push',
@@ -223,6 +260,7 @@ export const buildCustomSession = (name, exerciseIds, week, mode = 'full', progr
     cursor: { exerciseIndex: 0, setIndex: 0 },
     phase: 'work',
     restEndsAt: null,
+    pausedRestSec: null,
   };
 };
 
@@ -234,11 +272,11 @@ const parseMin = (s) => {
   return nums.map(Number).reduce((a, b) => a + b, 0) / nums.length;
 };
 
-// ── Time model ───────────────────────────────────────────────────────────────
-// A set costs its work time; every set after the first also costs the rest
-// before it. Moving to the next exercise costs a short transition. Practice
-// blocks (skill / prehab) are prescribed in minutes and use that directly.
-const TRANSITION_SEC = 60;
+// ── Personalized Time & Pace Model (4-Tier Hierarchical Blending) ───────────
+// A set costs its execution time; every set after the first also costs actual
+// rest time. Moving to the next exercise costs a learned transition overhead.
+// Practice blocks (skill / prehab) are prescribed in minutes directly.
+const DEFAULT_TRANSITION_SEC = 45;
 const SECONDS_PER_REP = 3;
 const DEFAULT_REST_SEC = 90;
 
@@ -249,7 +287,26 @@ const median = (values) => {
   const middle = Math.floor(ordered.length / 2);
   return ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
 };
+const clamp = (val, lo, hi) => Math.max(lo, Math.min(hi, val));
 const sessionTimestamp = (session) => new Date(session.date || session.finishedAt || session.startedAt || 0).getTime();
+
+// Segment exercises by training demand so pace learned on heavy skills or
+// hypertrophy compounds transfers realistically to similar new movements.
+export const getExercisePaceTier = (exercise) => {
+  if (!exercise) return 'hypertrophy';
+  if (isPracticeType(exercise.type)) return 'practice';
+  if (exercise.type === 'hold') {
+    return HIGH_CNS_EXERCISE_IDS.has(exercise.id) ? 'max_strength' : 'static_hold';
+  }
+  const maxReps = Array.isArray(exercise.targetReps) ? (exercise.targetReps[1] ?? exercise.targetReps[0]) : 8;
+  if (HIGH_CNS_EXERCISE_IDS.has(exercise.id) || exercise.type === 'weighted' || maxReps <= 6) {
+    return 'max_strength';
+  }
+  if (exercise.category === 'prehab' || (exercise.category === 'core' && exercise.type === 'reps') || maxReps >= 14) {
+    return 'accessory';
+  }
+  return 'hypertrophy';
+};
 
 // Tempo per rep varies by movement complexity and loading: heavy compound or
 // weighted movements take slightly longer per rep than high-rep accessories.
@@ -294,37 +351,206 @@ const restSeconds = (exercise, timeBudgetMin = Infinity) => {
   return base;
 };
 
-// Your own pace: the median time from one logged set to the next (rest plus
-// the next set), taken from the last few sessions of this exercise. Older
-// history without set timestamps falls back to exercise time / sets.
+// Build a personal pace profile across recent sessions:
+// 1) per-exercise inter-set cycle time (work + actual rest)
+// 2) per-tier pace ratios (max_strength, static_hold, hypertrophy, accessory)
+// 3) global personal pace ratio
+// 4) learned inter-exercise transition overhead from consecutive exercise timestamps
+const paceProfileCache = new WeakMap();
+
+export const getPersonalPaceProfile = (sessions = []) => {
+  if (Array.isArray(sessions) && paceProfileCache.has(sessions)) {
+    return paceProfileCache.get(sessions);
+  }
+  const recent = (Array.isArray(sessions) ? sessions : [])
+    .slice()
+    .sort((x, y) => sessionTimestamp(y) - sessionTimestamp(x))
+    .slice(0, 24);
+
+  const exerciseSamples = new Map(); // canonicalId -> number[]
+  const tierRatios = { max_strength: [], static_hold: [], hypertrophy: [], accessory: [] };
+  const allRatios = [];
+  const transitionSamples = [];
+
+  recent.forEach((session) => {
+    const entries = Array.isArray(session.exercises) ? session.exercises : [];
+    const entryWindows = [];
+
+    entries.forEach((entry) => {
+      const canonicalId = normalizeExerciseId(entry.exerciseId);
+      const ex = getExercise(canonicalId);
+      if (!ex || isPracticeType(ex.type)) return;
+
+      const sets = Array.isArray(entry.sets) ? entry.sets : [];
+      const done = sets.filter((s) => s.completed && !s.skipped);
+      const stamps = done.map((s) => Number(s.completedAt)).filter(Number.isFinite).sort((a, b) => a - b);
+
+      if (stamps.length) {
+        entryWindows.push({
+          ex,
+          firstStamp: stamps[0],
+          lastStamp: stamps[stamps.length - 1],
+        });
+      }
+
+      let cycleSamples = [];
+      if (stamps.length >= 2) {
+        cycleSamples = stamps.slice(1)
+          .map((stamp, idx) => (stamp - stamps[idx]) / 1000)
+          .filter((sec) => sec >= 10 && sec <= 600);
+      } else if (Number.isFinite(entry.durationMs) && entry.durationMs > 0 && sets.length && done.length === sets.length) {
+        const avg = entry.durationMs / 1000 / sets.length;
+        if (avg >= 10 && avg <= 600) cycleSamples = [avg];
+      }
+
+      if (cycleSamples.length) {
+        const med = median(cycleSamples);
+        const list = exerciseSamples.get(canonicalId) || [];
+        if (list.length < 8) {
+          list.push(med);
+          exerciseSamples.set(canonicalId, list);
+        }
+        const defaultCycle = Math.max(25, baseWorkSeconds(ex) + (ex.restSec ?? DEFAULT_REST_SEC));
+        const ratio = clamp(med / defaultCycle, 0.45, 2.2);
+        const tier = getExercisePaceTier(ex);
+        if (tierRatios[tier]) tierRatios[tier].push(ratio);
+        allRatios.push(ratio);
+      }
+    });
+
+    // Measure actual inter-exercise transitions from ordered timestamps within the session.
+    entryWindows.sort((a, b) => a.firstStamp - b.firstStamp);
+    for (let i = 1; i < entryWindows.length; i += 1) {
+      const prev = entryWindows[i - 1];
+      const next = entryWindows[i];
+      const rawGap = (next.firstStamp - prev.lastStamp) / 1000;
+      const estimatedFirstSetWork = baseWorkSeconds(next.ex);
+      const transition = rawGap - estimatedFirstSetWork;
+      if (Number.isFinite(transition) && transition >= 15 && transition <= 300) {
+        transitionSamples.push(clamp(transition, 20, 180));
+      }
+    }
+  });
+
+  const byExercise = {};
+  exerciseSamples.forEach((samples, id) => {
+    byExercise[id] = { seconds: median(samples), sampleCount: samples.length };
+  });
+
+  const byTier = {};
+  Object.entries(tierRatios).forEach(([tier, ratios]) => {
+    if (ratios.length) {
+      byTier[tier] = { ratio: median(ratios), sampleCount: ratios.length };
+    }
+  });
+
+  const globalRatio = allRatios.length ? median(allRatios) : 1;
+  const transitionWeight = transitionSamples.length
+    ? Math.min(0.8, transitionSamples.length / (transitionSamples.length + 3))
+    : 0;
+  const learnedTransitionSec = transitionSamples.length
+    ? Math.round(median(transitionSamples) * transitionWeight + DEFAULT_TRANSITION_SEC * (1 - transitionWeight))
+    : DEFAULT_TRANSITION_SEC;
+
+  const profile = {
+    byExercise,
+    byTier,
+    globalRatio,
+    globalSamples: allRatios.length,
+    transitionSec: learnedTransitionSec,
+    transitionSamples: transitionSamples.length,
+  };
+  if (Array.isArray(sessions)) paceProfileCache.set(sessions, profile);
+  return profile;
+};
+
+// Backwards-compatible per-exercise personal pace helper (exact exercise history).
 export const getPersonalExerciseSecondsPerSet = (exerciseId, sessions = []) => {
   const canonicalId = normalizeExerciseId(exerciseId);
   const exercise = getExercise(canonicalId);
   if (exercise && isPracticeType(exercise.type)) return null;
-  const samples = (Array.isArray(sessions) ? sessions : [])
-    .slice()
-    .sort((x, y) => sessionTimestamp(y) - sessionTimestamp(x))
-    .flatMap((session) => {
-      const entry = session.exercises?.find((item) => normalizeExerciseId(item.exerciseId) === canonicalId);
-      if (!entry) return [];
-      const sets = Array.isArray(entry.sets) ? entry.sets : [];
-      const done = sets.filter((set) => set.completed && !set.skipped);
-      const stamps = done.map((set) => Number(set.completedAt)).filter(Number.isFinite).sort((x, y) => x - y);
-      if (stamps.length >= 2) {
-        const gaps = stamps.slice(1).map((stamp, index) => (stamp - stamps[index]) / 1000)
-          .filter((seconds) => seconds >= 8 && seconds <= 900);
-        return gaps.length ? [median(gaps)] : [];
-      }
-      if (Number.isFinite(entry.durationMs) && entry.durationMs > 0 && sets.length && done.length === sets.length) {
-        return [entry.durationMs / 1000 / sets.length];
-      }
-      return [];
-    })
-    .filter((seconds) => Number.isFinite(seconds) && seconds >= 8 && seconds <= 900)
-    .slice(0, 6);
+  const profile = getPersonalPaceProfile(sessions);
+  return profile.byExercise[canonicalId] || null;
+};
 
-  if (!samples.length) return null;
-  return { seconds: median(samples), sampleCount: samples.length };
+// Blended per-set cycle estimate: exact exercise -> movement tier -> global pace -> defaults.
+export const getBlendedExercisePace = (exercise, timeBudgetMin = Infinity, sessions = []) => {
+  if (!exercise || isPracticeType(exercise.type)) return null;
+  const work = baseWorkSeconds(exercise);
+  const defaultRest = restSeconds(exercise, timeBudgetMin);
+  const defaultCycle = work + defaultRest;
+  const profile = getPersonalPaceProfile(sessions);
+  const tier = getExercisePaceTier(exercise);
+  const tierData = profile.byTier[tier] || null;
+  const exactData = profile.byExercise[normalizeExerciseId(exercise.id)] || null;
+
+  // Step 1: Global prior blended toward 1.0 (k = 6)
+  const wGlobal = profile.globalSamples ? Math.min(0.6, profile.globalSamples / (profile.globalSamples + 6)) : 0;
+  const globalPriorRatio = profile.globalRatio * wGlobal + 1.0 * (1 - wGlobal);
+
+  // Step 2: Movement-tier ratio blended over global prior (k = 4)
+  const wTier = tierData ? Math.min(0.75, tierData.sampleCount / (tierData.sampleCount + 4)) : 0;
+  const tierPriorRatio = tierData
+    ? tierData.ratio * wTier + globalPriorRatio * (1 - wTier)
+    : globalPriorRatio;
+
+  const priorCycle = defaultCycle * tierPriorRatio;
+
+  // Step 3: Exact exercise pace blended over tier prior (k = 3, capped at 0.88)
+  const wExact = exactData ? Math.min(0.88, exactData.sampleCount / (exactData.sampleCount + 3)) : 0;
+  // On very tight time budgets (<= 18 min), compress learned rest modestly just like default rest.
+  const budgetCompression = Number.isFinite(timeBudgetMin) && timeBudgetMin <= 18 ? 0.88 : 1;
+  const exactCycle = exactData ? exactData.seconds * budgetCompression : priorCycle;
+  const blendedCycle = exactCycle * wExact + priorCycle * (1 - wExact);
+
+  const source = exactData
+    ? 'exercise'
+    : tierData
+      ? 'tier'
+      : profile.globalSamples > 0
+        ? 'global'
+        : 'default';
+
+  return {
+    workSec: work,
+    cycleSec: blendedCycle,
+    transitionSec: profile.transitionSec,
+    tier,
+    source,
+    sampleCount: exactData?.sampleCount || tierData?.sampleCount || profile.globalSamples || 0,
+  };
+};
+
+export const getPersonalizedPaceSummary = (exerciseIds = [], sessions = []) => {
+  const profile = getPersonalPaceProfile(sessions);
+  const ids = (exerciseIds || []).map(normalizeExerciseId);
+  const exactHits = ids.filter((id) => Boolean(profile.byExercise[id])).length;
+  const tierHits = ids.filter((id) => {
+    const ex = getExercise(id);
+    return ex && Boolean(profile.byTier[getExercisePaceTier(ex)]);
+  }).length;
+  if (exactHits >= Math.max(1, Math.ceil(ids.length * 0.5)) || profile.globalSamples >= 8) {
+    return {
+      basis: 'personal',
+      label: 'Timed to your pace',
+      transitionSec: profile.transitionSec,
+      sampleCount: profile.globalSamples,
+    };
+  }
+  if (exactHits > 0 || tierHits > 0 || profile.globalSamples > 0) {
+    return {
+      basis: 'blended',
+      label: 'Adapting to your pace',
+      transitionSec: profile.transitionSec,
+      sampleCount: profile.globalSamples,
+    };
+  }
+  return {
+    basis: 'default',
+    label: 'Estimated pace',
+    transitionSec: profile.transitionSec,
+    sampleCount: 0,
+  };
 };
 
 export const estimateExerciseSeconds = (exercise, sets, timeBudgetMin = Infinity, sessions = []) => {
@@ -332,18 +558,12 @@ export const estimateExerciseSeconds = (exercise, sets, timeBudgetMin = Infinity
   if (isPracticeType(exercise.type)) {
     return Math.min(parseMin(exercise.durationMin), Number(timeBudgetMin) || Infinity) * 60;
   }
-  const work = baseWorkSeconds(exercise);
-  const base = sets * work + (sets - 1) * restSeconds(exercise, timeBudgetMin) + TRANSITION_SEC;
-  const personal = getPersonalExerciseSecondsPerSet(exercise.id, sessions);
-  if (!personal) return base;
-  // Trust your own pace more with every session it is based on.
-  const confidence = Math.min(0.85, 0.4 + (personal.sampleCount - 1) * 0.15);
-  const own = work + (sets - 1) * personal.seconds + TRANSITION_SEC;
-  return own * confidence + base * (1 - confidence);
+  const pace = getBlendedExercisePace(exercise, timeBudgetMin, sessions);
+  return pace.workSec + Math.max(0, sets - 1) * pace.cycleSec + pace.transitionSec;
 };
 
 // Seconds still to go in a running session: open sets of each exercise, at
-// your own pace where it is known.
+// your own blended pace where it is known.
 export const estimateRemainingSessionSeconds = (session, sessions = []) =>
   (session?.exercises || []).reduce((total, entry) => {
     const exercise = getExercise(entry.exerciseId);
@@ -375,7 +595,7 @@ const resolveForEquipment = (originalId, equipment) => {
   return null;
 };
 
-const makeExerciseCandidate = (originalId, priority, enjoyment, equipment, mode, week, sessions = []) => {
+const makeExerciseCandidate = (originalId, priority, enjoyment, equipment, mode, week, sessions = [], timeBudgetMin = Infinity) => {
   const resolved = resolveForEquipment(originalId, equipment);
   if (!resolved) return null;
   const exercise = getExercise(resolved.id);
@@ -388,7 +608,7 @@ const makeExerciseCandidate = (originalId, priority, enjoyment, equipment, mode,
     baseSets: sets,
     priority,
     enjoyment,
-    seconds: estimateExerciseSeconds(exercise, sets, Infinity, sessions),
+    seconds: estimateExerciseSeconds(exercise, sets, timeBudgetMin, sessions),
   };
 };
 
@@ -433,15 +653,16 @@ export const estimateExercisePlanDuration = (exercisePlan, week, timeBudgetMin =
 // This is the single source of truth for both the displayed estimate and session.
 export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) => {
   if (!workout || !Array.isArray(workout.exercises)) {
-    return { exercisePlan: [], exerciseIds: [], estimatedMinutes: 0, omitted: [], mode: getModeForTimeBudget(minutes), timeBudgetMin: Number(minutes) || 30 };
+    return { exercisePlan: [], exerciseIds: [], estimatedMinutes: 0, omitted: [], mode: getModeForTimeBudget(minutes), timeBudgetMin: Number(minutes) || 30, paceSummary: getPersonalizedPaceSummary([], context.sessions || []) };
   }
 
-  const budget = Math.max(10, Math.min(120, Number(minutes) || 30));
+  const budget = Math.max(6, Math.min(120, Number(minutes) || 30));
   const budgetSeconds = budget * 60;
-  const targetSeconds = budgetSeconds * 0.94;
+  const targetSeconds = budgetSeconds * 0.96;
   const mode = getModeForTimeBudget(budget);
   const equipment = Array.isArray(context.equipment) ? context.equipment : loadSettings().equipment;
   const enjoyment = context.enjoyment || {};
+  const sessions = context.sessions || [];
   const ids = workout.exercises;
   const resolvedCandidates = ids.map((originalId, index) => makeExerciseCandidate(
     originalId,
@@ -450,7 +671,8 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
     equipment,
     mode,
     week,
-    context.sessions || [],
+    sessions,
+    budget,
   )).filter(Boolean).sort(candidateOrder);
   const usedExerciseIds = new Set();
   const candidates = resolvedCandidates.filter((candidate) => {
@@ -467,23 +689,40 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   let usedSeconds = 0;
 
   // Put important skill / joint preparation first, then fill remaining time
-  // with the strongest movement priorities. Short modes cap exercise count;
-  // full mode preserves the whole template whenever it fits.
+  // with the strongest movement priorities. On tight budgets, trim sets by 1
+  // (min 2 sets) if needed to fit an exercise cleanly within your real pace.
   const ordered = [...practice.sort(candidateOrder), ...strength.sort(candidateOrder)];
   const maxExercises = mode === 'extremely_short' ? 2 : mode === 'quick' ? 4 : Infinity;
   for (const candidate of ordered) {
     if (selected.length >= maxExercises) break;
+    let candidateSets = candidate.sets;
     let candidateSeconds = candidate.seconds;
+
     if (isPractice(candidate) && selected.length === 0 && candidateSeconds > targetSeconds) {
-      candidateSeconds = budgetSeconds;
+      candidateSeconds = Math.min(candidateSeconds, budgetSeconds * 0.6);
     }
+
+    if (selected.length && usedSeconds + candidateSeconds > targetSeconds && !isPractice(candidate) && candidateSets > 2) {
+      const trimmedSets = Math.max(2, candidateSets - 1);
+      const trimmedSec = estimateExerciseSeconds(candidate.exercise, trimmedSets, budget, sessions);
+      if (usedSeconds + trimmedSec <= targetSeconds) {
+        candidateSets = trimmedSets;
+        candidateSeconds = trimmedSec;
+      }
+    }
+
     if (selected.length && usedSeconds + candidateSeconds > targetSeconds) continue;
     if (!selected.length && candidateSeconds > targetSeconds) {
-      // Always retain the highest-priority useful movement, but scale a long
-      // skill block down to the user's actual budget.
-      candidateSeconds = Math.min(candidateSeconds, budgetSeconds);
+      if (!isPractice(candidate) && candidateSets > 2) {
+        const trimmedSets = Math.max(2, candidateSets - 1);
+        const trimmedSec = estimateExerciseSeconds(candidate.exercise, trimmedSets, budget, sessions);
+        candidateSets = trimmedSets;
+        candidateSeconds = Math.min(trimmedSec, budgetSeconds);
+      } else {
+        candidateSeconds = Math.min(candidateSeconds, budgetSeconds);
+      }
     }
-    selected.push({ ...candidate, seconds: candidateSeconds });
+    selected.push({ ...candidate, sets: candidateSets, seconds: candidateSeconds });
     usedSeconds += candidateSeconds;
   }
 
@@ -498,7 +737,8 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
       equipment,
       'full',
       week,
-      context.sessions || [],
+      sessions,
+      budget,
     )).filter((candidate) => candidate && !selected.some((item) => item.id === candidate.id));
     for (const candidate of optional) {
       if (selected.length >= ids.length + 3) break;
@@ -517,7 +757,7 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
       changed = false;
       for (const candidate of selected.filter((item) => !isPractice(item) && item.sets < Math.min(6, item.baseSets + maxBonusSets))) {
         const nextSets = candidate.sets + 1;
-        const nextSeconds = estimateExerciseSeconds(candidate.exercise, nextSets, Infinity, context.sessions || []);
+        const nextSeconds = estimateExerciseSeconds(candidate.exercise, nextSets, budget, sessions);
         const delta = nextSeconds - candidate.seconds;
         if (usedSeconds + delta <= targetSeconds) {
           candidate.sets = nextSets;
@@ -535,10 +775,11 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   return {
     exercisePlan,
     exerciseIds,
-    estimatedMinutes: Math.round(usedSeconds / 60),
+    estimatedMinutes: Math.max(1, Math.round(usedSeconds / 60)),
     omitted,
     mode,
     timeBudgetMin: budget,
+    paceSummary: getPersonalizedPaceSummary(exerciseIds, sessions),
   };
 };
 
@@ -645,9 +886,16 @@ const progressionMetric = (ex) => {
   return { field: 'reps', range: ex.targetReps, step: 1, unit: '', read: (set) => set.actualReps };
 };
 
-const isMaxEffort = (set) => String(set.rpe) === '10' || String(set.rir) === '0';
+const isMaxEffort = (set) =>
+  String(set.rpe) === '10'
+  || String(set.rir) === '0'
+  || (Array.isArray(set.tags) && set.tags.includes('failed'));
 
-// Summary of the most recent session at the given (or latest) level.
+const hasTendonSignal = (set) =>
+  Array.isArray(set.tags) && set.tags.some((t) => t === 'wrist' || t === 'elbow' || t === 'shoulder' || t === 'pain');
+
+// Summary of recent sessions at the given (or latest) level, including plateau,
+// failure/tendon signals, and high-CNS fatigue detection.
 const analyzeExerciseHistory = (exerciseId, sessions, level = undefined) => {
   const canonicalId = normalizeExerciseId(exerciseId);
   const ex = getExercise(canonicalId);
@@ -669,6 +917,37 @@ const analyzeExerciseHistory = (exerciseId, sessions, level = undefined) => {
   const values = sets.map(metric.read);
   const [lo, hi] = [metric.range[0], metric.range[1] ?? metric.range[0]];
   const loads = sets.map((set) => Number(set.weight)).filter(Number.isFinite).sort((x, y) => x - y);
+  const load = loads.length ? loads[Math.floor((loads.length - 1) / 2)] : 0;
+
+  // Plateau detection across the last 3+ sessions at this same progression level
+  let plateauSessions = 0;
+  if (sameLevel.length >= 3) {
+    const recentOutputs = sameLevel.slice(-4).map(({ entry }) => {
+      const s = workingSets(entry).filter((x) => metric.read(x) != null);
+      const total = s.reduce((sum, x) => sum + (metric.read(x) || 0), 0);
+      const sLoads = s.map((x) => Number(x.weight)).filter(Number.isFinite).sort((a, b) => a - b);
+      const medLoad = sLoads.length ? sLoads[Math.floor((sLoads.length - 1) / 2)] : 0;
+      return { total, medLoad };
+    });
+    const lastOut = recentOutputs[recentOutputs.length - 1];
+    let flatRun = 1;
+    for (let i = recentOutputs.length - 2; i >= 0; i -= 1) {
+      const prevOut = recentOutputs[i];
+      const sameOrLowerLoad = ex.type !== 'weighted' || lastOut.medLoad <= prevOut.medLoad;
+      if (sameOrLowerLoad && lastOut.total <= prevOut.total) {
+        flatRun += 1;
+      } else {
+        break;
+      }
+    }
+    if (flatRun >= 3) plateauSessions = flatRun;
+  }
+
+  const failedCount = sets.filter(isMaxEffort).length;
+  const tendonCount = sets.filter(hasTendonSignal).length;
+  const isHighCns = HIGH_CNS_EXERCISE_IDS.has(canonicalId) || ex.type === 'weighted';
+  const allTop = values.length >= Math.min(2, ex.sets || 2) && values.every((v) => v >= hi) && failedCount === 0 && tendonCount === 0;
+
   return {
     ex,
     metric,
@@ -680,10 +959,15 @@ const analyzeExerciseHistory = (exerciseId, sessions, level = undefined) => {
     level: wantLevel,
     sessionsAtLevel: sameLevel.length,
     date: pick.session.date,
-    load: loads.length ? loads[Math.floor((loads.length - 1) / 2)] : 0,
-    allTop: values.length >= Math.min(2, ex.sets || 2) && values.every((v) => v >= hi) && !sets.some(isMaxEffort),
+    load,
+    isHighCns,
+    failedCount,
+    tendonCount,
+    plateau: plateauSessions >= 3 && !allTop,
+    plateauSessions,
+    allTop,
     allInRange: values.every((v) => v >= lo),
-    mostlyShort: values.filter((v) => v < lo).length / values.length >= 0.5 || sets.filter(isMaxEffort).length / sets.length > 0.5,
+    mostlyShort: values.filter((v) => v < lo).length / values.length >= 0.5 || failedCount / sets.length > 0.5,
   };
 };
 
@@ -698,6 +982,9 @@ export const getProgressionStatus = (exerciseId, sessions) => {
   if (analysis.allTop) {
     return { status: 'earned', message: 'Every working set reached the top of the range. Time to make it harder.' };
   }
+  if (analysis.plateau) {
+    return { status: 'plateau', message: `Stalled for ${analysis.plateauSessions} sessions — try longer rest, a micro-progression, or a lighter wave.` };
+  }
   if (analysis.allInRange) {
     return { status: 'on_track', message: 'All sets in range. Push the weaker sets toward the top.' };
   }
@@ -705,11 +992,22 @@ export const getProgressionStatus = (exerciseId, sessions) => {
 };
 
 const roundTo125 = (value) => Math.max(0, Math.round(value / 1.25) * 1.25);
-const formatKg = (value) => String(Number(value.toFixed(2)));
 
-// Next targets per set: each set climbs one step toward the top of the range.
-const nextSetTargets = (analysis) => analysis.values.map((value) =>
-  Math.min(analysis.hi, Math.max(analysis.lo, value + analysis.metric.step)));
+// Realistic calisthenics double progression: prioritize nudging the lagging set(s)
+// by 1 step (+1 rep or +2s hold) toward the top of the target range, rather than
+// demanding unrealistic jumps across every single set at once when sets are uneven.
+const nextSetTargets = (analysis) => {
+  const step = analysis.metric.step;
+  const minVal = Math.min(...analysis.values);
+  const maxVal = Math.max(...analysis.values);
+  const uneven = maxVal - minVal >= step * 2;
+  return analysis.values.map((value) => {
+    if (uneven && value === maxVal && value >= analysis.lo) {
+      return Math.min(analysis.hi, value);
+    }
+    return Math.min(analysis.hi, Math.max(analysis.lo, value + step));
+  });
+};
 
 // options.level: the progression level currently selected for this exercise.
 export const getRepRecommendation = (exerciseId, sessions, week, programId, options = {}) => {
@@ -725,48 +1023,123 @@ export const getRepRecommendation = (exerciseId, sessions, week, programId, opti
   const { metric } = latest;
   const unit = metric.unit;
   const range = `${metric.range[0]}–${metric.range[1] ?? metric.range[0]}${unit}`;
+  const field = metric.field;
+  const defaultSets = Math.max(1, ex.sets || 3);
 
   if (isDeloadWeek(week, programId)) {
-    return { text: 'Deload — match last load, fewer sets. No new maxes.' };
+    const holdTargets = analysis.values?.length ? analysis.values : Array(defaultSets).fill(metric.range[0]);
+    return {
+      action: 'deload',
+      headline: 'Deload week — keep reps crisp',
+      text: 'Deload — match last load, fewer sets. No new maxes.',
+      coachTip: 'Protect tendons and nervous system this week; leave 3+ reps in reserve.',
+      targets: holdTargets,
+      lastValues: analysis.values || [],
+      field,
+      unit,
+      grade: 'solid',
+    };
   }
   const phaseKey = getPhaseForWeek(week, programId).key;
   if (phaseKey === 'comparison' || phaseKey === 'test') {
-    if (ex.type === 'weighted') return { text: 'Test week — go for a max load at the target reps. Full recovery between sets.' };
-    if (ex.type === 'hold' || ex.type === 'reps_hold') return { text: 'Test week — attempt a max hold with full recovery. Compare to week 1.' };
-    return { text: 'Test week — go for a rep PR with full recovery between sets.' };
+    const testTargets = analysis.values?.length ? nextSetTargets(analysis) : Array(defaultSets).fill(metric.range[1] ?? metric.range[0]);
+    const text = ex.type === 'weighted'
+      ? 'Test week — go for a max load at the target reps. Full recovery between sets.'
+      : (ex.type === 'hold' || ex.type === 'reps_hold')
+        ? 'Test week — attempt a max hold with full recovery. Compare to week 1.'
+        : 'Test week — go for a rep PR with full recovery between sets.';
+    return {
+      action: 'test',
+      headline: 'Test week — full recovery',
+      text,
+      coachTip: 'Rest 3+ min before top efforts so fatigue does not mask your true strength.',
+      targets: testTargets,
+      lastValues: analysis.values || [],
+      field,
+      unit,
+      suggestedRestSec: Math.max(180, ex.restSec || 180),
+      grade: 'strong',
+    };
   }
 
   // A level you have not trained yet: no baseline, start safely in range.
   if (!analysis.values?.length) {
     const harder = levels.indexOf(chosenLevel) > levels.indexOf(latest.lastLevel);
+    const startVal = harder ? metric.range[0] : (metric.range[1] ?? metric.range[0]);
     return {
+      action: 'build',
+      headline: harder ? `New level — start at ${startVal}${unit}` : `Own the range (${range})`,
       text: harder
         ? `New level — start at ${metric.range[0]}${unit} and own the range (${range}).`
         : `Aim for the top of the range (${range}) at this level.`,
+      coachTip: 'Build clean technique on this variation before pushing to failure.',
+      targets: Array(defaultSets).fill(startVal),
+      lastValues: [],
+      field,
+      unit,
+      grade: 'building',
     };
   }
 
   const daysSince = (Date.now() - new Date(analysis.date).getTime()) / 86400000;
   if (Number.isFinite(daysSince) && daysSince > STALE_HISTORY_DAYS) {
     return {
+      action: 'hold',
+      headline: `Returning after ${Math.round(daysSince)} days`,
       text: `${Math.round(daysSince)} days since last time — repeat ${analysis.values.join(' · ')}${unit} before pushing.`,
+      coachTip: 'Match your last numbers cleanly today so connective tissue re-adapts smoothly.',
+      targets: analysis.values,
+      lastValues: analysis.values,
+      field,
+      unit,
       ...(ex.type === 'weighted' ? { weight: analysis.load } : {}),
+      grade: 'solid',
     };
   }
 
   const targets = nextSetTargets(analysis);
-  const field = metric.field;
   const targetText = `${targets.join(' · ')}${unit}`;
   const minVal = Math.min(...analysis.values);
   const maxVal = Math.max(...analysis.values);
   const extremeOver = minVal >= analysis.hi + Math.max(4, Math.round(analysis.hi * 0.5));
   const extremeUnder = maxVal < Math.max(1, Math.floor(analysis.lo * 0.6));
-  const highDropoff = analysis.values.length >= 2 && (maxVal - minVal) >= Math.max(4, Math.round(analysis.hi * 0.5));
+  const dropRatio = maxVal > 0 ? (maxVal - minVal) / maxVal : 0;
+  const highDropoff = analysis.values.length >= 2
+    && ((maxVal - minVal) >= Math.max(4, Math.round(analysis.hi * 0.5)) || (dropRatio >= 0.35 && (maxVal - minVal) >= 2));
   const nextProgEx = getAdjacentProgressionExercise(exerciseId, 1);
   const prevProgEx = getAdjacentProgressionExercise(exerciseId, -1);
+  const highCnsRestSec = analysis.isHighCns ? Math.max(150, (ex.restSec || 120) + 30) : null;
+
+  // Tendon discomfort signal takes priority over pushing progression
+  if (analysis.tendonCount > 0) {
+    return {
+      action: 'hold',
+      headline: 'Tendon tweak flagged last session',
+      text: `Joint stress flagged last time — hold ${analysis.values.join(' · ')}${unit} with strict control.`,
+      coachTip: 'Keep every rep pain-free, slow the lowering phase, and step down a variation if stiffness returns.',
+      targets: analysis.values,
+      lastValues: analysis.values,
+      field,
+      unit,
+      ...(ex.type === 'weighted' ? { weight: analysis.load } : {}),
+      ...(prevProgEx ? { prevExerciseId: prevProgEx.id } : {}),
+      suggestedRestSec: Math.max(120, ex.restSec || 90),
+      grade: 'caution',
+    };
+  }
 
   if (phaseKey === 'consolidation' && analysis.allTop) {
-    return { text: 'Consolidation — hold this level and keep every rep clean.', targets: analysis.values, field, grade: 'solid' };
+    return {
+      action: 'hold',
+      headline: 'Consolidation — own this output',
+      text: 'Consolidation — hold this level and keep every rep clean.',
+      coachTip: 'Lock in crisp form at the top of the range before test week.',
+      targets: analysis.values,
+      lastValues: analysis.values,
+      field,
+      unit,
+      grade: 'solid',
+    };
   }
 
   if (ex.type === 'weighted') {
@@ -774,52 +1147,303 @@ export const getRepRecommendation = (exerciseId, sessions, week, programId, opti
     if (extremeOver && analysis.allTop) {
       const jump = load < 10 ? 2.5 : 5;
       const next = Number((load + jump).toFixed(2));
-      return { text: `Way above range (${minVal}+). Jump to +${formatKg(next)} kg and rebuild from ${analysis.lo}.`, weight: next, grade: 'elite' };
+      return {
+        action: 'add_load',
+        headline: `Step up to ${formatLoad(next)}`,
+        text: `Way above range (${minVal}+). Jump to ${formatLoad(next)} and rebuild from ${analysis.lo}.`,
+        coachTip: 'You outgrew this load across every set — increase weight and start cleanly at the bottom of the rep range.',
+        weight: next,
+        targets: analysis.values.map(() => analysis.lo),
+        lastValues: analysis.values,
+        field,
+        unit,
+        suggestedRestSec: highCnsRestSec,
+        grade: 'elite',
+      };
     }
     if (analysis.allTop) {
       const next = Number((load + (load < 10 ? 1.25 : 2.5)).toFixed(2));
-      return { text: `Every set hit ${analysis.hi}. Go +${formatKg(next)} kg and start at ${analysis.lo}.`, weight: next, grade: 'strong' };
+      return {
+        action: 'add_load',
+        headline: `Add load → ${formatLoad(next)}`,
+        text: `Every set hit ${analysis.hi}. Go ${formatLoad(next)} and start at ${analysis.lo}.`,
+        coachTip: 'Double progression earned: lock in the new weight at the bottom of the rep range.',
+        weight: next,
+        targets: analysis.values.map(() => analysis.lo),
+        lastValues: analysis.values,
+        field,
+        unit,
+        suggestedRestSec: highCnsRestSec,
+        grade: 'strong',
+      };
     }
     if (extremeUnder && load > 0) {
       const lighter = roundTo125(load * 0.85);
-      return { text: `Far below target (${range}). Drop to +${formatKg(lighter)} kg for clean reps.`, weight: lighter, grade: 'caution' };
+      return {
+        action: 'regress',
+        headline: `Lighten load to ${formatLoad(lighter)}`,
+        text: `Far below target (${range}). Drop to ${formatLoad(lighter)} for clean reps.`,
+        coachTip: 'Dropping 10–15% restores full range of motion and better strength stimulus.',
+        weight: lighter,
+        targets: analysis.values.map(() => analysis.lo),
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'caution',
+      };
     }
     if (analysis.mostlyShort && load > 0) {
       const lighter = roundTo125(load * 0.9);
-      return { text: `Reps fell short. Drop to +${formatKg(lighter)} kg and build back to ${range}.`, weight: lighter, grade: 'caution' };
+      return {
+        action: 'regress',
+        headline: `Trim load to ${formatLoad(lighter)}`,
+        text: `Reps fell short. Drop to ${formatLoad(lighter)} and build back to ${range}.`,
+        coachTip: 'Build clean reps inside the target range before climbing load again.',
+        weight: lighter,
+        targets: analysis.values.map(() => analysis.lo),
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'caution',
+      };
     }
     if (highDropoff) {
-      return { text: `Big drop-off (${maxVal} → ${minVal}${unit}). Pace set 1 and take full rest · aim ${targetText}.`, weight: load, targets, field, grade: 'caution' };
+      return {
+        action: 'rest_more',
+        headline: `Rest ${Math.round((highCnsRestSec || 180) / 60 * 10) / 10} min between sets`,
+        text: `Big drop-off (${maxVal} → ${minVal}${unit}). Pace set 1 and take full rest · aim ${targetText}.`,
+        coachTip: 'Heavy weighted calisthenics taxes the CNS — leave 1–2 reps in reserve on set 1 and rest fully.',
+        weight: load,
+        targets,
+        lastValues: analysis.values,
+        field,
+        unit,
+        suggestedRestSec: highCnsRestSec || 180,
+        grade: 'caution',
+      };
     }
-    if (load <= 0) return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}).`, targets, field, grade: 'building' };
-    return { text: `Stay at +${formatKg(load)} kg · aim ${targetText}.`, weight: load, targets, field, grade: 'solid' };
+    if (analysis.plateau) {
+      return {
+        action: 'plateau',
+        headline: `Plateau (${analysis.plateauSessions} sessions)`,
+        text: `Stalled at ${formatLoad(load)} for ${analysis.plateauSessions} sessions — rest 3 min and chase +1 rep on set 1 (${targetText}).`,
+        coachTip: 'Break a weighted plateau by resting a full 3 min or adding 1 crisp back-off set.',
+        weight: load,
+        targets,
+        lastValues: analysis.values,
+        field,
+        unit,
+        plateau: true,
+        suggestedRestSec: Math.max(180, ex.restSec || 180),
+        grade: 'caution',
+      };
+    }
+    if (load <= 0) {
+      return {
+        action: 'build',
+        headline: `Build toward ${targetText}`,
+        text: `Aim ${targetText} (last ${analysis.values.join(' · ')}).`,
+        coachTip: 'Push lagging sets +1 rep before adding external weight.',
+        targets,
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'building',
+      };
+    }
+    return {
+      action: 'build',
+      headline: `Hold ${formatLoad(load)} · build reps`,
+      text: `Stay at ${formatLoad(load)} · aim ${targetText}.`,
+      coachTip: 'Climb each set cleanly to the top of the range before adding weight.',
+      weight: load,
+      targets,
+      lastValues: analysis.values,
+      field,
+      unit,
+      grade: 'solid',
+    };
   }
 
   const levelIndex = levels.indexOf(analysis.level);
   if (analysis.allTop) {
     if (nextProgEx) {
-      return { text: `Every set hit the top. Move up to ${nextProgEx.name} next.`, nextExerciseId: nextProgEx.id, grade: 'elite' };
+      return {
+        action: 'advance',
+        headline: `Ready for ${nextProgEx.name}`,
+        text: `Every set hit the top. Move up to ${nextProgEx.name} next.`,
+        coachTip: `You mastered ${range} cleanly — swap up to ${nextProgEx.name} to keep progressing.`,
+        nextExerciseId: nextProgEx.id,
+        targets: analysis.values.map(() => analysis.hi),
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'elite',
+      };
     }
     if (levelIndex >= 0 && levelIndex < levels.length - 1) {
-      return { text: `Every set hit the top. Try ${levels[levelIndex + 1]} next.`, grade: 'elite' };
+      return {
+        action: 'advance',
+        headline: `Advance to ${levels[levelIndex + 1]}`,
+        text: `Every set hit the top. Try ${levels[levelIndex + 1]} next.`,
+        coachTip: 'Clean mastery across all sets — step up to the next progression level.',
+        targets: analysis.values.map(() => analysis.hi),
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'elite',
+      };
     }
+    const pushMore = analysis.values.map((v) => v + metric.step);
     return ex.type === 'hold'
-      ? { text: `Every hold reached ${analysis.hi}s. Add 2–3s or a harder variation.`, grade: 'strong' }
-      : { text: `Every set hit ${analysis.hi}. Add a rep, slow the tempo or a harder variation.`, grade: 'strong' };
+      ? {
+          action: 'add_set',
+          headline: `Top hold hit (${analysis.hi}s)`,
+          text: `Every hold reached ${analysis.hi}s. Add 2–3s or a harder variation.`,
+          coachTip: 'Add 2s per hold, add a 4th set, or step up to a harder leverage variation.',
+          targets: pushMore,
+          lastValues: analysis.values,
+          field,
+          unit,
+          grade: 'strong',
+        }
+      : {
+          action: 'add_set',
+          headline: `Top reps hit (${analysis.hi})`,
+          text: `Every set hit ${analysis.hi}. Add a rep, slow the tempo or a harder variation.`,
+          coachTip: 'Use a 3s eccentric pause, add 1 extra set, or progress to a harder leverage variation.',
+          targets: pushMore,
+          lastValues: analysis.values,
+          field,
+          unit,
+          grade: 'strong',
+        };
   }
   if (extremeUnder || analysis.mostlyShort) {
     if (prevProgEx) {
-      return { text: `Fell short of ${range}. Step back to ${prevProgEx.name} to work inside the range.`, prevExerciseId: prevProgEx.id, grade: 'caution' };
+      return {
+        action: 'regress',
+        headline: `Consider ${prevProgEx.name}`,
+        text: `Fell short of ${range}. Step back to ${prevProgEx.name} to work inside the range.`,
+        coachTip: `Stepping back to ${prevProgEx.name} builds cleaner volume and joint tolerance inside ${range}.`,
+        prevExerciseId: prevProgEx.id,
+        targets: analysis.values.map(() => analysis.lo),
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'caution',
+      };
     }
     if (levelIndex > 0) {
-      return { text: `Fell short of ${range}. Use ${levels[levelIndex - 1]} to work inside the range.`, grade: 'caution' };
+      return {
+        action: 'regress',
+        headline: `Step back to ${levels[levelIndex - 1]}`,
+        text: `Fell short of ${range}. Use ${levels[levelIndex - 1]} to work inside the range.`,
+        coachTip: 'Working inside the target range yields better strength gains than grinding short sets.',
+        targets: analysis.values.map(() => analysis.lo),
+        lastValues: analysis.values,
+        field,
+        unit,
+        grade: 'caution',
+      };
     }
-    return { text: `Fell short of ${range}. Rest a little longer and aim ${targetText}.`, targets, field, grade: 'caution' };
+    return {
+      action: 'rest_more',
+      headline: 'Rest longer to hit range',
+      text: `Fell short of ${range}. Rest a little longer and aim ${targetText}.`,
+      coachTip: 'Give yourself an extra 30–45s rest and keep set 1 crisp so later sets hold up.',
+      targets,
+      lastValues: analysis.values,
+      field,
+      unit,
+      suggestedRestSec: (ex.restSec || 90) + 30,
+      grade: 'caution',
+    };
   }
   if (highDropoff) {
-    return { text: `Big drop-off (${maxVal} → ${minVal}${unit}). Pace set 1 and rest fully · aim ${targetText}.`, targets, field, grade: 'caution' };
+    const restHint = analysis.isHighCns
+      ? `High-CNS drop-off (${maxVal} → ${minVal}${unit}) — rest ${formatRest(highCnsRestSec)} and pace set 1.`
+      : `Big drop-off (${maxVal} → ${minVal}${unit}). Pace set 1 and rest fully · aim ${targetText}.`;
+    return {
+      action: 'rest_more',
+      headline: analysis.isHighCns ? 'High-CNS drop-off — rest longer' : 'Sharp drop-off across sets',
+      text: restHint,
+      coachTip: prevProgEx
+        ? `Take full rest (${formatRest(highCnsRestSec || (ex.restSec || 90) + 30)}), or regress to ${prevProgEx.name} if later sets keep collapsing.`
+        : 'Leave 1–2 reps in reserve on set 1 and take full rest so every set stays productive.',
+      targets,
+      lastValues: analysis.values,
+      field,
+      unit,
+      ...(prevProgEx ? { prevExerciseId: prevProgEx.id } : {}),
+      suggestedRestSec: highCnsRestSec || (ex.restSec || 90) + 30,
+      grade: 'caution',
+    };
   }
-  return { text: `Aim ${targetText} (last ${analysis.values.join(' · ')}${unit}).`, targets, field, grade: 'solid' };
+  if (analysis.plateau) {
+    return {
+      action: 'plateau',
+      headline: `Plateau (${analysis.plateauSessions} sessions)`,
+      text: `Same output for ${analysis.plateauSessions} sessions — ${analysis.isHighCns ? `rest ${formatRest(highCnsRestSec)} and ` : ''}nudge set 1 to ${targets[0]}${unit}.`,
+      coachTip: 'Break the plateau by taking fuller rest, adding a brief pause on set 1, or swapping to a close variation for 2 weeks.',
+      targets,
+      lastValues: analysis.values,
+      field,
+      unit,
+      plateau: true,
+      suggestedRestSec: highCnsRestSec || (ex.restSec || 90) + 30,
+      grade: 'caution',
+    };
+  }
+  return {
+    action: 'build',
+    headline: `Build to ${targetText}`,
+    text: `Aim ${targetText} (last ${analysis.values.join(' · ')}${unit}).`,
+    coachTip: 'Double progression: add 1 clean rep or 2s hold on lagging sets until all sets hit the top of the range.',
+    targets,
+    lastValues: analysis.values,
+    field,
+    unit,
+    grade: 'solid',
+  };
+};
+
+// Single source of truth for the live Active Workout per-set target readout
+// (e.g. "Target: 8 reps (Last: 7)") with support for quick on-the-fly overrides.
+export const getSetTargetContext = (exercise, setIndex = 0, recommendation = null, prevSets = null, overrideTarget = null) => {
+  if (!exercise || isPracticeType(exercise.type)) return null;
+  const isHold = exercise.type === 'hold';
+  const range = isHold ? exercise.targetSec : exercise.targetReps;
+  if (!range) return null;
+  const lo = Array.isArray(range) ? range[0] : Number(range) || 0;
+  const hi = Array.isArray(range) ? (range[1] ?? range[0]) : lo;
+  const unit = isHold ? 's' : 'reps';
+  const step = isHold ? 2 : 1;
+
+  const recTargets = recommendation?.targets;
+  const recommended = Array.isArray(recTargets) && recTargets.length
+    ? (recTargets[setIndex] ?? recTargets[recTargets.length - 1])
+    : lo;
+
+  const prevSet = Array.isArray(prevSets) ? (prevSets[setIndex] ?? prevSets[prevSets.length - 1]) : null;
+  const lastFromPrev = prevSet ? (isHold ? prevSet.actualSec : prevSet.actualReps) : null;
+  const lastFromRec = Array.isArray(recommendation?.lastValues) && recommendation.lastValues.length
+    ? (recommendation.lastValues[setIndex] ?? recommendation.lastValues[recommendation.lastValues.length - 1])
+    : null;
+  const lastValue = lastFromPrev != null ? lastFromPrev : lastFromRec;
+
+  const activeTarget = Number.isFinite(overrideTarget) && overrideTarget > 0 ? overrideTarget : recommended;
+  return {
+    recommended,
+    activeTarget,
+    lastValue,
+    lo,
+    hi,
+    unit,
+    step,
+    field: isHold ? 'hold' : 'reps',
+    isAdjusted: Number.isFinite(overrideTarget) && overrideTarget > 0 && overrideTarget !== recommended,
+  };
 };
 
 // ── Formatting helpers ──────────────────────────────────────────────────────
@@ -834,7 +1458,7 @@ export const formatTarget = (ex) => {
 export const formatSetResult = (set, type, opts = {}) => {
   if (!set || !set.completed) return '—';
   const prog = (!opts.hideProgression && set.progression) ? `${set.progression} · ` : '';
-  if (type === 'weighted') return `${prog}+${set.weight ?? 0}kg × ${set.actualReps ?? 0}`;
+  if (type === 'weighted') return `${prog}${formatLoad(set.weight ?? 0, opts.unit, { space: false })} × ${set.actualReps ?? 0}`;
   if (type === 'hold') return `${prog}${set.actualSec ?? 0}s`;
   if (type === 'reps_hold') return `${prog}${set.actualReps ?? 0} + ${set.actualSec ?? 0}s`;
   return `${prog}${set.actualReps ?? 0}`;
@@ -884,7 +1508,7 @@ const setMetric = (set, type) => {
     return {
       value: weight,
       reps: set.actualReps,
-      label: weight > 0 ? `+${weight} kg × ${set.actualReps}` : `${set.actualReps} reps`,
+      label: weight > 0 ? `${formatLoad(weight)} × ${set.actualReps}` : `${set.actualReps} reps`,
     };
   }
   if (type === 'weighted') {
@@ -926,9 +1550,16 @@ export const formatLastPerformance = (sets, type) => {
     return best > 0 ? `Best ${best}s` : 'Done';
   }
   if (type === 'weighted') {
-    const w = sets[0].weight ?? 0;
-    const reps = sets.map((s) => s.actualReps ?? 0).join(' / ');
-    return w > 0 ? `+${w} kg, ${reps}` : `${reps} reps`;
+    const weights = sets.map((s) => Number(s.weight) || 0);
+    const allSame = weights.every((w) => w === weights[0]);
+    if (allSame) {
+      const w = weights[0];
+      const reps = sets.map((s) => s.actualReps ?? 0).join(' / ');
+      return w > 0 ? `${formatLoad(w)}, ${reps}` : `${reps} reps`;
+    }
+    return sets
+      .map((s) => (Number(s.weight) > 0 ? `${formatLoad(s.weight, undefined, { space: false })}×${s.actualReps ?? 0}` : `${s.actualReps ?? 0}`))
+      .join(' / ');
   }
   if (type === 'hold') return sets.map((s) => `${s.actualSec ?? 0}s`).join(' / ');
   if (type === 'reps_hold') return sets.map((s) => `${s.actualReps ?? 0}+${s.actualSec ?? 0}s`).join(' / ');
@@ -1218,17 +1849,22 @@ export const getProgramImprovements = (sessions, programId) => {
     const from = bestOf(firstSession);
     const to = bestOf(lastSession);
     if (from == null || to == null) return;
-    const delta = to - from;
-    if (delta <= 0) return;
-    const unit = ex.type === 'weighted' ? 'kg' : (ex.type === 'hold' || ex.type === 'reps_hold') ? 's' : 'reps';
+    const rawDelta = to - from;
+    if (rawDelta <= 0) return;
+    const weightUnit = getWeightUnit();
+    const isWeighted = ex.type === 'weighted';
+    const displayFrom = isWeighted ? kgToDisplayWeight(from, weightUnit) : from;
+    const displayTo = isWeighted ? kgToDisplayWeight(to, weightUnit) : to;
+    const displayDelta = isWeighted ? Number((displayTo - displayFrom).toFixed(2)) : rawDelta;
+    const unit = isWeighted ? ` ${weightUnit}` : (ex.type === 'hold' || ex.type === 'reps_hold') ? 's' : ' reps';
     out.push({
       exerciseId: ex.id,
       name: ex.name,
       category: ex.category,
       visualId: ex.visualId,
-      from,
-      to,
-      delta,
+      from: displayFrom,
+      to: displayTo,
+      delta: displayDelta,
       unit,
       type: ex.type,
     });
@@ -1278,12 +1914,13 @@ const STRAIGHT_ARM_IDS = new Set([
   'hs_wall_back', 'hs_wall_chest', 'hs_freestanding',
   'pl_lean', 'pl_tuck', 'pl_adv_tuck', 'pl_straddle', 'pl_full',
   'fl_tuck', 'fl_adv_tuck', 'fl_straddle', 'fl_half_lay', 'fl_full',
+  'bl_tuck', 'skin_the_cat',
   'ring_support_hold', 'pppu',
 ]);
 
 const REAR_DELT_IDS = new Set([
-  'band_facepull', 'rear_delt_ring_rows', 'ring_rear_delt_flyes',
-  'prone_w_raise', 'prone_ytw', 'wall_slide',
+  'band_facepull', 'rear_delt_ring_rows', 'ring_reardelt_fly', 'ring_rear_delt_flyes',
+  'prone_w_raise', 'prone_ytw', 'wall_slide', 'scap_pullup', 'shoulder_dislocates', 'thoracic_opener',
 ]);
 
 const pickAvailableFinisher = (candidates, equipment, excludeIds = new Set()) => {
@@ -1462,8 +2099,43 @@ export const getBalanceInsights = (
     }
   }
 
+  // 5. Plateau scan across recently trained movements
+  const recentIds = new Set();
+  recent.forEach((s) => {
+    (s.exercises || []).forEach((e) => {
+      if ((e.sets || []).some((st) => st.completed && !st.skipped)) {
+        recentIds.add(normalizeExerciseId(e.exerciseId));
+      }
+    });
+  });
+  const plateaus = [];
+  recentIds.forEach((id) => {
+    const analysis = analyzeExerciseHistory(id, sessions);
+    if (analysis?.plateau && analysis.ex) {
+      plateaus.push({
+        exerciseId: id,
+        name: analysis.ex.name,
+        sessionsCount: analysis.plateauSessions,
+        isHighCns: analysis.isHighCns,
+        tip: analysis.isHighCns
+          ? 'Extend rest to 2.5–3 min or pause set 1 to break through.'
+          : 'Try a 3s eccentric, extra rest, or a close variation for 2 weeks.',
+      });
+    }
+  });
+  if (plateaus.length) {
+    const top = plateaus[0];
+    alerts.push({
+      id: `plateau_${top.exerciseId}`,
+      severity: 'info',
+      title: `${top.name} stalled (${top.sessionsCount} sessions)`,
+      detail: top.tip,
+      targetExerciseId: top.exerciseId,
+    });
+  }
+
   let status = 'balanced';
-  if (!enoughData && tendonSignals.length === 0) status = 'baseline';
+  if (!enoughData && tendonSignals.length === 0 && plateaus.length === 0) status = 'baseline';
   else if (alerts.some((a) => a.severity === 'caution')) status = 'caution';
   else if (alerts.length > 0) status = 'watch';
 
@@ -1479,6 +2151,7 @@ export const getBalanceInsights = (
     ratio,
     status,
     alerts,
+    plateaus,
     tendonSignals,
     recommendedFinisher: recommendedFinisher
       ? { exercise: recommendedFinisher, reason: finisherReason }
@@ -1681,6 +2354,89 @@ const SKILL_ZONE_HINTS = {
   lsit_vsit: 'core',
 };
 
+export const ANATOMICAL_MUSCLES = [
+  { id: 'chest', label: 'Chest', group: 'push', view: 'front', target14d: 14 },
+  { id: 'front_delts', label: 'Front Delts', group: 'push', view: 'front', target14d: 14 },
+  { id: 'rear_delts', label: 'Rear Delts', group: 'pull', view: 'back', target14d: 10 },
+  { id: 'biceps', label: 'Biceps', group: 'pull', view: 'front', target14d: 10 },
+  { id: 'triceps', label: 'Triceps', group: 'push', view: 'back', target14d: 12 },
+  { id: 'forearms', label: 'Forearms', group: 'pull', view: 'both', target14d: 10 },
+  { id: 'upper_back', label: 'Upper Back & Traps', group: 'pull', view: 'back', target14d: 12 },
+  { id: 'lats', label: 'Lats', group: 'pull', view: 'back', target14d: 14 },
+  { id: 'abs', label: 'Abs', group: 'core', view: 'front', target14d: 14 },
+  { id: 'obliques', label: 'Obliques', group: 'core', view: 'front', target14d: 10 },
+  { id: 'lower_back', label: 'Lower Back', group: 'core', view: 'back', target14d: 10 },
+  { id: 'glutes', label: 'Glutes', group: 'legs', view: 'back', target14d: 12 },
+  { id: 'quads', label: 'Quads', group: 'legs', view: 'front', target14d: 14 },
+  { id: 'hamstrings', label: 'Hamstrings', group: 'legs', view: 'back', target14d: 12 },
+  { id: 'calves', label: 'Calves', group: 'legs', view: 'both', target14d: 10 },
+];
+
+export const ANATOMICAL_MUSCLE_MAP = Object.fromEntries(
+  ANATOMICAL_MUSCLES.map((m) => [m.id, m]),
+);
+
+const MUSCLE_TAG_WEIGHTS = {
+  Chest: [{ id: 'chest', ratio: 1 }],
+  'Upper chest': [{ id: 'chest', ratio: 1 }, { id: 'front_delts', ratio: 0.35 }],
+  Shoulders: [{ id: 'front_delts', ratio: 1 }, { id: 'rear_delts', ratio: 0.25 }],
+  'Rear delts': [{ id: 'rear_delts', ratio: 1 }],
+  Triceps: [{ id: 'triceps', ratio: 1 }],
+  Biceps: [{ id: 'biceps', ratio: 1 }],
+  Brachialis: [{ id: 'biceps', ratio: 0.85 }, { id: 'forearms', ratio: 0.5 }],
+  Forearms: [{ id: 'forearms', ratio: 1 }],
+  'Wrist stabilizers': [{ id: 'forearms', ratio: 0.85 }],
+  'Wrist extensors': [{ id: 'forearms', ratio: 0.9 }],
+  Elbow: [{ id: 'forearms', ratio: 0.6 }, { id: 'biceps', ratio: 0.4 }],
+  Lats: [{ id: 'lats', ratio: 1 }],
+  Rhomboids: [{ id: 'upper_back', ratio: 1 }],
+  'Mid traps': [{ id: 'upper_back', ratio: 1 }],
+  'Rotator cuff': [{ id: 'upper_back', ratio: 0.7 }, { id: 'rear_delts', ratio: 0.7 }],
+  Core: [{ id: 'abs', ratio: 1 }, { id: 'obliques', ratio: 0.55 }, { id: 'lower_back', ratio: 0.35 }],
+  Serratus: [{ id: 'obliques', ratio: 0.75 }, { id: 'chest', ratio: 0.45 }],
+  'Lower back': [{ id: 'lower_back', ratio: 1 }],
+  'Hip flexors': [{ id: 'quads', ratio: 0.6 }, { id: 'abs', ratio: 0.55 }],
+  Quads: [{ id: 'quads', ratio: 1 }],
+  Glutes: [{ id: 'glutes', ratio: 1 }],
+  Hamstrings: [{ id: 'hamstrings', ratio: 1 }],
+  Calves: [{ id: 'calves', ratio: 1 }],
+  Soleus: [{ id: 'calves', ratio: 1 }],
+  Achilles: [{ id: 'calves', ratio: 0.7 }],
+};
+
+const CATEGORY_FALLBACK_MUSCLES = {
+  push: { chest: 1, front_delts: 0.7, triceps: 0.6 },
+  pull: { lats: 1, upper_back: 0.6, biceps: 0.6 },
+  legs: { quads: 1, glutes: 0.7, hamstrings: 0.5 },
+  core: { abs: 1, obliques: 0.5 },
+};
+
+function resolveExerciseMuscleWeights(def, fallbackCat) {
+  const tags = Array.isArray(def?.muscles) ? def.muscles : [];
+  if (!tags.length) {
+    return CATEGORY_FALLBACK_MUSCLES[fallbackCat] || {};
+  }
+  const weights = {};
+  tags.forEach((tag, idx) => {
+    const roleFactor = idx === 0 ? 1 : idx === 1 ? 0.65 : 0.4;
+    const mappings = MUSCLE_TAG_WEIGHTS[tag] || [];
+    mappings.forEach(({ id, ratio }) => {
+      const next = Number((roleFactor * ratio).toFixed(3));
+      weights[id] = Math.max(weights[id] || 0, next);
+    });
+  });
+  return weights;
+}
+
+export function getHeatTier(heat) {
+  const h = Number(heat) || 0;
+  if (h <= 0.01) return { id: 'rested', label: 'Rested' };
+  if (h < 0.28) return { id: 'light', label: 'Light' };
+  if (h < 0.58) return { id: 'moderate', label: 'Moderate' };
+  if (h < 0.84) return { id: 'high', label: 'High' };
+  return { id: 'peak', label: 'Peak' };
+}
+
 export const getMuscleZoneLoad = (
   sessions = [],
   { windowDays = 14, programId = null, nowMs = Date.now(), cycleOnly = false } = {},
@@ -1702,6 +2458,16 @@ export const getMuscleZoneLoad = (
   const zoneLoad = { push: 0, pull: 0, legs: 0, core: 0 };
   const tendonFlags = { wrist: 0, elbow: 0, shoulder: 0 };
 
+  // Accumulate per-muscle effective sets & contributing exercises
+  const muscleAcc = {};
+  ANATOMICAL_MUSCLES.forEach((m) => {
+    muscleAcc[m.id] = {
+      effectiveSets: 0,
+      rawSets: 0,
+      exMap: new Map(),
+    };
+  });
+
   filtered.forEach((session) => {
     (session.exercises || []).forEach((entry) => {
       const id = normalizeExerciseId(entry.exerciseId);
@@ -1716,6 +2482,29 @@ export const getMuscleZoneLoad = (
       } else if (cat === 'skill' && SKILL_ZONE_HINTS[id]) {
         zoneLoad[SKILL_ZONE_HINTS[id]] += doneSets.length;
       }
+
+      const weights = resolveExerciseMuscleWeights(def, cat || SKILL_ZONE_HINTS[id]);
+      const exKey = def?.id || id;
+      const exName = entry.name || def?.name || entry.exerciseId;
+
+      Object.entries(weights).forEach(([muscleId, weight]) => {
+        const acc = muscleAcc[muscleId];
+        if (!acc || weight <= 0) return;
+        const credit = doneSets.length * weight;
+        acc.effectiveSets += credit;
+        acc.rawSets += doneSets.length;
+        const prev = acc.exMap.get(exKey) || {
+          id: exKey,
+          name: exName,
+          sets: 0,
+          effectiveSets: 0,
+          role: weight >= 0.85 ? 'Primary' : 'Secondary',
+        };
+        prev.sets += doneSets.length;
+        prev.effectiveSets += credit;
+        if (weight >= 0.85) prev.role = 'Primary';
+        acc.exMap.set(exKey, prev);
+      });
 
       doneSets.forEach((set) => {
         (set.tags || []).forEach((tagId) => {
@@ -1734,7 +2523,53 @@ export const getMuscleZoneLoad = (
   };
   const totalSets = byCat.push + byCat.pull + byCat.legs + byCat.core;
 
-  return { byCat, zoneLoad, intensity, totalSets, tendonFlags };
+  // Calibrate 14-day heat against realistic anatomical volume benchmarks so 1 set
+  // looks lightly warmed rather than max-red, scaling gracefully if volume exceeds target.
+  const windowScale = windowDays ? Math.max(0.5, windowDays / 14) : 2.5;
+  const maxEffective = Math.max(
+    0,
+    ...ANATOMICAL_MUSCLES.map((m) => muscleAcc[m.id].effectiveSets),
+  );
+  const muscles = {};
+  ANATOMICAL_MUSCLES.forEach((m) => {
+    const acc = muscleAcc[m.id];
+    const effective = Number(acc.effectiveSets.toFixed(1));
+    const benchmark = Math.max(m.target14d * windowScale, maxEffective * 0.92);
+    const heat = effective > 0
+      ? Number(Math.min(1, Math.max(0.12, effective / benchmark)).toFixed(2))
+      : 0;
+    const tier = getHeatTier(heat);
+    const exercises = [...acc.exMap.values()]
+      .map((item) => ({ ...item, effectiveSets: Number(item.effectiveSets.toFixed(1)) }))
+      .sort((a, b) => b.effectiveSets - a.effectiveSets || b.sets - a.sets);
+    muscles[m.id] = {
+      id: m.id,
+      label: m.label,
+      group: m.group,
+      view: m.view,
+      effectiveSets: effective,
+      rawSets: acc.rawSets,
+      heat,
+      tier: tier.id,
+      tierLabel: tier.label,
+      exercises,
+    };
+  });
+
+  const topMuscles = Object.values(muscles)
+    .filter((m) => m.effectiveSets > 0)
+    .sort((a, b) => b.heat - a.heat || b.effectiveSets - a.effectiveSets);
+
+  return {
+    byCat,
+    zoneLoad,
+    intensity,
+    totalSets,
+    tendonFlags,
+    muscles,
+    topMuscles,
+    activeMuscleCount: topMuscles.length,
+  };
 };
 
 // Chronological bodyweight series with rolling moving average and period bounds.

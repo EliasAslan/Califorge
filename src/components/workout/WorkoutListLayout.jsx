@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Check, Pause, Play, ArrowUp, ArrowDown, Plus, Trash2, Info, Minus, Flag, StickyNote, ArrowLeftRight, Pencil, ListPlus,
+  Check, Play, ArrowUp, ArrowDown, Plus, Trash2, Info, Minus, Flag, StickyNote, ArrowLeftRight, Pencil, ListPlus,
 } from 'lucide-react';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import SetInputs, { missingFields, EffortRow } from '@/components/workout/SetInputs';
 import { getExercise, categoryColor } from '@/lib/programData';
-import { getSetTagMeta } from '@/lib/trainingLogic';
+import { getSetTagMeta, kgToDisplayWeight } from '@/lib/trainingLogic';
 import { haptic } from '@/lib/workoutFeedback';
 
 // Which number a set row logs directly; the rest live in the expanded editor.
@@ -15,16 +15,24 @@ const primaryLabel = (type) => (isTimed(type) ? 'Time' : 'Reps');
 
 // What this set logged so far, or null when nothing is entered yet.
 function loggedValue(set, type) {
+  const addedWeight = Number.isFinite(set.weight) && set.weight > 0
+    ? kgToDisplayWeight(set.weight)
+    : null;
   if (type === 'weighted') {
     if (set.actualReps == null) return null;
-    return set.weight > 0 ? `+${set.weight}×${set.actualReps}` : `${set.actualReps}`;
+    return addedWeight != null ? `+${addedWeight}×${set.actualReps}` : `${set.actualReps}`;
   }
   if (type === 'reps_hold') {
     if (set.actualReps == null && set.actualSec == null) return null;
-    return `${set.actualReps ?? 0}+${set.actualSec ?? 0}s`;
+    const base = `${set.actualReps ?? 0}+${set.actualSec ?? 0}s`;
+    return addedWeight != null ? `+${addedWeight}·${base}` : base;
   }
-  if (isTimed(type)) return set.actualSec != null ? `${set.actualSec}s` : null;
-  return set.actualReps != null ? `${set.actualReps}` : null;
+  if (isTimed(type)) {
+    if (set.actualSec == null) return null;
+    return addedWeight != null && type === 'hold' ? `+${addedWeight}·${set.actualSec}s` : `${set.actualSec}s`;
+  }
+  if (set.actualReps == null) return null;
+  return addedWeight != null ? `+${addedWeight}×${set.actualReps}` : `${set.actualReps}`;
 }
 
 // Compact target for the table: "4–6s", "5–7", "12 min".
@@ -52,6 +60,7 @@ export default function WorkoutListLayout({
   onOpenNote,
   onFinishWorkout,
   restEndsAt = null,
+  pausedRestSec = null,
   restTotalSec = 90,
   onAdjustRest,
   onFinishRest,
@@ -68,6 +77,7 @@ export default function WorkoutListLayout({
   renderTopBar,
   missingAt,
   previousFor,
+  targetFor = null,
   animate = false,
 }) {
   const activeEi = session.cursor.exerciseIndex;
@@ -89,8 +99,13 @@ export default function WorkoutListLayout({
     onSelectSet(exerciseIndex, setIndex);
   };
 
-  const showRestBar = session.phase === 'rest' && restEndsAt && !paused;
-  const restRemaining = showRestBar ? Math.max(0, Math.ceil((restEndsAt - now) / 1000)) : 0;
+  const showRestBar = session.phase === 'rest'
+    && (Boolean(restEndsAt) || (paused && Number.isFinite(pausedRestSec)));
+  const restRemaining = showRestBar
+    ? (paused && Number.isFinite(pausedRestSec)
+      ? Math.max(0, Math.ceil(pausedRestSec))
+      : Math.max(0, Math.ceil(((restEndsAt || now) - now) / 1000)))
+    : 0;
   const restDisplay = `${Math.floor(restRemaining / 60)}:${String(restRemaining % 60).padStart(2, '0')}`;
   const restPct = restTotalSec > 0 ? Math.max(0, Math.min(100, (restRemaining / restTotalSec) * 100)) : 0;
 
@@ -139,7 +154,8 @@ export default function WorkoutListLayout({
           {session.exercises.map((exercise, exerciseIndex) => {
             const definition = getExercise(exercise.exerciseId);
             const accent = categoryColor(exercise.category);
-            const completed = exercise.sets.filter((s) => s.completed).length;
+            const loggedCount = exercise.sets.filter((s) => s.completed && !s.skipped).length;
+            const skippedCount = exercise.sets.filter((s) => s.completed && s.skipped).length;
             const isSkill = exercise.type === 'skill' || exercise.type === 'prehab';
             const isExerciseCurrent = activeEi === exerciseIndex;
             const visualId = definition?.visualId || exercise.visualId;
@@ -147,7 +163,8 @@ export default function WorkoutListLayout({
             return (
               <section
                 key={`${exercise.exerciseId}-${exerciseIndex}`}
-                className={`console-list-exercise ${reorderMode ? 'is-editing' : ''}`}
+                style={{ '--console-signal': accent }}
+                className={`console-list-exercise ${isExerciseCurrent ? 'is-current' : ''} ${reorderMode ? 'is-editing' : ''}`}
               >
                 <div className="console-list-exercise-head">
                   <button
@@ -157,8 +174,13 @@ export default function WorkoutListLayout({
                     aria-label={`${exercise.name} form cue and details`}
                   >
                     <div
-                      className="relative h-9 w-9 shrink-0 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-0.5 transition-colors group-hover:border-[var(--console-line-strong)]"
-                      style={{ borderLeftWidth: '2.5px', borderLeftColor: accent }}
+                      className="relative h-9 w-9 shrink-0 rounded-xl border p-0.5 transition-colors group-hover:border-[var(--console-line-strong)]"
+                      style={{
+                        borderColor: isExerciseCurrent
+                          ? 'color-mix(in srgb, var(--console-signal) 34%, var(--console-line))'
+                          : 'var(--console-line)',
+                        background: 'var(--console-surface-2)',
+                      }}
                     >
                       <ExerciseVisual visualId={visualId} category={exercise.category} className="h-full w-full" />
                     </div>
@@ -203,7 +225,8 @@ export default function WorkoutListLayout({
                       );
                     })()}
                     <span className="console-list-exercise-count">
-                      {completed}/{exercise.sets.length}
+                      {loggedCount}/{exercise.sets.length}
+                      {skippedCount > 0 ? ` · ${skippedCount} skip` : ''}
                     </span>
                   </div>
                 </div>
@@ -293,7 +316,9 @@ export default function WorkoutListLayout({
                             {setIndex + 1}
                           </button>
                           <span role="cell" className="console-set-muted truncate">{previous || '—'}</span>
-                          <span role="cell" className="console-set-muted truncate">{definition ? shortTarget(definition) : '—'}</span>
+                          <span role="cell" className="console-set-muted truncate">
+                            {targetFor?.(exerciseIndex, setIndex) || (definition ? shortTarget(definition) : '—')}
+                          </span>
                           <button
                             type="button"
                             role="cell"
@@ -360,12 +385,14 @@ export default function WorkoutListLayout({
                                   exercise={exercise}
                                   set={rowSet}
                                   variant="list"
+                                  disabled={paused}
                                   onOpen={(field) => openSheet(field, exerciseIndex, setIndex)}
                                 />
                               )}
                               <EffortRow
                                 exercise={exercise}
                                 set={rowSet}
+                                disabled={paused}
                                 update={(patch) => updateAt(exerciseIndex, setIndex, patch)}
                               />
 
@@ -375,7 +402,7 @@ export default function WorkoutListLayout({
                                   <button
                                     type="button"
                                     onClick={() => onCompleteAt(exerciseIndex, setIndex, true)}
-                                    className="shrink-0 border-b border-[#E3B56B] text-[12px] font-semibold text-[#E3B56B]"
+                                    className="shrink-0 border-b border-[var(--grade-caution)] text-[12px] font-semibold text-[var(--grade-caution)]"
                                   >
                                     Log anyway
                                   </button>
@@ -406,7 +433,7 @@ export default function WorkoutListLayout({
                     className={`mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] ${
                       reorderMode
                         ? 'border border-dashed border-[var(--console-line)] hover:border-[var(--console-steel)]'
-                        : 'border border-transparent hover:bg-[var(--console-surface)]'
+                        : 'border border-transparent hover:bg-[var(--console-surface-2)]'
                     }`}
                   >
                     <Plus size={13} /> Add set
@@ -430,7 +457,9 @@ export default function WorkoutListLayout({
             </div>
             <div className="flex items-center justify-between gap-2 pt-2">
               <div className="flex items-baseline gap-2">
-                <span className="text-[11px] font-semibold text-[var(--console-steel)]">Rest</span>
+                <span className="text-[11px] font-semibold text-[var(--console-steel)]">
+                  {paused ? 'Rest · Paused' : 'Rest'}
+                </span>
                 <span className="tnum text-[18px] font-extrabold tracking-tight text-[var(--console-chalk)]">
                   {restDisplay}
                 </span>
@@ -452,50 +481,37 @@ export default function WorkoutListLayout({
                 >
                   <Plus size={12} />30s
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onFinishRest?.()}
-                  className="console-overview-rest-skip"
-                >
-                  Skip
-                </button>
+                {!paused && (
+                  <button
+                    type="button"
+                    onClick={() => onFinishRest?.()}
+                    className="console-overview-rest-skip"
+                  >
+                    Skip
+                  </button>
+                )}
               </div>
             </div>
           </div>
         )}
 
-        <footer className="console-action console-list-footer">
-          {paused ? (
-            <button type="button" onClick={togglePause} className="console-primary">
-              <Play size={17} fill="currentColor" /> Resume workout
-            </button>
-          ) : doneSets > 0 && onFinishWorkout ? (
-            <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-2">
-              <button
-                type="button"
-                onClick={togglePause}
-                className="console-secondary-button !min-h-[48px]"
-              >
-                <Pause size={14} className="mr-1.5" /> Pause
+        {(paused || (doneSets > 0 && onFinishWorkout)) && (
+          <footer className="console-action console-list-footer">
+            {paused ? (
+              <button type="button" onClick={togglePause} className="console-primary">
+                <Play size={16} fill="currentColor" /> Resume workout
               </button>
+            ) : (
               <button
                 type="button"
                 onClick={onFinishWorkout}
-                className="console-primary !h-[48px]"
+                className="console-primary"
               >
                 <Flag size={15} /> Finish workout
               </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={togglePause}
-              className="flex h-12 w-full items-center justify-center gap-2.5 text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
-            >
-              <Pause size={14} /> Pause workout
-            </button>
-          )}
-        </footer>
+            )}
+          </footer>
+        )}
       </div>
     </>
   );

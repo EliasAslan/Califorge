@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, Check, Lock, ChevronRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, Lock, ChevronRight } from 'lucide-react';
 import { getExercise } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { SKILL_TRACKS, getSkillTracksStatus, getSkillLeaderboard } from '@/lib/skills';
 import { haptic } from '@/lib/workoutFeedback';
 import ExerciseVisual from '@/components/ExerciseVisual';
+import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 export default function SkillTree() {
-  const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
+  const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const [activeTrackId, setActiveTrackId] = useState('front_lever');
   const tracks = getSkillTracksStatus(sessions);
   const { track: activeTrack, rows } = getSkillLeaderboard(activeTrackId, sessions);
@@ -17,20 +17,23 @@ export default function SkillTree() {
 
   return (
     <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={18} /> Progress
-      </button>
+      <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Skill Tracks</h1>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Skill tracks</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Live progression tiers, personal bests, and benchmark mastery across every skill tree.
         </p>
       </header>
+
+      {isError && (
+        <DataErrorBanner error={error} onRetry={refetch} className="mt-5" />
+      )}
+
+      {isLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading skill tracks…" className="mt-5" />
+      ) : (
+      <>
 
       {/* Segmented track selector */}
       <div className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Skill tracks">
@@ -91,7 +94,7 @@ export default function SkillTree() {
                           className="absolute -left-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-md text-[10px] font-extrabold tabular-nums"
                           style={
                             row.achieved
-                              ? { background: gradeColor, color: '#141518' }
+                              ? { background: gradeColor, color: 'var(--accent-ink)' }
                               : { background: 'hsl(var(--secondary))', color: 'hsl(var(--muted-foreground))' }
                           }
                         >
@@ -189,7 +192,7 @@ export default function SkillTree() {
                           className="flex h-8 w-8 items-center justify-center rounded-full"
                           style={
                             achieved
-                              ? { background: gradeColor, color: '#141518' }
+                              ? { background: gradeColor, color: 'var(--accent-ink)' }
                               : isCurrent
                                 ? { border: '2px solid var(--brand)', color: 'var(--brand)' }
                                 : { border: '1.5px solid hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }
@@ -212,6 +215,8 @@ export default function SkillTree() {
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }

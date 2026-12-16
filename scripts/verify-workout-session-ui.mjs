@@ -55,13 +55,14 @@ assert.deepEqual(storage.loadWarmupProgress('push_a'), [], 'Finishing a workout 
 const sourceRoot = path.resolve('src/lib');
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-training-ui-test-'));
 try {
-  const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'trainingLogic.js'];
+  const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'trainingLogic.js'];
   for (const file of modules) {
     let source = await fs.readFile(path.join(sourceRoot, file), 'utf8');
     source = source
       .replaceAll("'./storage'", "'./storage.mjs'")
       .replaceAll("'./appearance'", "'./appearance.mjs'")
       .replaceAll("'./programData'", "'./programData.mjs'")
+      .replaceAll("'./coachCues'", "'./coachCues.mjs'")
       .replaceAll("'./exerciseAdaptations'", "'./exerciseAdaptations.mjs'");
     const outputName = file.replace(/\.js$/, '.mjs');
     await fs.writeFile(path.join(tempRoot, outputName), source);
@@ -167,6 +168,20 @@ try {
   assert.match(cssSource, /\.console-hero-watermark \.console-ladder \{\s*margin-top: 52px;/, 'Watermark ladder clearance should exist');
   assert.match(cssSource, /\.console-hero-watermark \.console-ladder\.is-compact \{[\s\S]*?margin-top:/, 'Compact ladder spacing should exist');
   assert.match(workoutSessionSource, /'frontlever', 'flrow', 'ringrow'\]/, 'Horizontal figures should use compact ladder spacing');
+
+  // Active workout UX, UI, dual-theme palette, and reliability invariants.
+  assert.doesNotMatch(workoutSessionSource, /console-header-cue-btn/, 'Duplicate header Form cue button should stay removed');
+  assert.match(workoutSessionSource, /const undoSetAction/, 'WorkoutSession should provide single-step undo recovery');
+  assert.match(workoutSessionSource, /ToastAction/, 'Non-rest completions/skips should offer an Undo toast action');
+  assert.match(workoutSessionSource, /targetLabel=\{restTargetLabel\}/, 'Rest screen should receive personalized target context');
+  assert.match(workoutSessionSource, /undoLabel=\{restUndoLabel\}/, 'Rest screen should receive Undo button label');
+  assert.match(workoutSessionSource, /isViewingClosedSet/, 'Guided mode should distinguish revisiting completed/skipped sets');
+  assert.match(workoutSessionSource, /isFinalOpenSet/, 'Guided mode should label the final open set CTA clearly');
+  assert.match(workoutSessionSource, /<EffortRow[^>]*disabled=\{paused\}/, 'EffortRow must lock when workout is paused');
+  assert.match(workoutSessionSource, /<ProgressionSelector[\s\S]*?disabled=\{paused\}/, 'ProgressionSelector must lock when workout is paused');
+  assert.match(workoutSessionSource, /targetFillValue=\{guidedTargetFillValue\}/, 'Guided readout should support one-tap target fill');
+  assert.match(cssSource, /html\.theme-light \.console-page,\s*\nhtml\.theme-light \.console-sheet/, 'Console should define a dedicated light-theme palette');
+  assert.doesNotMatch(cssSource, /#E3B56B|#D99A3E|#D96C6C/, 'Console CSS should use semantic tokens instead of hardcoded warning/danger hexes');
 
   console.log('Workout session UI and logic checks passed.');
 } finally {

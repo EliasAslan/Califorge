@@ -113,8 +113,8 @@ export default function SessionDetail() {
       {/* exercises */}
       <p className="apex-label mt-6 mb-2.5 px-0.5">Exercises</p>
       <div className="space-y-2">
-        {session.exercises.map((e, index) => {
-          const results = e.sets.filter((s) => s.completed && !s.skipped);
+        {(session.exercises || []).map((e, index) => {
+          const results = (e.sets || []).filter((s) => s.completed && !s.skipped);
           const exNote = e.note?.trim();
           const tags = collectExerciseSetTags(results);
           const exDef = getExercise(e.exerciseId);

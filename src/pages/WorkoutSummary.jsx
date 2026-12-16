@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Plus } from 'lucide-react';
 import { categoryColor, MODES } from '@/lib/programData';
 import {
   getProgressionStatus, formatClock, getPhaseCompletion, maybeAdvanceWeek,
   collectExerciseSetTags, getBalanceInsights, buildFinisherExerciseEntry,
+  formatLoad, getWeightUnit,
 } from '@/lib/trainingLogic';
-import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings, startNewCycle } from '@/lib/storage';
+import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings } from '@/lib/storage';
 import { useSessions, useCreateSession, useBodyweightEntries, useCreateBodyweightEntry } from '@/hooks/useTrainingData';
 import useConsoleChrome from '@/hooks/useConsoleChrome';
 import ExerciseVisual from '@/components/ExerciseVisual';
@@ -14,13 +15,26 @@ import WeightWheelSheet from '@/components/workout/WeightWheelSheet';
 import { withViewTransition } from '@/lib/viewTransition';
 import { FEEL_OPTIONS, getCoachDebrief, describeAthlete } from '@/lib/coach';
 
-function resultLine(sets, type) {
+function resultLine(sets, type, weightUnit = getWeightUnit()) {
   const reps = sets.map((set) => set.actualReps ?? 0);
   const secs = sets.map((set) => set.actualSec ?? 0);
 
   if (type === 'weighted') {
-    const weight = sets[0]?.weight ?? 0;
-    return weight > 0 ? `+${weight} kg × ${reps.join(' / ')}` : `${reps.join(' / ')} reps`;
+    const weights = sets.map((set) => Number(set.weight) || 0);
+    const allSame = weights.every((w) => w === weights[0]);
+    if (allSame) {
+      return weights[0] > 0
+        ? `${formatLoad(weights[0], weightUnit)} × ${reps.join(' / ')}`
+        : `${reps.join(' / ')} reps`;
+    }
+    return sets
+      .map((set) => {
+        const w = Number(set.weight) || 0;
+        return w > 0
+          ? `${formatLoad(w, weightUnit, { space: false })}×${set.actualReps ?? 0}`
+          : `${set.actualReps ?? 0}`;
+      })
+      .join(' / ');
   }
   if (type === 'reps_hold') return `${reps.join(' / ')} reps + ${secs.join(' / ')}s`;
   if (type === 'skill' || type === 'prehab') {
@@ -39,6 +53,7 @@ export default function WorkoutSummary() {
   const [session, setSession] = useState(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
   const [feel, setFeel] = useState(null);
@@ -60,6 +75,36 @@ export default function WorkoutSummary() {
     setSession(stored);
   }, [navigate]);
 
+  const settings = useMemo(() => loadSettings(), []);
+  const weightUnit = settings.units === 'lb' ? 'lb' : 'kg';
+
+  const insights = useMemo(
+    () => (session
+      ? getBalanceInsights(sessions, {
+          equipment: settings.equipment || [],
+          activeSession: session,
+        })
+      : null),
+    [session, sessions, settings.equipment],
+  );
+
+  const debrief = useMemo(
+    () => (session ? getCoachDebrief(session, sessions) : { items: [], athlete: null }),
+    [session, sessions],
+  );
+
+  const progressionMap = useMemo(() => {
+    if (!session) return {};
+    const withCurrent = [...sessions, { ...session, date: new Date().toISOString() }];
+    const map = {};
+    (session.exercises || []).forEach((exercise) => {
+      if (!map[exercise.exerciseId]) {
+        map[exercise.exerciseId] = getProgressionStatus(exercise.exerciseId, withCurrent);
+      }
+    });
+    return map;
+  }, [session, sessions]);
+
   if (!session) {
     return (
       <div className="console-page flex min-h-dvh items-center justify-center">
@@ -68,20 +113,19 @@ export default function WorkoutSummary() {
     );
   }
 
-  const completedExercises = session.exercises.filter((exercise) =>
-    exercise.sets.some((set) => set.completed && !set.skipped),
+  const exercises = session.exercises || [];
+  const completedExercises = exercises.filter((exercise) =>
+    (exercise.sets || []).some((set) => set.completed && !set.skipped),
   );
-  const totalSets = session.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
-  const doneSets = session.exercises.reduce(
-    (total, exercise) => total + exercise.sets.filter((set) => set.completed && !set.skipped).length,
+  const totalSets = exercises.reduce((total, exercise) => total + (exercise.sets || []).length, 0);
+  const doneSets = exercises.reduce(
+    (total, exercise) => total + (exercise.sets || []).filter((set) => set.completed && !set.skipped).length,
     0,
   );
   const activeMs =
     session.activeMs != null
       ? session.activeMs
       : (session.finishedAt || Date.now()) - (session.startedAt || Date.now());
-  const settings = loadSettings();
-  const weightUnit = settings.units || 'kg';
   const latestWeight = bodyweightEntries[bodyweightEntries.length - 1];
   const fallbackWeight = Number(settings.bodyweight) || (weightUnit === 'lb' ? 154 : 70);
   const currentWeight = latestWeight
@@ -102,6 +146,7 @@ export default function WorkoutSummary() {
     next.lastActivityAt = Date.now();
     next.phase = 'work';
     next.restEndsAt = null;
+    next.pausedRestSec = null;
     next.pendingNext = null;
     if (next.exercises.length) {
       const lastIndex = next.exercises.length - 1;
@@ -115,15 +160,11 @@ export default function WorkoutSummary() {
     withViewTransition(() => navigate('/workout'), 'console-out');
   };
 
-  const insights = getBalanceInsights(sessions, {
-    equipment: settings.equipment || [],
-    activeSession: session,
-  });
-  const alreadyCompletedFinisher = session.exercises.some(
-    (entry) => entry.isFinisher && entry.sets.some((s) => s.completed && !s.skipped),
+  const alreadyCompletedFinisher = exercises.some(
+    (entry) => entry.isFinisher && (entry.sets || []).some((s) => s.completed && !s.skipped),
   );
   const finisherSuggestion = !finisherDismissed && !alreadyCompletedFinisher && doneSets > 0
-    ? insights.recommendedFinisher
+    ? insights?.recommendedFinisher
     : null;
 
   const startFinisher = () => {
@@ -137,6 +178,7 @@ export default function WorkoutSummary() {
     next.lastActivityAt = Date.now();
     next.phase = 'work';
     next.restEndsAt = null;
+    next.pausedRestSec = null;
     next.pendingNext = null;
     next.exercises.push(entry);
     const finisherIdx = next.exercises.length - 1;
@@ -146,7 +188,6 @@ export default function WorkoutSummary() {
     withViewTransition(() => navigate('/workout'), 'console-out');
   };
 
-  const debrief = getCoachDebrief(session, sessions);
   const athleteLine = describeAthlete(debrief.athlete);
 
   const handleSave = async () => {
@@ -154,9 +195,12 @@ export default function WorkoutSummary() {
       navigate('/');
       return;
     }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setErr('');
     const payload = {
+      id: session.id || undefined,
       date: new Date().toISOString(),
       workoutId: session.workoutId,
       workoutName: session.workoutName,
@@ -174,20 +218,22 @@ export default function WorkoutSummary() {
       exercises: session.exercises,
     };
     try {
-      await createSession(payload);
+      const savedSession = await createSession(payload);
       clearActiveSession();
       setSaved(true);
       const programId = session.programId || loadSettings().activeProgram || 'skill';
-      const synthetic = { ...payload, id: `tmp_${Date.now()}` };
-      const allSessions = [...sessions, synthetic];
+      const allSessions = [
+        ...sessions.filter((item) => item.id !== savedSession.id),
+        savedSession,
+      ];
       if (session.week === 8 && getPhaseCompletion(allSessions, 8, programId)?.complete) {
-        startNewCycle(programId);
         withViewTransition(() => navigate('/phase-complete'), 'console-out');
       } else {
         maybeAdvanceWeek(allSessions, programId);
         withViewTransition(() => navigate('/'), 'console-out');
       }
     } catch (error) {
+      savingRef.current = false;
       setErr(error.message || 'Failed to save session');
       setSaving(false);
     }
@@ -223,7 +269,7 @@ export default function WorkoutSummary() {
                 <p className="mt-0.5 text-[10px] text-[var(--console-steel)]">{weightLogged ? 'Logged for today' : 'Optional · helps track changes over time'}</p>
               </div>
               <button type="button" onClick={() => setWeightSheetOpen(true)} className="shrink-0 rounded-lg border border-[var(--console-line)] px-3 py-2 text-[11px] font-semibold text-[var(--console-chalk)]">
-                {weightLogged ? 'Update' : '＋ Log weight'}
+                {weightLogged ? 'Update' : '+ Log weight'}
               </button>
             </div>
           </div>
@@ -271,28 +317,20 @@ export default function WorkoutSummary() {
             </section>
           )}
 
-          <div className="mt-10 border-t border-[var(--console-line)]">
-            {session.exercises.map((exercise, index) => {
-              const results = exercise.sets.filter((set) => set.completed && !set.skipped);
+          <div className="mt-7 border-t border-[var(--console-line)]">
+            {exercises.map((exercise, index) => {
+              const results = (exercise.sets || []).filter((set) => set.completed && !set.skipped);
               if (!results.length) return null;
               const accent = categoryColor(exercise.category);
-              const progression = getProgressionStatus(exercise.exerciseId, [
-                ...sessions,
-                { ...session, date: new Date().toISOString() },
-              ]);
+              const progression = progressionMap[exercise.exerciseId] || { status: 'new' };
               const tags = collectExerciseSetTags(results);
 
               return (
                 <div
                   key={`${exercise.exerciseId}-${index}`}
-                  className="flex items-start gap-3.5 border-b border-[var(--console-line)] py-5"
+                  className="border-b border-[var(--console-line)] py-4"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="mt-1.5 h-10 w-[3px] shrink-0"
-                    style={{ background: accent }}
-                  />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0">
                     <div className="flex items-baseline justify-between gap-3">
                       <h2 className="min-w-0 truncate text-[13px] font-semibold text-[var(--console-steel)]">
                         {exercise.name}
@@ -307,10 +345,10 @@ export default function WorkoutSummary() {
                       )}
                     </div>
                     <p className="mt-1.5 text-[20px] font-bold leading-tight tracking-[-0.03em] tabular-nums text-[var(--console-chalk)]">
-                      {resultLine(results, exercise.type)}
+                      {resultLine(results, exercise.type, weightUnit)}
                     </p>
                     <p className="mt-1 text-[11px] text-[var(--console-steel)]">
-                      {results.length} of {exercise.sets.length} sets
+                      {results.length} of {(exercise.sets || []).length} sets
                       {tags.map((tag) => (
                         <span
                           key={tag.id}
@@ -332,7 +370,7 @@ export default function WorkoutSummary() {
             )}
           </div>
 
-          <section aria-label="Coach" className="mt-10">
+          <section aria-label="Coach" className="mt-7">
             <p className="text-[11px] font-semibold text-[var(--console-steel)]">How did it feel?</p>
             <div className="mt-2.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="How did the workout feel">
               {FEEL_OPTIONS.map((option) => (
@@ -353,11 +391,11 @@ export default function WorkoutSummary() {
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-[10.5px] text-[var(--console-steel)]">The coach uses this to set your next targets.</p>
+            <p className="mt-2 text-[11px] text-[var(--console-steel)]">Used to calibrate your targets next session.</p>
 
             {debrief.items.length > 0 && (
-              <div className="mt-7">
-                <p className="text-[11px] font-semibold text-[var(--console-steel)]">Coach · next time</p>
+              <div className="mt-6">
+                <p className="text-[11.5px] font-semibold text-[var(--console-steel)]">Next session</p>
                 <ul className="mt-2 divide-y divide-[var(--console-line)] border-y border-[var(--console-line)]">
                   {debrief.items.map((item) => (
                     <li key={item.exerciseId} className="py-3">
@@ -378,7 +416,7 @@ export default function WorkoutSummary() {
             )}
           </section>
 
-          <div className="mt-10">
+          <div className="mt-7">
             <label
               htmlFor="session-note"
               className="text-[11px] font-semibold text-[var(--console-steel)]"
@@ -391,7 +429,7 @@ export default function WorkoutSummary() {
               onChange={(event) => setNote(event.target.value)}
               placeholder="How did it feel? Anything to remember for next time…"
               rows={3}
-              className="mt-2.5 w-full resize-none border border-[var(--console-line)] bg-transparent p-3.5 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
+              className="mt-2.5 w-full resize-none rounded-xl border border-[var(--console-line)] bg-transparent p-3.5 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
             />
           </div>
 

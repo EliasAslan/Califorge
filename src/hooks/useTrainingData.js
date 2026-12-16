@@ -10,6 +10,7 @@ import {
   listSessions,
   listBodyweightEntries,
   createBodyweightEntry,
+  deleteBodyweightEntry,
 } from '@/lib/localDatabase';
 
 // Local-first records are stored in IndexedDB and remain available offline.
@@ -87,6 +88,14 @@ export function useCreateBodyweightEntry() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createBodyweightEntry,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['bodyweightEntries'] }),
+  });
+}
+
+export function useDeleteBodyweightEntry() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteBodyweightEntry,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['bodyweightEntries'] }),
   });
 }

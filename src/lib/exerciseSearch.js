@@ -95,9 +95,13 @@ export function scoreExercise(exercise, query) {
 }
 
 // Filter and rank. Without a query the original order is kept.
-export function searchExercises(list, query) {
-  if (!normalizeSearchText(query)) return list;
-  return list
+export function searchExercises(list, query, options = {}) {
+  const category = options?.category;
+  const scoped = category && category !== 'all'
+    ? list.filter((exercise) => exercise.category === category)
+    : list;
+  if (!normalizeSearchText(query)) return scoped;
+  return scoped
     .map((exercise, index) => ({ exercise, index, score: scoreExercise(exercise, query) }))
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score || a.index - b.index)

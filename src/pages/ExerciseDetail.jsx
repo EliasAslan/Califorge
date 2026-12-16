@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, TrendingUp, Heart } from 'lucide-react';
-import { getExercise, getProgressionGroupExercises, categoryColor, normalizeExerciseId } from '@/lib/programData';
+import {
+  getExercise, getProgressionGroupExercises, getCategorizedAlternatives, categoryColor, normalizeExerciseId,
+} from '@/lib/programData';
 import {
   formatTarget, getPersonalRecord, getProgressionStatus, sessionsForExercise,
-  formatSetResult, getExerciseTrend, estimateSetSeconds, collectExerciseSetTags,
+  formatSetResult, getExerciseTrend, estimateSetSeconds, collectExerciseSetTags, getRepRecommendation,
+  getWeightUnit, kgToDisplayWeight,
 } from '@/lib/trainingLogic';
+import { getStructuredCoachCue } from '@/lib/coachCues';
 import { getEnjoymentFor, setEnjoymentFor } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import ExerciseVisual, { hasPoseMotion } from '@/components/ExerciseVisual';
@@ -54,14 +58,22 @@ export default function ExerciseDetail() {
   }
 
   const accent = categoryColor(ex.category);
+  const weightUnit = getWeightUnit();
   const pr = getPersonalRecord(ex.id, sessions);
   const prog = getProgressionStatus(ex.id, sessions);
   const grade = STATUS_GRADE[prog.status] || STATUS_GRADE.new;
   const history = sessionsForExercise(ex.id, sessions).reverse();
-  const trend = getExerciseTrend(ex.id, sessions);
-  const trendUnit = ex.type === 'weighted' ? 'kg' : (ex.type === 'hold' || ex.type === 'reps_hold') ? 's' : 'reps';
+  const rawTrend = getExerciseTrend(ex.id, sessions);
+  const trend = ex.type === 'weighted'
+    ? rawTrend.map((pt) => ({ ...pt, value: kgToDisplayWeight(pt.value, weightUnit) }))
+    : rawTrend;
+  const trendUnit = ex.type === 'weighted' ? ` ${weightUnit}` : (ex.type === 'hold' || ex.type === 'reps_hold') ? 's' : ' reps';
   const siblings = getProgressionGroupExercises(ex.progressionGroup);
+  const categorizedAlts = getCategorizedAlternatives(ex.id);
   const estSetSec = estimateSetSeconds(ex);
+  const coachCue = getStructuredCoachCue(ex);
+  const coachSteps = coachCue.steps || coachCue.setup || [];
+  const coachRec = getRepRecommendation(ex.id, sessions);
 
   return (
     <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
@@ -74,7 +86,7 @@ export default function ExerciseDetail() {
       </button>
 
       <div className="flex items-start gap-4">
-        <div className="liquid-glass-subtle flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl p-1.5">
+        <div className="surface-subtle flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl p-1.5">
           <ExerciseVisual visualId={ex.visualId} category={ex.category} phaseMode={phaseMode} className="h-full w-full" />
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
@@ -84,7 +96,7 @@ export default function ExerciseDetail() {
           {hasPoseMotion(ex.visualId) && (
             <div className="apex-segment mt-2.5" role="group" aria-label="Movement phase">
               {[
-                { id: 'auto', label: 'Auto' },
+                { id: 'auto', label: 'Play' },
                 { id: 'start', label: 'Start' },
                 { id: 'peak', label: 'Peak' },
               ].map((opt) => (
@@ -112,10 +124,10 @@ export default function ExerciseDetail() {
                 key={sib.id}
                 to={`${routePrefix}/${sib.id}`}
                 replace
-                className={`apex-press inline-flex min-h-[38px] shrink-0 items-center rounded-full px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                className={`apex-press inline-flex min-h-[38px] shrink-0 items-center rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[var(--brand)] text-[var(--brand-fg)]'
-                    : 'liquid-glass-subtle text-muted-foreground hover:text-foreground'
+                    : 'surface-subtle text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {sib.name}
@@ -127,14 +139,14 @@ export default function ExerciseDetail() {
 
       {/* Target + PR */}
       <div className="mt-5 grid grid-cols-2 gap-3">
-        <div className="liquid-glass rounded-2xl p-4">
+        <div className="surface rounded-2xl p-4">
           <p className="text-xs font-semibold text-muted-foreground">Target</p>
           <p className="tnum mt-1 text-lg font-extrabold">{formatTarget(ex)}</p>
           {estSetSec > 0 && (
             <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">~{estSetSec}s / set</p>
           )}
         </div>
-        <div className="liquid-glass rounded-2xl p-4">
+        <div className="surface rounded-2xl p-4">
           <p className="text-xs font-semibold text-muted-foreground">Personal record</p>
           <p className="tnum mt-1 text-lg font-extrabold" style={{ color: pr ? 'var(--pastel-butter)' : 'hsl(var(--muted-foreground))' }}>
             {pr ? pr.label : '—'}
@@ -146,18 +158,15 @@ export default function ExerciseDetail() {
       </div>
 
       {/* Progression status */}
-      <div className="liquid-glass mt-3 rounded-2xl p-4">
+      <div className="surface mt-3 rounded-2xl p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <TrendingUp size={15} style={{ color: `var(${grade.colorVar})` }} />
             <p className="text-sm font-bold">Progression</p>
           </div>
           <span
-            className="grade-pill"
-            style={{
-              background: `color-mix(in srgb, var(${grade.colorVar}) 18%, transparent)`,
-              color: `var(${grade.colorVar})`,
-            }}
+            className="text-xs font-semibold"
+            style={{ color: `var(${grade.colorVar})` }}
           >
             {grade.label}
           </span>
@@ -168,7 +177,7 @@ export default function ExerciseDetail() {
 
       {/* Progress over time */}
       {trend.length >= 2 && (
-        <div className="liquid-glass mt-3 rounded-2xl p-4">
+        <div className="surface mt-3 rounded-2xl p-4">
           <div className="mb-2 flex items-center justify-between">
             <p className="text-xs font-semibold text-muted-foreground">Progress over time</p>
             <p className="tnum text-xs font-bold text-foreground">
@@ -184,12 +193,55 @@ export default function ExerciseDetail() {
       )}
 
       {/* Enjoyment rating */}
-      <EnjoymentRating exId={ex.id} />
+      <EnjoymentRating key={ex.id} exId={ex.id} />
 
-      {/* Details */}
-      <div className="liquid-glass mt-3 space-y-2.5 rounded-2xl p-4 text-sm">
-        {ex.description && <p className="text-foreground/90">{ex.description}</p>}
-        {ex.notes && <p className="text-xs leading-relaxed text-muted-foreground">{ex.notes}</p>}
+      {/* Form & cues */}
+      <div className="surface mt-3 space-y-3.5 rounded-2xl p-4 text-sm">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm font-bold text-foreground">Form &amp; cues</p>
+          {coachRec?.headline && (
+            <span className="text-xs font-semibold" style={{ color: coachRec.grade ? `var(--grade-${coachRec.grade})` : undefined }}>
+              {coachRec.headline}
+            </span>
+          )}
+        </div>
+        {coachRec?.text && (
+          <p className="text-[13px] leading-relaxed text-foreground/90">{coachRec.text}</p>
+        )}
+        {coachSteps.length > 0 && (
+          <div>
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">How to do it</p>
+            <ol className="space-y-1.5">
+              {coachSteps.map((line, idx) => (
+                <li key={idx} className="flex items-baseline gap-2.5 text-[13px] leading-relaxed text-foreground/90">
+                  <span className="w-4 shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+                    {idx + 1}.
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        {coachCue.mistakes?.length > 0 && (
+          <div className="border-t border-border/60 pt-3">
+            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Avoid</p>
+            <ul className="space-y-1.5">
+              {coachCue.mistakes.map((line, idx) => (
+                <li key={idx} className="flex items-baseline gap-2.5 text-xs leading-relaxed text-muted-foreground">
+                  <span className="w-4 shrink-0 text-center opacity-60" aria-hidden="true">–</span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {coachCue.tempo && (
+          <div className="border-t border-border/60 pt-3">
+            <p className="mb-1 text-xs font-semibold text-muted-foreground">Tempo &amp; breathing</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{coachCue.tempo}</p>
+          </div>
+        )}
         <div className="mt-1 grid grid-cols-2 gap-y-2 border-t border-border/60 pt-2.5">
           <p className="text-xs text-muted-foreground">Muscles</p>
           <p className="text-right text-xs font-medium">{(ex.muscles || []).join(', ')}</p>
@@ -200,21 +252,47 @@ export default function ExerciseDetail() {
         </div>
       </div>
 
+      {/* Same-difficulty alternatives */}
+      {categorizedAlts.sameDifficulty.length > 0 && (
+        <div className="surface mt-3 rounded-2xl p-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <p className="text-xs font-bold text-muted-foreground">Same-difficulty alternatives</p>
+            <span className="text-[11px] font-medium text-muted-foreground">{ex.difficulty}</span>
+          </div>
+          <div className="space-y-1.5">
+            {categorizedAlts.sameDifficulty.slice(0, 4).map(({ exercise: alt, equipmentHint }) => (
+              <Link
+                key={alt.id}
+                to={`${routePrefix}/${alt.id}`}
+                replace
+                className="surface-subtle apex-press flex min-h-[48px] items-center justify-between gap-3 rounded-xl px-3 py-2 transition-colors hover:border-foreground/20"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-foreground">{alt.name}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">{equipmentHint}</p>
+                </div>
+                <ChevronRight size={14} className="shrink-0 text-muted-foreground/75" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* History */}
       <p className="mt-6 mb-2 text-xs font-bold text-muted-foreground">History</p>
       {history.length === 0 ? (
-        <p className="liquid-glass-subtle rounded-2xl p-4 text-sm text-muted-foreground">No sessions logged yet.</p>
+        <p className="surface-subtle rounded-2xl p-4 text-sm text-muted-foreground">No sessions logged yet.</p>
       ) : (
         <div className="space-y-2">
           {history.map((s) => {
-            const entry = s.exercises.find((e) => normalizeExerciseId(e.exerciseId) === ex.id);
-            const sets = entry ? entry.sets.filter((x) => x.completed && !x.skipped) : [];
+            const entry = (s.exercises || []).find((e) => normalizeExerciseId(e.exerciseId) === ex.id);
+            const sets = entry ? (entry.sets || []).filter((x) => x.completed && !x.skipped) : [];
             const tags = collectExerciseSetTags(sets);
             return (
               <Link
                 key={s.id}
                 to={`/history/${s.id}`}
-                className="liquid-glass-subtle apex-press block rounded-2xl p-3.5 transition-colors hover:border-foreground/20"
+                className="surface-subtle apex-press block rounded-2xl p-3.5 transition-colors hover:border-foreground/20"
               >
                 <div className="flex items-center gap-3">
                   <p className="w-16 shrink-0 text-xs text-muted-foreground">{formatDate(s.date)}</p>
@@ -252,14 +330,17 @@ function formatDate(iso) {
 }
 
 function EnjoymentRating({ exId }) {
-  const [val, setVal] = React.useState(getEnjoymentFor(exId));
+  const [val, setVal] = useState(() => getEnjoymentFor(exId));
+  useEffect(() => {
+    setVal(getEnjoymentFor(exId));
+  }, [exId]);
   const tap = (v) => {
     const next = v === val ? null : v;
     setEnjoymentFor(exId, next);
     setVal(next);
   };
   return (
-    <div className="liquid-glass mt-3 rounded-2xl p-4">
+    <div className="surface mt-3 rounded-2xl p-4">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-muted-foreground">Enjoyment</p>
         <p className="text-xs font-semibold text-muted-foreground tabular-nums">{val ? `${val}/5` : 'Tap to rate'}</p>

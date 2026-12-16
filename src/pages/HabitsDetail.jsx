@@ -1,15 +1,13 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronLeft } from 'lucide-react';
 import { getActiveProgramId } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { loadCurrentWeek } from '@/lib/storage';
 import { getCycleConsistency, getTrainingHeatmap } from '@/lib/trainingLogic';
 import ActivityHeatmap from '@/components/progress/ActivityHeatmap';
+import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 export default function HabitsDetail() {
-  const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
+  const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const programId = getActiveProgramId();
   const currentWeek = loadCurrentWeek(programId);
   const c = getCycleConsistency(sessions, currentWeek, programId);
@@ -21,21 +19,23 @@ export default function HabitsDetail() {
 
   return (
     <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={18} /> Progress
-      </button>
+      <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Activity &amp; Habits</h1>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Activity &amp; habits</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Training cadence, active streaks, and 8-week cycle adherence.
         </p>
       </header>
 
+      {isError && (
+        <DataErrorBanner error={error} onRetry={refetch} className="mt-5" />
+      )}
+
+      {isLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading activity data…" className="mt-5" />
+      ) : (
+      <>
       {/* Consistency Ring + Streak Summary */}
       <section className="surface mt-5 rounded-3xl p-5">
         <div className="flex items-center gap-5">
@@ -122,6 +122,8 @@ export default function HabitsDetail() {
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }

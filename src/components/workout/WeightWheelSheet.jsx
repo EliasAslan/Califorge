@@ -41,7 +41,7 @@ function WheelColumn({ label, values, value, initialValue, onChange, open }) {
 
   return (
     <div className="min-w-0 flex-1">
-      <p className="mb-2 text-center text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--console-steel)]">{label}</p>
+      <p className="mb-2 text-center text-[11.5px] font-semibold text-[var(--console-steel)]">{label}</p>
       <div className="console-wheel-wrap h-[220px]">
         <div ref={ref} className="console-wheel" onScroll={handleScroll} role="listbox" aria-label={label} tabIndex={0}>
           <div style={{ height: PAD }} aria-hidden="true" />

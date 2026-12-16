@@ -30,7 +30,7 @@ function PickerRow({ exercise, badge, disabled, selected, swap, onPick }) {
       className={`console-picker-row ${selected ? 'is-selected' : ''}`}
       style={selected ? { borderColor: `${color}80` } : undefined}
     >
-      <span className="console-picker-thumb" style={{ borderLeftColor: color }}>
+      <span className="console-picker-thumb">
         <ExerciseVisual visualId={exercise.visualId} category={exercise.category} className="h-full w-full" />
       </span>
       <span className="min-w-0 flex-1">
@@ -53,7 +53,7 @@ function PickerRow({ exercise, badge, disabled, selected, swap, onPick }) {
 function Section({ title, children }) {
   return (
     <div className="space-y-1">
-      <p className="px-1 pb-0.5 pt-2 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--console-steel)]">{title}</p>
+      <p className="px-1 pb-0.5 pt-2 text-[11.5px] font-semibold text-[var(--console-steel)]">{title}</p>
       {children}
     </div>
   );

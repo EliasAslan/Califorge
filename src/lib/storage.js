@@ -12,11 +12,28 @@ const get = (key, fallback) => {
   }
 };
 
+let lastStorageErrorAt = 0;
+
+const notifyStorageError = (key, error) => {
+  if (typeof window === 'undefined') return;
+  const now = Date.now();
+  if (now - lastStorageErrorAt < 10_000) return;
+  lastStorageErrorAt = now;
+  window.dispatchEvent(new CustomEvent('califorge:storage-error', {
+    detail: {
+      key,
+      message: error?.message || 'Browser storage is full or unavailable.',
+    },
+  }));
+};
+
 const set = (key, value) => {
   try {
     localStorage.setItem(PREFIX + key, JSON.stringify(value));
-  } catch {
-    /* storage full / unavailable */
+    return true;
+  } catch (error) {
+    notifyStorageError(key, error);
+    return false;
   }
 };
 
@@ -50,20 +67,46 @@ export const getSessionElapsedMs = (session, now = Date.now()) => {
   return banked + Math.max(0, end - session.resumeAt);
 };
 
+// Freeze both the workout clock and any active rest countdown in place.
+export const pauseSessionTimers = (session, now = Date.now()) => {
+  if (!session) return session;
+  if (session.resumeAt && !session.paused) {
+    session.activeMs = getSessionElapsedMs(session, now);
+  }
+  const activeExercise = session.exercises?.[session.cursor?.exerciseIndex ?? 0];
+  if (activeExercise?.timingStartedAt) {
+    activeExercise.durationMs = (activeExercise.durationMs || 0)
+      + Math.max(0, now - activeExercise.timingStartedAt);
+    activeExercise.timingStartedAt = null;
+  }
+  if (session.phase === 'rest' && session.restEndsAt) {
+    session.pausedRestSec = Math.max(0, Math.ceil((session.restEndsAt - now) / 1000));
+    session.restEndsAt = null;
+  }
+  session.resumeAt = null;
+  session.paused = true;
+  return session;
+};
+
+// Resume the workout clock and rebuild any frozen rest countdown from its saved seconds.
+export const resumeSessionTimers = (session, now = Date.now()) => {
+  if (!session) return session;
+  session.paused = false;
+  session.resumeAt = now;
+  session.lastActivityAt = now;
+  if (session.phase === 'rest' && Number.isFinite(session.pausedRestSec)) {
+    session.restEndsAt = now + Math.max(0, session.pausedRestSec) * 1000;
+    session.pausedRestSec = null;
+  }
+  return session;
+};
+
 export const loadActiveSession = () => {
   const s = get('activeSession', null);
   if (!s) return s;
   const now = Date.now();
   if (s.resumeAt && !s.paused && s.lastActivityAt && (now - s.lastActivityAt) > STALE_MS) {
-    s.activeMs = (s.activeMs || 0) + Math.max(0, s.lastActivityAt - s.resumeAt);
-    const activeExercise = s.exercises?.[s.cursor?.exerciseIndex ?? 0];
-    if (activeExercise?.timingStartedAt) {
-      activeExercise.durationMs = (activeExercise.durationMs || 0)
-        + Math.max(0, s.lastActivityAt - activeExercise.timingStartedAt);
-      activeExercise.timingStartedAt = null;
-    }
-    s.resumeAt = null;
-    s.paused = true;
+    pauseSessionTimers(s, s.lastActivityAt);
     set('activeSession', s);
   }
   return s;
@@ -173,7 +216,7 @@ export const clearWarmupProgress = () => remove('warmupProgress');
 export const DEFAULT_SETTINGS = {
   units: 'kg',
   bodyweight: 70,
-  equipment: ['Parallettes', 'Rings', 'Pull-up bar', 'Resistance bands', 'Dumbbells', 'Backpack'],
+  equipment: ['Parallettes', 'Rings', 'Pull-up bar', 'Door / doorframe', 'Towel', 'Resistance bands', 'Dumbbells', 'Backpack'],
   notifications: false,
   reminderTime: '08:00', // daily planned-session reminder, 24h "HH:MM"
   reduceMotion: false,
@@ -189,6 +232,7 @@ export const DEFAULT_SETTINGS = {
   workoutVisualMode: 'badge',
   enjoyment: {}, // { [exerciseId]: 1–5 }
   coachRest: {}, // { [exerciseId]: seconds } rest the coach learned per exercise
+  lastBackupAt: null,
 };
 
 // Local day key ("2026-11-08") of the last session reminder that fired, so
@@ -240,6 +284,10 @@ export const setEnjoymentFor = (id, value) => {
   saveSettings({ ...s, enjoyment });
 };
 
+// ── First-time equipment nudge dismissal ─────────────────────────────────────
+export const hasDismissedEquipmentNudge = () => Boolean(get('equipmentNudgeDismissed', false));
+export const dismissEquipmentNudge = () => set('equipmentNudgeDismissed', true);
+
 // ── Local preference and active-session reset (training records live in IndexedDB) ─
 export const clearLocalData = () => {
   remove('activeSession');
@@ -250,6 +298,7 @@ export const clearLocalData = () => {
   remove('programWeeks');
   remove('programCycleStarts');
   remove('lastReminderDay');
+  remove('equipmentNudgeDismissed');
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
 };
 // Restore only known local preference keys from a user-selected backup.
@@ -260,4 +309,24 @@ export const restoreLocalState = (backup = {}) => {
   if (backup.programCycleStarts && typeof backup.programCycleStarts === 'object') saveProgramCycleStarts(backup.programCycleStarts);
   if (backup.activeSession && typeof backup.activeSession === 'object') saveActiveSession(backup.activeSession);
   else clearActiveSession();
+};
+
+// Non-destructive merge: preserves local preferences and active workout while
+// filling in missing enjoyment ratings, learned coach rest times, and program weeks.
+export const mergeLocalState = (backup = {}) => {
+  const current = loadSettings();
+  const incomingSettings = backup.settings && typeof backup.settings === 'object' ? backup.settings : {};
+  saveSettings({
+    ...current,
+    enjoyment: { ...(incomingSettings.enjoyment || {}), ...(current.enjoyment || {}) },
+    coachRest: { ...(incomingSettings.coachRest || {}), ...(current.coachRest || {}) },
+  });
+  if (backup.programWeeks && typeof backup.programWeeks === 'object') {
+    const currentWeeks = loadProgramWeeks();
+    saveProgramWeeks({ ...backup.programWeeks, ...currentWeeks });
+  }
+  if (backup.programCycleStarts && typeof backup.programCycleStarts === 'object') {
+    const currentStarts = loadCycleStarts();
+    saveProgramCycleStarts({ ...backup.programCycleStarts, ...currentStarts });
+  }
 };

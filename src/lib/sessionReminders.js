@@ -76,8 +76,8 @@ export const fireSessionReminder = async (date = new Date(), { markSent = true }
   if (markSent) saveLastReminderDay(localDayKey(date));
   playNotificationSound();
   await showOsNotification(
-    'APEX — training day',
-    `Today's session: ${planned.workoutName}. Tap to open APEX.`,
+    'Califorge — training day',
+    `Today's session: ${planned.workoutName}. Tap to open Califorge.`,
   );
   return planned;
 };

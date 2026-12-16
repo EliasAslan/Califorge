@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Activity, ChevronRight } from 'lucide-react'
 import { CATEGORIES } from '@/lib/programData';
 import { getBalanceInsights, getMuscleZoneLoad } from '@/lib/trainingLogic';
 import { haptic } from '@/lib/workoutFeedback';
-import MuscleBodyMap from '@/components/progress/MuscleBodyMap';
+import MuscleBodyMap, { getHeatColor } from '@/components/progress/MuscleBodyMap';
 
 const STATUS_META = {
   balanced: { label: 'Balanced', colorVar: '--grade-solid', Icon: CheckCircle2 },
@@ -14,10 +14,11 @@ const STATUS_META = {
 
 const GROUPS = ['push', 'pull', 'legs', 'core'];
 
-// Interactive Muscle Load Body Map + 14-day Push:Pull Balance card.
-// Tap any muscle zone on the silhouette or group readout to inspect its share.
+// Interactive 15-Muscle Anatomical Heatmap + 14-day Push:Pull Balance card.
+// Tap any individual muscle on the body map or a movement group below to inspect load.
 export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, className = '' }) {
   const openDetail = onOpenDetail || onClick;
+  const [selectedMuscle, setSelectedMuscle] = useState(null);
   const [selectedZone, setSelectedZone] = useState(null);
   const insights = getBalanceInsights(sessions);
   const zoneData = getMuscleZoneLoad(sessions, { windowDays: 14 });
@@ -33,13 +34,21 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
 
   const clampedRatio = insights.ratio == null ? 2 : Math.max(0, Math.min(2, insights.ratio));
   const gaugePct = (clampedRatio / 2) * 100;
-  const topAlert = insights.alerts[0] || null;
+  const visibleAlerts = insights.alerts.slice(0, 2);
+
+  const toggleMuscle = (muscleId) => {
+    haptic('selection');
+    setSelectedZone(null);
+    setSelectedMuscle((prev) => (prev === muscleId ? null : muscleId));
+  };
 
   const toggleZone = (zone) => {
     haptic('selection');
+    setSelectedMuscle(null);
     setSelectedZone((prev) => (prev === zone ? null : zone));
   };
 
+  const activeMuscle = selectedMuscle ? zoneData.muscles?.[selectedMuscle] : null;
   const selectedSets = selectedZone ? zoneData.byCat[selectedZone] || 0 : null;
   const selectedShare = selectedZone && totalZoneSets > 0
     ? Math.round((selectedSets / totalZoneSets) * 100)
@@ -48,7 +57,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
   return (
     <section className={`surface w-full rounded-3xl p-5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="apex-label">Muscle load · 14d</span>
+        <span className="apex-label">Muscle heatmap · 14d</span>
         <div className="flex items-center gap-3">
           <span
             className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-bold"
@@ -69,21 +78,61 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:grid-cols-[176px_minmax(0,1fr)]">
-        {/* Interactive front & back anatomical body map */}
-        <div className="mx-auto w-[172px] sm:mx-0 sm:w-full">
+      <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:grid-cols-[192px_minmax(0,1fr)]">
+        {/* Interactive front & back sculpted anatomical heatmap */}
+        <div className="mx-auto w-[196px] sm:mx-0 sm:w-full">
           <MuscleBodyMap
+            muscles={zoneData.muscles}
             intensity={zoneData.intensity}
             tendonFlags={zoneData.tendonFlags}
+            selectedMuscle={selectedMuscle}
+            onSelectMuscle={toggleMuscle}
             selectedZone={selectedZone}
-            onSelectZone={toggleZone}
+            showLegend
             compact
           />
         </div>
 
-        {/* Balance ratio gauge + interactive 4-zone readout */}
+        {/* Dynamic readout (tapped muscle / tapped group / overall ratio) */}
         <div className="min-w-0 flex-1">
-          {selectedZone ? (
+          {activeMuscle ? (
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-muted-foreground">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                    style={{ background: getHeatColor(activeMuscle.heat) }}
+                    aria-hidden="true"
+                  />
+                  <span>{activeMuscle.label}</span>
+                  <span>·</span>
+                  <span>{activeMuscle.tierLabel}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => toggleMuscle(activeMuscle.id)}
+                  className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  Clear
+                </button>
+              </div>
+              <p className="mt-1 text-[1.85rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums text-foreground">
+                {activeMuscle.effectiveSets}
+                <span className="ml-1.5 text-[13px] font-semibold tracking-normal text-muted-foreground">
+                  {activeMuscle.effectiveSets === 1 ? 'effective set' : 'effective sets'}
+                </span>
+              </p>
+              {activeMuscle.exercises.length > 0 ? (
+                <p className="mt-1.5 truncate text-[11.5px] text-muted-foreground">
+                  Top: {activeMuscle.exercises.slice(0, 2).map((e) => `${e.name} (${e.sets})`).join(', ')}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                  Rested over the last 14 days.
+                </p>
+              )}
+            </div>
+          ) : selectedZone ? (
             <div className="flex items-baseline justify-between gap-2">
               <div>
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
@@ -145,7 +194,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
           <div className="mt-4 grid grid-cols-4 gap-1.5 border-t border-border/70 pt-3">
             {GROUPS.map((g) => {
               const active = selectedZone === g;
-              const dimmed = selectedZone && !active;
+              const dimmed = (selectedZone && !active) || Boolean(selectedMuscle);
               return (
                 <button
                   key={g}
@@ -153,7 +202,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
                   aria-pressed={active}
                   onClick={() => toggleZone(g)}
                   className="rounded-xl px-1.5 py-1 text-left transition-all hover:bg-foreground/[0.04]"
-                  style={{ opacity: dimmed ? 0.42 : 1 }}
+                  style={{ opacity: dimmed ? 0.48 : 1 }}
                 >
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                     <span
@@ -171,13 +220,29 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
             })}
           </div>
 
-          <p className="mt-2.5 text-[12px] leading-snug text-muted-foreground">
-            {topAlert
-              ? topAlert.title
-              : insights.status === 'baseline'
-                ? 'Tap any zone to inspect load, or log sessions to unlock push/pull alerts.'
-                : 'Push/pull balance and joint prep are right on target.'}
-          </p>
+          {/* Balance notes */}
+          <div className="mt-3 space-y-2 border-t border-border/70 pt-3">
+            {visibleAlerts.length > 0 ? (
+              visibleAlerts.map((alert) => (
+                <div key={alert.id} className="min-w-0">
+                  <p className="text-[12px] font-semibold leading-snug text-foreground">
+                    {alert.title}
+                  </p>
+                  {alert.tip && (
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground">
+                      {alert.tip}
+                    </p>
+                  )}
+                </div>
+              ))
+            ) : (
+              <p className="text-[12px] leading-snug text-muted-foreground">
+                {insights.status === 'baseline'
+                  ? 'Tap any muscle on the figure to inspect its 14-day load.'
+                  : 'Push/pull balance is on target. Tap any muscle to inspect sets.'}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </section>

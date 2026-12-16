@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSessions, useBodyweightEntries } from '@/hooks/useTrainingData';
 import { loadCurrentWeek, loadSettings } from '@/lib/storage';
 import { getActiveProgramId } from '@/lib/programData';
 import { getPhaseForWeek, getWeeklyFocus } from '@/lib/trainingLogic';
+import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 import OverviewWidget from '@/components/progress/OverviewWidget';
 import TrainingLoadChart from '@/components/progress/TrainingLoadChart';
 import BalanceHealthWidget from '@/components/progress/BalanceHealthWidget';
@@ -18,8 +19,27 @@ import WeightWidget from '@/components/progress/WeightWidget';
 // - Compact 2-up row only for lightweight scannable cards (PRs + Bodyweight)
 export default function Progress() {
   const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
-  const { data: bodyweightEntries = [] } = useBodyweightEntries();
+  const [, setSettingsTick] = useState(0);
+  const {
+    data: sessions = [],
+    isLoading: sessionsLoading,
+    isError: sessionsError,
+    error: sessionsErrObj,
+    refetch: refetchSessions,
+  } = useSessions();
+  const {
+    data: bodyweightEntries = [],
+    isError: weightError,
+    error: weightErrObj,
+    refetch: refetchWeight,
+  } = useBodyweightEntries();
+
+  useEffect(() => {
+    const onSettings = () => setSettingsTick((t) => t + 1);
+    window.addEventListener('califorge:settings-changed', onSettings);
+    return () => window.removeEventListener('califorge:settings-changed', onSettings);
+  }, []);
+
   const units = loadSettings().units || 'kg';
   const programId = getActiveProgramId();
   const currentWeek = loadCurrentWeek(programId);
@@ -33,6 +53,20 @@ export default function Progress() {
         <p className="mt-1 text-sm text-muted-foreground">{focus.focus}</p>
       </header>
 
+      {(sessionsError || weightError) && (
+        <DataErrorBanner
+          error={sessionsErrObj || weightErrObj}
+          onRetry={() => {
+            if (sessionsError) refetchSessions();
+            if (weightError) refetchWeight();
+          }}
+          className="mb-4"
+        />
+      )}
+
+      {sessionsLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading training progress…" />
+      ) : (
       <div className="space-y-6 animate-stagger">
         {/* Chapter 1: This Week & 8-Week Load */}
         <div className="space-y-3.5">
@@ -93,6 +127,7 @@ export default function Progress() {
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }

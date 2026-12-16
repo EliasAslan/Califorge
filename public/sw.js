@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apex-shell-v1';
+const CACHE_NAME = 'califorge-shell-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/apex-mark.svg', '/sounds/notification.mp3', '/sounds/race-start-beeps.mp3'];
 
 self.addEventListener('install', (event) => {
@@ -19,7 +19,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(Promise.all([
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith('apex-shell-') && key !== CACHE_NAME).map((key) => caches.delete(key)),
+      keys
+        .filter((key) => (key.startsWith('apex-shell-') || key.startsWith('califorge-shell-')) && key !== CACHE_NAME)
+        .map((key) => caches.delete(key)),
     )),
     self.clients.claim(),
   ]));
@@ -50,8 +52,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        const responseToCache = response.clone();
-        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', responseToCache)));
+        if (response.ok) {
+          const responseToCache = response.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', responseToCache)));
+        }
         return response;
       } catch {
         return (await caches.match('/index.html')) || (await caches.match('/'));

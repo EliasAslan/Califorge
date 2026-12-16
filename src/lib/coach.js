@@ -4,7 +4,7 @@
 // sets logged in the running session. It can adjust targets, load, rest and
 // level, and always says why ("reasons") so the athlete can trust it.
 import { getExercise, normalizeExerciseId, getAdjacentProgressionExercise } from './programData';
-import { getRepRecommendation, sessionsForExercise, formatRest, isDeloadWeek, getPhaseForWeek } from './trainingLogic';
+import { getRepRecommendation, sessionsForExercise, formatRest, isDeloadWeek, getPhaseForWeek, formatLoad } from './trainingLogic';
 import { loadSettings, saveSettings } from './storage';
 
 const DAY_MS = 86400000;
@@ -217,7 +217,7 @@ const loadsJoint = (ex, tag) => {
 
 const loadStep = (load) => (load < 10 ? 1.25 : 2.5);
 const round125 = (value) => Math.max(0, Math.round(value / 1.25) * 1.25);
-const kg = (value) => `+${Number(value.toFixed(2))} kg`;
+const kg = (value) => formatLoad(value);
 const listText = (values, unit) => `${values.join(' · ')}${unit}`;
 
 // ── Advice for the exercise on screen ───────────────────────────────────────
@@ -385,8 +385,8 @@ export const getCoachAdvice = ({
   // ── 2. Before the first set: personalize from history ──
   if (!p || !p.count) {
     advice.text = range
-      ? `New for the coach. Find a clean ${range.lo}–${range.hi}${unit} today, it learns your level from these sets.`
-      : 'New for the coach. Log your sets and it learns your level.';
+      ? `First session here — aim for ${range.lo}–${range.hi}${unit} clean.`
+      : 'First session here — log your sets to set a baseline.';
     advice.reasons = ['First time'];
     advice.grade = null;
     return advice;
@@ -415,11 +415,11 @@ export const getCoachAdvice = ({
     if (p.lastFeel === 'hard' || (g.recentFeel?.hard || 0) >= 2) {
       targets = (p.lastValues?.length ? p.lastValues : targets).map((v) => Math.max(range.lo, Math.min(v, range.hi)));
       reasons.push('Last sessions felt hard');
-      notes.push('Recent sessions felt hard, so the coach holds your numbers today.');
+      notes.push('Recent sessions felt hard — holding your last numbers today.');
     } else if (p.daysSince >= 7 && p.daysSince <= 14) {
       targets = (p.lastValues?.length ? p.lastValues : targets).map((v) => Math.min(v, range.hi));
       reasons.push(`${Math.round(p.daysSince)} days off`);
-      notes.push(`First time in ${Math.round(p.daysSince)} days: match last time before adding.`);
+      notes.push(`First time in ${Math.round(p.daysSince)} days — match last time before adding.`);
     } else {
       let bump = 0;
       if (p.responder === 'fast') { bump += range.step; reasons.push('You progress fast here'); }
@@ -428,7 +428,7 @@ export const getCoachAdvice = ({
       bump = Math.min(bump, 2 * range.step);
       if (bump && advice.grade !== 'caution') {
         targets = targets.map((v) => Math.min(range.hi, v + bump));
-        notes.push('You usually beat these numbers, so the targets start a bit higher.');
+        notes.push('Targets raised based on recent sessions.');
       }
       if (p.effortGap != null && p.effortGap >= 1.5) {
         reasons.push('Effort above plan');
@@ -523,8 +523,8 @@ export const getCoachDebrief = (session, sessions = [], { now = Date.now() } = {
     let learned = null;
     if (!before?.count) learned = 'First baseline saved.';
     else if (before.best != null && best > before.best) learned = `New best: ${best}${rangeFor(ex)?.unit || ''} (was ${before.best}).`;
-    else if (after?.stall >= 3) learned = `Same best for ${after.stall} sessions, the coach will change the approach.`;
-    else if (after?.responder === 'fast') learned = 'You are progressing fast on this one.';
+    else if (after?.stall >= 3) learned = `Same best for ${after.stall} sessions — try slower lowering or a lighter week.`;
+    else if (after?.responder === 'fast') learned = 'Progressing steadily here.';
     const next = getRepRecommendation(ex.id, withThis, session.week, session.programId, {});
     items.push({ exerciseId: ex.id, name: entry.name || ex.name, learned, next: next?.text || null });
   });
@@ -532,12 +532,12 @@ export const getCoachDebrief = (session, sessions = [], { now = Date.now() } = {
   return { items, athlete };
 };
 
-// One line describing the athlete, for summary screens.
+// One line describing recent training cadence, for summary screens.
 export const describeAthlete = (athlete) => {
   if (!athlete || athlete.sessions < 3) return null;
   const parts = [];
-  if (athlete.perWeek) parts.push(`${athlete.perWeek}× per week lately`);
-  if (athlete.usualTime) parts.push(`usually in the ${athlete.usualTime}`);
-  if (athlete.usualMinutes) parts.push(`about ${athlete.usualMinutes} min`);
-  return parts.length ? `The coach knows you: ${parts.join(', ')}.` : null;
+  if (athlete.perWeek) parts.push(`${athlete.perWeek}× / week`);
+  if (athlete.usualTime) parts.push(`${athlete.usualTime} sessions`);
+  if (athlete.usualMinutes) parts.push(`~${athlete.usualMinutes} min`);
+  return parts.length ? `Recent pace: ${parts.join(' · ')}.` : null;
 };

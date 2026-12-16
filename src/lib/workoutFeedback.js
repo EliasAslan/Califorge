@@ -1,8 +1,9 @@
-// Small, optional audio and haptic cues for meaningful workout interactions.
+// Warm acoustic audio chimes, soft tactile clicks, and optional haptics.
 // Rest alerts keep their own settings so interface feedback can be muted independently.
 import { loadSettings } from './storage.js';
 
 let audioContext = null;
+const waveCache = new WeakMap();
 
 const getAudioContext = () => {
   if (typeof window === 'undefined') return null;
@@ -20,51 +21,124 @@ const getAudioContext = () => {
   }
 };
 
+// Build reusable acoustic PeriodicWaves per AudioContext so a single oscillator
+// carries warm wooden/chime overtones without spawning extra nodes.
+const getAcousticWave = (context, timbre) => {
+  if (typeof context.createPeriodicWave !== 'function') return null;
+  let cache = waveCache.get(context);
+  if (!cache) {
+    cache = {};
+    waveCache.set(context, cache);
+  }
+  if (cache[timbre]) return cache[timbre];
+
+  const harmonics = timbre === 'woodblock'
+    ? [0, 1, 0.34, 0.14, 0.045, 0.015]
+    : timbre === 'tactile'
+      ? [0, 1, 0.22, 0.08]
+      : [0, 1, 0.24, 0.065, 0.024, 0.008]; // warm marimba/kalimba chime
+
+  const real = new Float32Array(harmonics.length);
+  const imag = new Float32Array(harmonics);
+  try {
+    cache[timbre] = context.createPeriodicWave(real, imag, { disableNormalization: false });
+    return cache[timbre];
+  } catch {
+    return null;
+  }
+};
+
 const playTones = (notes) => {
   const context = getAudioContext();
   if (!context) return;
   try {
     const startAt = context.currentTime;
-    notes.forEach(({ frequency, delay = 0, duration = 0.07, volume = 0.03, type = 'sine' }) => {
+    const hasFilter = typeof context.createBiquadFilter === 'function';
+
+    notes.forEach(({
+      frequency,
+      endFrequency = null,
+      delay = 0,
+      duration = 0.14,
+      attack = 0.007,
+      volume = 0.045,
+      type = 'sine',
+      timbre = 'marimba',
+      cutoff = 2400,
+    }) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       const start = startAt + delay;
+      const peakAt = start + Math.min(attack, duration * 0.35);
       const end = start + duration;
-      oscillator.type = type;
+
+      const wave = timbre && typeof oscillator.setPeriodicWave === 'function'
+        ? getAcousticWave(context, timbre)
+        : null;
+      if (wave) oscillator.setPeriodicWave(wave);
+      else oscillator.type = type;
+
       oscillator.frequency.setValueAtTime(frequency, start);
+      if (endFrequency && typeof oscillator.frequency.exponentialRampToValueAtTime === 'function') {
+        oscillator.frequency.exponentialRampToValueAtTime(Math.max(40, endFrequency), end);
+      }
+
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), peakAt);
       gain.gain.exponentialRampToValueAtTime(0.0001, end);
-      oscillator.connect(gain);
+
+      if (hasFilter) {
+        const filter = context.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(cutoff, start);
+        if (typeof filter.frequency.exponentialRampToValueAtTime === 'function') {
+          filter.frequency.exponentialRampToValueAtTime(Math.max(320, cutoff * 0.42), end);
+        }
+        filter.Q.setValueAtTime(0.7, start);
+        oscillator.connect(filter);
+        filter.connect(gain);
+      } else {
+        oscillator.connect(gain);
+      }
+
       gain.connect(context.destination);
       oscillator.start(start);
-      oscillator.stop(end + 0.01);
+      oscillator.stop(end + 0.015);
     });
   } catch {
     // Audio is an enhancement; unsupported or blocked audio stays silent.
   }
 };
 
+// Warm acoustic chimes & soft woody tactile clicks.
 const UI_CUES = {
-  selection: [{ frequency: 620, duration: 0.035, volume: 0.012 }],
+  tick: [
+    { frequency: 340, endFrequency: 165, duration: 0.028, attack: 0.003, volume: 0.036, timbre: 'tactile', cutoff: 1450 },
+  ],
+  selection: [
+    { frequency: 390, endFrequency: 185, duration: 0.032, attack: 0.003, volume: 0.042, timbre: 'tactile', cutoff: 1550 },
+  ],
+  check: [
+    { frequency: 500, endFrequency: 240, duration: 0.038, attack: 0.003, volume: 0.048, timbre: 'woodblock', cutoff: 1900 },
+  ],
   confirm: [
-    { frequency: 720, duration: 0.055, volume: 0.022 },
-    { frequency: 960, delay: 0.055, duration: 0.07, volume: 0.024 },
+    { frequency: 587.3, duration: 0.11, attack: 0.006, volume: 0.042, timbre: 'marimba', cutoff: 2400 },
+    { frequency: 784.0, delay: 0.06, duration: 0.16, attack: 0.006, volume: 0.048, timbre: 'marimba', cutoff: 2600 },
   ],
   setComplete: [
-    { frequency: 660, duration: 0.075, volume: 0.03 },
-    { frequency: 880, delay: 0.07, duration: 0.09, volume: 0.032 },
+    { frequency: 659.25, duration: 0.14, attack: 0.006, volume: 0.055, timbre: 'marimba', cutoff: 2500 },
+    { frequency: 987.77, delay: 0.075, duration: 0.22, attack: 0.006, volume: 0.06, timbre: 'marimba', cutoff: 2800 },
   ],
   workoutStart: [
-    { frequency: 523, duration: 0.09, volume: 0.026 },
-    { frequency: 659, delay: 0.09, duration: 0.1, volume: 0.03 },
-    { frequency: 784, delay: 0.19, duration: 0.12, volume: 0.034 },
+    { frequency: 523.25, duration: 0.14, attack: 0.006, volume: 0.048, timbre: 'marimba', cutoff: 2300 },
+    { frequency: 659.25, delay: 0.085, duration: 0.16, attack: 0.006, volume: 0.054, timbre: 'marimba', cutoff: 2500 },
+    { frequency: 783.99, delay: 0.175, duration: 0.24, attack: 0.007, volume: 0.06, timbre: 'marimba', cutoff: 2700 },
   ],
   workoutFinish: [
-    { frequency: 523, duration: 0.1, volume: 0.026 },
-    { frequency: 659, delay: 0.09, duration: 0.1, volume: 0.03 },
-    { frequency: 784, delay: 0.18, duration: 0.11, volume: 0.032 },
-    { frequency: 1046, delay: 0.28, duration: 0.16, volume: 0.036 },
+    { frequency: 523.25, duration: 0.16, attack: 0.007, volume: 0.05, timbre: 'marimba', cutoff: 2400 },
+    { frequency: 659.25, delay: 0.09, duration: 0.18, attack: 0.007, volume: 0.055, timbre: 'marimba', cutoff: 2600 },
+    { frequency: 783.99, delay: 0.18, duration: 0.2, attack: 0.007, volume: 0.06, timbre: 'marimba', cutoff: 2800 },
+    { frequency: 1046.5, delay: 0.28, duration: 0.34, attack: 0.008, volume: 0.068, timbre: 'marimba', cutoff: 3100 },
   ],
 };
 
@@ -105,6 +179,11 @@ export const playUiSound = (cue = 'selection') => {
   if (notes) playTones(notes);
 };
 
+export const previewUiSound = (cue = 'setComplete') => {
+  const notes = UI_CUES[cue] || UI_CUES.setComplete;
+  playTones(notes);
+};
+
 export const haptic = (cue = 'selection', intensityOverride = null) => {
   const settings = loadSettings();
   if (!intensityOverride && !settings.interfaceHaptics) return;
@@ -133,14 +212,14 @@ export const triggerFeedback = (cue = 'selection') => {
 // Rest alerts retain their independent sound and vibration preferences.
 // Browsers cannot set vibration intensity; stronger cues use longer pulse patterns.
 
-// Selectable rest-countdown cues. 'basic' is the built-in synthesized beep
+// Selectable rest-countdown cues. 'basic' is the built-in warm woodblock & chime
 // sequence; 'race' plays the race-start MP3 (short beeps + long "go" beep,
 // ~3s total) starting at 3 seconds remaining so the "go" lands on 0.
 export const COUNTDOWN_SOUNDS = [
   {
     id: 'basic',
-    label: 'Classic beeps',
-    description: 'Built-in escalating beeps for the final 5 seconds, then a chime when rest ends.',
+    label: 'Warm chime',
+    description: 'Warm acoustic woodblock ticks for the final 5 seconds, then a resonant chime when rest ends.',
   },
   {
     id: 'race',
@@ -185,11 +264,19 @@ export const playRestCountdownSound = (secondsRemaining) => {
     if (secondsRemaining === 3) playFileSound(RACE_BEEPS_URL);
     return;
   }
-  // Square waves have a clearer edge than soft sine tones on phone speakers.
-  // Keep levels below clipping while making the final countdown hard to miss.
-  const volume = secondsRemaining >= 5 ? 0.16 : secondsRemaining === 4 ? 0.22 : 0.28;
-  const frequency = secondsRemaining >= 5 ? 660 : secondsRemaining === 4 ? 740 : 880;
-  playTones([{ frequency, duration: 0.085, volume, type: 'square' }]);
+  // Resonant acoustic woodblock taps: audible on phone speakers without square-wave harshness.
+  const volume = secondsRemaining >= 5 ? 0.16 : secondsRemaining === 4 ? 0.21 : 0.27;
+  const frequency = secondsRemaining >= 5 ? 523.25 : secondsRemaining === 4 ? 587.33 : 659.25;
+  playTones([{
+    frequency,
+    endFrequency: frequency * 0.94,
+    duration: 0.1,
+    attack: 0.004,
+    volume,
+    type: 'triangle',
+    timbre: 'woodblock',
+    cutoff: 2900,
+  }]);
 };
 
 // Audition a countdown cue without touching the restSound master toggle, so
@@ -200,11 +287,11 @@ export const previewRestCountdownSound = (soundId) => {
     playFileSound(RACE_BEEPS_URL);
     return;
   }
-  // Short demo of the escalating final ticks (5/4/3 compressed to ~1s).
+  // Short demo of the escalating warm acoustic ticks (5/4/3 compressed to ~0.9s).
   playTones([
-    { frequency: 660, duration: 0.085, volume: 0.16, type: 'square' },
-    { frequency: 740, delay: 0.3, duration: 0.085, volume: 0.22, type: 'square' },
-    { frequency: 880, delay: 0.6, duration: 0.085, volume: 0.28, type: 'square' },
+    { frequency: 523.25, endFrequency: 492, duration: 0.1, attack: 0.004, volume: 0.16, type: 'triangle', timbre: 'woodblock', cutoff: 2700 },
+    { frequency: 587.33, endFrequency: 552, delay: 0.28, duration: 0.1, attack: 0.004, volume: 0.21, type: 'triangle', timbre: 'woodblock', cutoff: 2900 },
+    { frequency: 659.25, endFrequency: 620, delay: 0.56, duration: 0.12, attack: 0.004, volume: 0.27, type: 'triangle', timbre: 'woodblock', cutoff: 3100 },
   ]);
 };
 
@@ -226,10 +313,11 @@ export const playRestCompleteSound = () => {
   // The race-start file ends with its own long "go" beep at 0, so the extra
   // chime would double the signal. Vibration still fires from the callers.
   if (getCountdownSoundId() === 'race') return;
+  // Warm ascending acoustic D-major chime arpeggio.
   playTones([
-    { frequency: 880, duration: 0.2, volume: 0.28, type: 'triangle' },
-    { frequency: 1046, delay: 0.2, duration: 0.22, volume: 0.3, type: 'triangle' },
-    { frequency: 660, delay: 0.43, duration: 0.42, volume: 0.32, type: 'triangle' },
+    { frequency: 587.33, duration: 0.24, attack: 0.006, volume: 0.22, type: 'triangle', timbre: 'marimba', cutoff: 2600 },
+    { frequency: 739.99, delay: 0.14, duration: 0.28, attack: 0.006, volume: 0.25, type: 'triangle', timbre: 'marimba', cutoff: 2800 },
+    { frequency: 880.0, delay: 0.29, duration: 0.48, attack: 0.008, volume: 0.28, type: 'triangle', timbre: 'marimba', cutoff: 3000 },
   ]);
 };
 

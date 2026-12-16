@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, AlertCircle, CheckCircle2, Activity } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, AlertCircle, CheckCircle2, Activity, X } from 'lucide-react';
 import { CATEGORIES, getExercise, getWeeks, getActiveProgramId } from '@/lib/programData';
 import {
   getCurrentCycleSessions, getPhaseForWeek, getBalanceInsights, getMuscleZoneLoad,
 } from '@/lib/trainingLogic';
 import { loadCurrentWeek } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
-import MuscleBodyMap from '@/components/progress/MuscleBodyMap';
+import MuscleBodyMap, { getHeatColor } from '@/components/progress/MuscleBodyMap';
+import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 import { haptic } from '@/lib/workoutFeedback';
 
 const GROUPS = ['push', 'pull', 'legs', 'core'];
@@ -20,8 +21,8 @@ const STATUS_META = {
 };
 
 export default function MuscleBalanceDetail() {
-  const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
+  const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
+  const [selectedMuscle, setSelectedMuscle] = useState(null);
   const [selectedZone, setSelectedZone] = useState(null);
   const programId = getActiveProgramId();
   const currentWeek = loadCurrentWeek(programId);
@@ -41,10 +42,10 @@ export default function MuscleBalanceDetail() {
     const byEx = [];
     const exMap = new Map();
     ws.forEach((s) => {
-      s.exercises.forEach((e) => {
+      (s.exercises || []).forEach((e) => {
         const def = getExercise(e.exerciseId);
         const cat = e.category || def?.category;
-        const sets = e.sets.filter((x) => x.completed && !x.skipped).length;
+        const sets = (e.sets || []).filter((x) => x?.completed && !x?.skipped).length;
         if (!sets) return;
         if (cat && cat in byCat) byCat[cat] += sets;
         const key = def?.id || e.exerciseId;
@@ -65,32 +66,46 @@ export default function MuscleBalanceDetail() {
   }, {});
   const cycleTotal = GROUPS.reduce((n, g) => n + cycleByCat[g], 0);
 
+  const handleSelectMuscle = (muscleId) => {
+    haptic('selection');
+    setSelectedMuscle((prev) => (prev === muscleId ? null : muscleId));
+  };
+
   const handleSelectZone = (zone) => {
     haptic('selection');
+    setSelectedMuscle(null);
     setSelectedZone(zone);
   };
 
+  const activeMuscle = selectedMuscle ? zoneData.muscles?.[selectedMuscle] : null;
+  const visibleTopMuscles = (selectedZone
+    ? zoneData.topMuscles.filter((m) => m.group === selectedZone)
+    : zoneData.topMuscles
+  ).slice(0, 6);
+
   return (
     <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={18} /> Progress
-      </button>
+      <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Balance &amp; Volume</h1>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Balance &amp; volume</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Tap any muscle zone on the body map to inspect its 14-day load and cycle volume.
+          Tap any individual muscle on the figure to inspect its 14-day effective sets and exercises.
         </p>
       </header>
 
-      {/* Hero Body Map + 14-Day Ratio */}
+      {isError && (
+        <DataErrorBanner error={error} onRetry={refetch} className="mt-5" />
+      )}
+
+      {isLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading balance data…" className="mt-5" />
+      ) : (
+      <>
+      {/* Hero Anatomical Heatmap + 14-Day Ratio */}
       <section className="surface mt-5 rounded-3xl p-5">
         <div className="flex items-center justify-between gap-2">
-          <p className="apex-label">14-day muscle load &amp; ratio</p>
+          <p className="apex-label">14-day muscle heatmap</p>
           <span
             className="inline-flex items-center gap-1.5 text-xs font-bold"
             style={{ color: `var(${statusMeta.colorVar})` }}
@@ -100,13 +115,16 @@ export default function MuscleBalanceDetail() {
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
+        <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[276px_minmax(0,1fr)]">
           <div>
             <MuscleBodyMap
+              muscles={zoneData.muscles}
               intensity={zoneData.intensity}
               tendonFlags={zoneData.tendonFlags}
+              selectedMuscle={selectedMuscle}
+              onSelectMuscle={handleSelectMuscle}
               selectedZone={selectedZone}
-              onSelectZone={handleSelectZone}
+              showLegend
             />
           </div>
 
@@ -162,23 +180,119 @@ export default function MuscleBalanceDetail() {
               </div>
               <div>
                 <p className="text-base font-extrabold tabular-nums">{insights.prehabSessions}</p>
-                <p className="mt-0.5 text-[10.5px] text-muted-foreground">Prehab d</p>
+                <p className="mt-0.5 text-[10.5px] text-muted-foreground">Prehab</p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Interactive zone filter bar */}
+        {/* Individual Muscle Inspector OR Top Loaded Muscles Summary */}
+        <div className="mt-5 border-t border-border/70 pt-4">
+          {activeMuscle ? (
+            <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                      style={{ background: getHeatColor(activeMuscle.heat) }}
+                      aria-hidden="true"
+                    />
+                    <p className="text-sm font-bold text-foreground">{activeMuscle.label}</p>
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      · {activeMuscle.tierLabel}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                    {activeMuscle.effectiveSets} effective sets ({activeMuscle.rawSets} total sets) in the last 14 days
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectMuscle(activeMuscle.id)}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  aria-label="Clear muscle selection"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              {activeMuscle.exercises.length > 0 ? (
+                <div className="mt-3 divide-y divide-border/50">
+                  {activeMuscle.exercises.map((ex) => (
+                    <Link
+                      key={ex.id}
+                      to={`/progress/exercise/${ex.id}`}
+                      className="flex items-center justify-between gap-2 py-2 text-xs hover:opacity-80 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <span className="truncate font-semibold text-foreground">{ex.name}</span>
+                        <span className="ml-2 text-[11px] text-muted-foreground">{ex.role}</span>
+                      </div>
+                      <span className="shrink-0 font-semibold tabular-nums text-muted-foreground">
+                        {ex.sets} {ex.sets === 1 ? 'set' : 'sets'}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2.5 text-xs text-muted-foreground">
+                  No direct or secondary work logged for {activeMuscle.label.toLowerCase()} in the last 14 days.
+                </p>
+              )}
+            </div>
+          ) : visibleTopMuscles.length > 0 ? (
+            <div>
+              <p className="mb-2.5 text-xs font-semibold text-muted-foreground">
+                Most loaded muscles · 14d
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {visibleTopMuscles.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleSelectMuscle(m.id)}
+                    className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-foreground/[0.04]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-foreground">{m.label}</span>
+                        <span className="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">
+                          {m.effectiveSets} sets
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border/70">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${Math.max(10, Math.round(m.heat * 100))}%`,
+                            background: getHeatColor(m.heat),
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Complete a workout to light up individual muscle load across the body map.
+            </p>
+          )}
+        </div>
+
+        {/* Interactive movement-group filter bar */}
         <div
-          className="mt-5 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-4"
+          className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-4"
           role="tablist"
-          aria-label="Filter muscle zone"
+          aria-label="Filter movement group"
         >
           {[
             { id: null, label: 'All zones' },
             ...GROUPS.map((g) => ({ id: g, label: CATEGORIES[g].label, color: CATEGORIES[g].color })),
           ].map((tab) => {
-            const active = selectedZone === tab.id;
+            const active = selectedZone === tab.id && !selectedMuscle;
             return (
               <button
                 key={tab.id || 'all'}
@@ -384,6 +498,8 @@ export default function MuscleBalanceDetail() {
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }

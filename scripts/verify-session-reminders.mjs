@@ -13,6 +13,7 @@ const modules = [
   'appearance.js',
   'exerciseAdaptations.js',
   'programData.js',
+  'coachCues.js',
   'trainingLogic.js',
   'workoutFeedback.js',
   'sessionReminders.js',
@@ -25,6 +26,7 @@ try {
       .replaceAll("'./storage'", "'./storage.mjs'")
       .replaceAll("'./appearance'", "'./appearance.mjs'")
       .replaceAll("'./programData'", "'./programData.mjs'")
+      .replaceAll("'./coachCues'", "'./coachCues.mjs'")
       .replaceAll("'./exerciseAdaptations'", "'./exerciseAdaptations.mjs'")
       .replaceAll("'./trainingLogic'", "'./trainingLogic.mjs'")
       .replaceAll("'./workoutFeedback'", "'./workoutFeedback.mjs'");

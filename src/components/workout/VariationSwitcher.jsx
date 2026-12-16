@@ -1,106 +1,142 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, ArrowLeftRight } from 'lucide-react';
-import { getExercise, getExerciseAlternatives, getProgressionGroupExercises } from '@/lib/programData';
+import { getCategorizedAlternatives, getExercise } from '@/lib/programData';
 import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
 
-const DIFF_RANK = { Beginner: 0, Intermediate: 1, Advanced: 2, Elite: 3 };
-
 export default function VariationSwitcher({ originalId, currentId, onSwitch, equipment = [] }) {
-  const original = getExercise(originalId || currentId);
-  const current = getExercise(currentId);
-  if (!original || !current) return null;
+  const current = getExercise(currentId || originalId);
+  if (!current) return null;
 
-  // If this exercise belongs to a dedicated progression family (e.g. Front Lever,
-  // Planche, Handstand, HSPU, L-sit), show all separate progression exercises
-  // as direct-switch pills so each tier is logged as its own exercise.
-  const groupExercises = getProgressionGroupExercises(current.progressionGroup || original.progressionGroup)
-    .filter((ex) => ex.id === current.id || isExerciseEquipmentAvailable(ex.id, equipment));
+  const {
+    progressionGroup,
+    sameDifficulty,
+    easier,
+    harder,
+  } = getCategorizedAlternatives(current.id, equipment, isExerciseEquipmentAvailable);
 
-  if (groupExercises.length >= 2) {
-    return (
-      <section className="border-t border-[var(--console-line)] pt-3">
-        <div className="mb-2 flex items-center justify-between">
-          <p className="text-[11px] font-semibold text-[var(--console-steel)]">Progression exercise</p>
-          <span className="text-[10px] font-medium text-[var(--console-steel)] opacity-75">
-            {current.difficulty || 'Progression'}
-          </span>
-        </div>
-        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-          {groupExercises.map((ex) => {
-            const active = ex.id === current.id;
-            return (
-              <button
-                key={ex.id}
-                type="button"
-                onClick={() => !active && onSwitch(ex.id)}
-                aria-pressed={active}
-                className={`apex-press shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors ${
-                  active
-                    ? 'bg-[var(--pastel-butter)] text-[#1E1A2E]'
-                    : 'border border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)] hover:border-[var(--console-line-strong)]'
-                }`}
-              >
-                {ex.name}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-    );
-  }
+  const visibleProgression = progressionGroup.filter((item) => item.exercise.id === current.id || item.available);
+  const hasProgression = visibleProgression.length >= 2;
 
-  const options = [original, ...getExerciseAlternatives(original.id)]
-    .filter((exercise) => exercise.id === current.id || isExerciseEquipmentAvailable(exercise.id, equipment));
-  if (options.length < 2) return null;
+  // Prefer alternatives matching user's equipment, but fall back to showing
+  // cross-equipment alternatives (with equipment label) so the user never hits
+  // a blank "no alternatives" wall.
+  const availableSame = sameDifficulty.filter((item) => item.available);
+  const sameChoices = (availableSame.length > 0 ? availableSame : sameDifficulty).slice(0, 4);
 
-  const ranked = [...options].sort(
-    (a, b) => (DIFF_RANK[a.difficulty] ?? 1) - (DIFF_RANK[b.difficulty] ?? 1),
-  );
-  const curIdx = ranked.findIndex((option) => option.id === current.id);
-  if (curIdx < 0) return null;
+  const easiestChoice = easier.find((item) => item.available) || easier[0] || null;
+  const hardestChoice = harder.find((item) => item.available) || harder[0] || null;
+  const hasScaling = Boolean(easiestChoice || hardestChoice);
 
-  const previous = curIdx > 0 ? ranked[curIdx - 1] : null;
-  const next = curIdx < ranked.length - 1 ? ranked[curIdx + 1] : null;
+  if (!hasProgression && sameChoices.length === 0 && !hasScaling) return null;
 
-  const labelFor = (exercise) => {
-    const rank = DIFF_RANK[exercise.difficulty] ?? 1;
-    const currentRank = DIFF_RANK[current.difficulty] ?? 1;
-    if (rank < currentRank) return 'Easier';
-    if (rank > currentRank) return 'Harder';
-    return 'Alternative';
-  };
-
-  const optionButton = (exercise, side) => {
-    if (!exercise) return <span className="flex-1" />;
-    const easier = labelFor(exercise) === 'Easier';
-    const Icon = easier ? ArrowDown : labelFor(exercise) === 'Harder' ? ArrowUp : ArrowLeftRight;
+  const scaleButton = (item, kind) => {
+    if (!item) return <span className="flex-1" />;
+    const isEasier = kind === 'easier';
+    const Icon = isEasier ? ArrowDown : ArrowUp;
+    const label = isEasier ? 'Easier' : 'Harder';
     return (
       <button
         type="button"
-        onClick={() => onSwitch(exercise.id)}
-        aria-label={`${labelFor(exercise)} variation: ${exercise.name}`}
-        className="apex-press group flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-2.5 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
+        onClick={() => onSwitch(item.exercise.id)}
+        aria-label={`${label} variation: ${item.exercise.name}`}
+        className="apex-press group flex min-h-[52px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-2.5 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
       >
-        {side === 'left' && <Icon size={13} className="shrink-0 text-[var(--console-steel)] transition-transform group-hover:-translate-y-px" />}
+        {isEasier && <Icon size={13} className="shrink-0 text-[var(--console-steel)] transition-transform group-hover:translate-y-px" />}
         <span className="min-w-0 flex-1">
-          <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-[var(--console-steel)]">{labelFor(exercise)}</span>
-          <span className="mt-0.5 block truncate text-[11px] font-semibold text-[var(--console-chalk)]">{exercise.name}</span>
+          <span className="block text-[11px] font-medium text-[var(--console-steel)]">{label}</span>
+          <span className="mt-0.5 block truncate text-[12px] font-semibold text-[var(--console-chalk)]">{item.exercise.name}</span>
+          <span className="block truncate text-[10px] text-[var(--console-steel)] opacity-80">{item.equipmentHint}</span>
         </span>
-        {side === 'right' && <Icon size={13} className="shrink-0 text-[var(--console-steel)] transition-transform group-hover:translate-y-px" />}
+        {!isEasier && <Icon size={13} className="shrink-0 text-[var(--console-steel)] transition-transform group-hover:-translate-y-px" />}
       </button>
     );
   };
 
   return (
-    <section className="border-t border-[var(--console-line)] pt-3">
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-[var(--console-steel)]">Adjust difficulty</p>
-        <span className="text-[10px] font-medium text-[var(--console-steel)] opacity-75">{current.difficulty || 'Variation'}</span>
-      </div>
-      <div className="flex items-stretch gap-2">
-        {optionButton(previous, 'left')}
-        {optionButton(next, 'right')}
-      </div>
-    </section>
+    <div className="space-y-3.5 border-t border-[var(--console-line)] pt-3">
+      {hasProgression && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-[var(--console-steel)]">Progression ladder</p>
+            <span className="text-[10.5px] font-medium text-[var(--console-steel)] opacity-75">
+              {current.difficulty || 'Progression'}
+            </span>
+          </div>
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            {visibleProgression.map(({ exercise }) => {
+              const active = exercise.id === current.id;
+              return (
+                <button
+                  key={exercise.id}
+                  type="button"
+                  onClick={() => !active && onSwitch(exercise.id)}
+                  aria-pressed={active}
+                  className={`apex-press min-h-[36px] shrink-0 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-[var(--console-chalk)] text-[var(--console-bg)]'
+                      : 'border border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)] hover:border-[var(--console-line-strong)]'
+                  }`}
+                >
+                  {exercise.name}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {sameChoices.length > 0 && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-[var(--console-steel)]">Same difficulty · different setup</p>
+            <span className="text-[10.5px] font-medium text-[var(--console-steel)] opacity-75">
+              {current.difficulty || 'Match'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {sameChoices.map(({ exercise, equipmentHint }) => (
+              <button
+                key={exercise.id}
+                type="button"
+                onClick={() => onSwitch(exercise.id)}
+                aria-label={`Swap to ${exercise.name} (${equipmentHint})`}
+                className="apex-press group flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-3 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12.5px] font-semibold text-[var(--console-chalk)]">
+                    {exercise.name}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[10.5px] text-[var(--console-steel)]">
+                    {equipmentHint}
+                  </span>
+                </span>
+                <ArrowLeftRight
+                  size={13}
+                  className="shrink-0 text-[var(--console-steel)] opacity-75 transition-transform group-hover:rotate-180 group-hover:text-[var(--console-chalk)]"
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {hasScaling && (
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-[var(--console-steel)]">Adjust difficulty</p>
+            {!hasProgression && (
+              <span className="text-[10.5px] font-medium text-[var(--console-steel)] opacity-75">
+                {current.difficulty || 'Variation'}
+              </span>
+            )}
+          </div>
+          <div className="flex items-stretch gap-2">
+            {scaleButton(easiestChoice, 'easier')}
+            {scaleButton(hardestChoice, 'harder')}
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

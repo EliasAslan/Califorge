@@ -37,11 +37,12 @@ export default function ActiveWorkoutBanner() {
   if (!activeSession || location.pathname === '/') return null;
 
   const elapsed = getSessionElapsedMs(activeSession, now);
-  const doneSets = activeSession.exercises.reduce(
-    (total, exercise) => total + exercise.sets.filter((set) => set.completed).length,
+  const exercises = activeSession.exercises || [];
+  const doneSets = exercises.reduce(
+    (total, exercise) => total + (exercise.sets || []).filter((set) => set.completed && !set.skipped).length,
     0,
   );
-  const totalSets = activeSession.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+  const totalSets = exercises.reduce((total, exercise) => total + (exercise.sets || []).length, 0);
 
   return (
     <button

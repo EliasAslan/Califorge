@@ -1,18 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { haptic, triggerFeedback } from '@/lib/workoutFeedback';
-import { ArrowRight, Check, ChevronDown, ChevronRight, Flag, Play, Shuffle } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronRight, Flag, Play, Shuffle, SlidersHorizontal, X } from 'lucide-react';
 import { getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts, getSchedule, RECOVERY } from '@/lib/programData';
-import { routineMinutes, getWarmupItems, getCooldownItems, planSessionForTimeBudget } from '@/lib/routines';
+import { routineMinutes, getWarmupPlan, getCooldownItems, planSessionForTimeBudget } from '@/lib/routines';
 import { getPhaseForWeek, buildSession, buildCustomSession, isSameDay, formatDuration, formatTarget, getProgramSessions, getPlanLedWorkoutRecommendation, estimateRemainingSessionSeconds } from '@/lib/trainingLogic';
 import {
   loadCurrentWeek, loadActiveSession, saveActiveSession, clearActiveSession, getEnjoyment, loadSettings,
   loadWarmupProgress, saveWarmupProgress, loadTimeBudget, saveTimeBudget, clampTimeBudget, TIME_PRESETS,
+  hasDismissedEquipmentNudge, dismissEquipmentNudge,
 } from '@/lib/storage';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
 import { withViewTransition } from '@/lib/viewTransition';
+import ExerciseVisual from '@/components/ExerciseVisual';
 import WheelSheet from '@/components/workout/WheelSheet';
 import ConfirmSheet from '@/components/ConfirmSheet';
+import RoutineChecklist, { routineItemKey } from '@/components/RoutineChecklist';
+import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 const DAY_SHORT = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MINUTE = 60 * 1000;
@@ -36,11 +40,33 @@ export default function Home() {
   const [customWorkoutOverride, setCustomWorkoutOverride] = useState(null);
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
   const [trainOnRestDay, setTrainOnRestDay] = useState(false);
-  const { data: sessions = [] } = useSessions();
+  const [nudgeDismissed, setNudgeDismissed] = useState(hasDismissedEquipmentNudge);
+  const [, setSettingsTick] = useState(0);
+  const {
+    data: sessions = [],
+    isLoading: sessionsLoading,
+    isError: sessionsError,
+    error: sessionsErrObj,
+    refetch: refetchSessions,
+  } = useSessions();
   const { data: customWorkouts = [] } = useCustomWorkouts();
 
   const programId = getActiveProgramId();
-  useEffect(() => { setWeek(loadCurrentWeek(programId)); setActive(loadActiveSession()); }, [programId]);
+  useEffect(() => {
+    const syncState = () => {
+      const pid = getActiveProgramId();
+      setWeek(loadCurrentWeek(pid));
+      setActive(loadActiveSession());
+      setSettingsTick((t) => t + 1);
+    };
+    syncState();
+    window.addEventListener('califorge:settings-changed', syncState);
+    window.addEventListener('califorge:session-changed', syncState);
+    return () => {
+      window.removeEventListener('califorge:settings-changed', syncState);
+      window.removeEventListener('califorge:session-changed', syncState);
+    };
+  }, [programId]);
 
   const setTimeBudget = (minutes) => {
     const next = clampTimeBudget(minutes);
@@ -77,16 +103,18 @@ export default function Home() {
   const todaySession = getProgramSessions(sessions, programId)
     .filter((session) => isSameDay(new Date(session.date), now))
     .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .find((session) => completedCount(session) >= 2);
+    .find((session) => completedCount(session) >= 1);
   const doneToday = !!todaySession && !active;
   const mode = active ? 'active' : doneToday ? 'done' : isRestDay ? 'rest' : workout ? 'planned' : 'empty';
+  const showEquipmentNudge = !sessionsLoading && !sessionsError && sessions.length === 0 && !active && !nudgeDismissed;
 
   // Routines for each stop of the run sheet; checklists persist for the day.
   const sessionExercises = active
     ? (active.exercises || []).map((e) => e.exerciseId).filter(Boolean)
     : doneToday ? todaySession.exercises : exerciseIds;
   const warmupKey = active ? (active.workoutId || 'workout-warmup') : (workout?.id || 'workout-warmup');
-  const warmupItems = getWarmupItems(sessionExercises);
+  const warmupPlan = getWarmupPlan(sessionExercises, { equipment: settings.equipment });
+  const warmupItems = warmupPlan.items;
   const warmup = usePersistedChecklist(warmupKey);
   const cooldownKey = todaySession ? (todaySession.id || todaySession.date || 'today-cooldown') : 'today-cooldown';
   const cooldownItems = getCooldownItems(sessionExercises);
@@ -94,8 +122,9 @@ export default function Home() {
   const recovery = usePersistedChecklist('recovery');
   const recoverRefuel = usePersistedChecklist('recover-refuel');
 
-  const warmupMin = routineMinutes(warmupItems);
-  const cooldownMin = routineMinutes(cooldownItems);
+  const warmupMin = warmupPlan.minutes;
+  const rawCooldownMin = routineMinutes(cooldownItems);
+  const cooldownMin = timePlan.includeCooldown === false ? 0 : rawCooldownMin;
   const warmupDone = warmupItems.length > 0 && warmupItems.every((item) => warmup.completed.includes(routineItemKey(item)));
   const cooldownDone = cooldownItems.length > 0 && cooldownItems.every((item) => cooldown.completed.includes(routineItemKey(item)));
   const recoveryDone = RECOVERY.every((item) => recovery.completed.includes(routineItemKey(item)));
@@ -203,9 +232,46 @@ export default function Home() {
 
       <WeekStrip days={weekDays} />
 
+      {sessionsError && (
+        <DataErrorBanner error={sessionsErrObj} onRetry={refetchSessions} className="mt-5" />
+      )}
+
+      {showEquipmentNudge && (
+        <div className="surface mt-5 flex items-center gap-3 rounded-2xl px-4 py-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-secondary text-foreground">
+            <SlidersHorizontal size={15} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold text-foreground">Tailor your equipment</p>
+            <p className="text-[11.5px] leading-snug text-muted-foreground">
+              {settings.equipment?.length || 0} items selected — exercises adapt to your gear.
+            </p>
+          </div>
+          <Link
+            to="/profile"
+            onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
+            className="surface-subtle apex-press inline-flex min-h-[36px] shrink-0 items-center rounded-xl px-3 text-xs font-semibold text-foreground"
+          >
+            Review
+          </Link>
+          <button
+            type="button"
+            onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
+            aria-label="Dismiss equipment tip"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {sessionsLoading && !active && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading today's session…" className="mt-6" />
+      ) : (
+      <>
       {/* ── Session clock: what, how long, done by when ── */}
       {mode === 'planned' && (
-        <section aria-label="Today's session" className="liquid-glass mt-6 rounded-3xl p-5">
+        <section aria-label="Today's session" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label">
               {isOptional ? 'Your pick for today' : `Today · ${recommendation?.scheduledDay || 'Planned'}`}
@@ -226,7 +292,9 @@ export default function Home() {
             <BigFigure label="Done by" value={formatTime(planned.end)} align="right" />
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground tabular-nums">
-            {warmupMin}m warm-up · {timePlan.estimatedMinutes}m workout · {cooldownMin}m cooldown
+            {warmupMin}m warm-up · {timePlan.estimatedMinutes}m workout
+            {cooldownMin > 0 ? ` · ${cooldownMin}m cooldown` : ''}
+            {timePlan.paceSummary?.label ? ` · ${timePlan.paceSummary.label}` : ''}
           </p>
 
           <div className="mt-5">
@@ -266,7 +334,7 @@ export default function Home() {
       )}
 
       {mode === 'active' && (
-        <section aria-label="Session in progress" className="liquid-glass mt-6 rounded-3xl p-5">
+        <section aria-label="Session in progress" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label flex items-center gap-2">
               <LiveDot paused={active.paused} />
@@ -291,7 +359,7 @@ export default function Home() {
       )}
 
       {mode === 'done' && (
-        <section aria-label="Done for today" className="liquid-glass mt-6 rounded-3xl p-5">
+        <section aria-label="Done for today" className="surface mt-6 rounded-3xl p-5">
           <p className="apex-label flex items-center gap-2">
             <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)]"><Check size={10} strokeWidth={3.5} /></span>
             Done for today
@@ -311,10 +379,9 @@ export default function Home() {
       )}
 
       {mode === 'rest' && (
-        <section aria-label="Rest day" className="liquid-glass mt-6 rounded-3xl p-5">
+        <section aria-label="Rest day" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label">Planned recovery</p>
-            <SwapButton label="Train anyway" open={showWorkoutOptions} onClick={() => setShowWorkoutOptions((v) => !v)} />
           </div>
           <h2 className="mt-1 text-[1.85rem] font-extrabold leading-[1.05] tracking-[-0.035em]">Rest day</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -333,15 +400,16 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setShowWorkoutOptions((v) => !v)}
-            className="apex-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--pastel-mint)] text-[14px] font-bold text-[#1E1A2E]"
+            aria-expanded={showWorkoutOptions}
+            className="apex-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-secondary text-[14px] font-semibold text-foreground transition-colors hover:bg-secondary/80"
           >
-            {showWorkoutOptions ? 'Hide workouts' : 'Train anyway · Pick a workout'}
+            {showWorkoutOptions ? 'Hide workouts' : 'Train anyway'}
           </button>
         </section>
       )}
 
       {mode === 'empty' && (
-        <section aria-label="No workout scheduled" className="liquid-glass mt-6 rounded-3xl p-5">
+        <section aria-label="No workout scheduled" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label">Open day</p>
             <Link to="/plan" className="text-[12px] font-semibold text-muted-foreground hover:text-foreground">
@@ -372,8 +440,7 @@ export default function Home() {
       {mode !== 'empty' && (
         <section aria-label="Today, step by step" className="mt-8">
           <div className="mb-4 flex items-baseline justify-between gap-2 px-0.5">
-            <h2 className="apex-label">{mode === 'rest' ? 'Recovery' : 'Today in order'}</h2>
-            <span className="text-[11px] font-medium text-muted-foreground">Tap any step to expand</span>
+            <h2 className="apex-label">{mode === 'rest' ? 'Recovery' : 'Today'}</h2>
           </div>
           <ol className="relative">
             {mode === 'planned' && (
@@ -386,7 +453,7 @@ export default function Home() {
                     meta={`${warmupMin} min · ${countDone(warmupItems, warmup)}/${warmupItems.length}`}
                     items={warmupItems}
                     checklistState={warmup}
-                    defaultOpen={!warmupDone}
+                    defaultOpen={false}
                   />
                 )}
                 <CollapsibleStop
@@ -397,16 +464,6 @@ export default function Home() {
                   defaultOpen
                 >
                   <Lineup plan={timePlan.exercisePlan} />
-                  {(warmupDone || !warmupItems.length) && (
-                    <button
-                      type="button"
-                      onClick={startWorkout}
-                      disabled={!exerciseIds.length}
-                      className="apex-press animate-drawer mt-2.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] text-[14px] font-bold text-[var(--brand-fg)] disabled:opacity-50"
-                    >
-                      <Play size={14} fill="currentColor" /> Start workout
-                    </button>
-                  )}
                 </CollapsibleStop>
                 {cooldownItems.length > 0 && (
                   <ChecklistStop
@@ -439,7 +496,7 @@ export default function Home() {
                     time=""
                     state={warmupDone ? 'done' : 'next'}
                     title="Warm-up"
-                    meta={warmupDone ? 'Done' : `${countDone(warmupItems, warmup)}/${warmupItems.length} checked`}
+                    meta={warmupDone ? 'Done' : `${countDone(warmupItems, warmup)}/${warmupItems.length}`}
                     items={warmupItems}
                     checklistState={warmup}
                     defaultOpen={false}
@@ -485,7 +542,7 @@ export default function Home() {
                     time=""
                     state="done"
                     title="Warm-up"
-                    meta={warmupDone ? 'Completed' : `${warmupMin} min · done before training`}
+                    meta={warmupDone ? 'Done' : `${warmupMin} min`}
                     items={warmupItems}
                     checklistState={warmup}
                     defaultOpen={false}
@@ -546,6 +603,8 @@ export default function Home() {
             )}
           </ol>
         </section>
+      )}
+      </>
       )}
       <WheelSheet
         open={timeSheetOpen}
@@ -719,18 +778,19 @@ function CollapsibleStop({ time, state, title, meta, defaultOpen = false, last =
   );
 }
 
-function ChecklistStop({ time, state, title, meta, items, checklistState, defaultOpen = false, last = false }) {
+function ChecklistStop({
+  time,
+  state,
+  title,
+  meta,
+  items,
+  checklistState,
+  defaultOpen = false,
+  last = false,
+}) {
   const [open, setOpen] = useState(defaultOpen);
   const allDone = items?.length > 0 && items.every((item) => checklistState.completed.includes(routineItemKey(item)));
   const prevAllDone = React.useRef(allDone);
-  const prevState = React.useRef(state);
-
-  useEffect(() => {
-    if (prevState.current !== 'current' && state === 'current' && !allDone) {
-      setOpen(true);
-    }
-    prevState.current = state;
-  }, [state, allDone]);
 
   useEffect(() => {
     if (!prevAllDone.current && allDone && open) {
@@ -757,7 +817,12 @@ function ChecklistStop({ time, state, title, meta, items, checklistState, defaul
         setOpen((v) => !v);
       }}
     >
-      {open && <ChecklistCard items={items} state={checklistState} />}
+      {open && (
+        <RoutineChecklist
+          items={items}
+          state={checklistState}
+        />
+      )}
     </Stop>
   );
 }
@@ -803,8 +868,11 @@ function Lineup({ plan }) {
           <li key={item.id}>
             <Link
               to={`/progress/exercise/${exercise.id}`}
-              className="flex min-h-[44px] items-center gap-2.5 px-3.5 py-2 transition-colors hover:bg-foreground/[0.03]"
+              className="flex min-h-[48px] items-center gap-2.5 px-3 py-2 transition-colors hover:bg-foreground/[0.03]"
             >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-0.5">
+                <ExerciseVisual visualId={exercise.visualId} category={exercise.category} animate={false} />
+              </span>
               <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{exercise.name}</span>
               <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
                 {isPractice ? formatTarget(exercise) : `${item.sets} × ${formatTarget(exercise)}`}
@@ -827,8 +895,12 @@ function ActiveLineup({ exercises }) {
         const setsTotal = (exercise.sets || []).length;
         const allDone = setsTotal > 0 && setsDone >= setsTotal;
         const exDef = getExercise(exercise.exerciseId);
+        const visualId = exDef?.visualId || exercise.visualId;
         const rowInner = (
           <>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-0.5">
+              <ExerciseVisual visualId={visualId} category={exercise.category || exDef?.category} animate={false} />
+            </span>
             <span
               className={`min-w-0 flex-1 truncate text-[13px] font-semibold ${
                 allDone ? 'text-muted-foreground line-through' : 'text-foreground'
@@ -847,12 +919,12 @@ function ActiveLineup({ exercises }) {
             {exDef ? (
               <Link
                 to={`/progress/exercise/${exDef.id}`}
-                className="flex min-h-[44px] items-center gap-2.5 px-3.5 py-2 transition-colors hover:bg-foreground/[0.03]"
+                className="flex min-h-[48px] items-center gap-2.5 px-3 py-2 transition-colors hover:bg-foreground/[0.03]"
               >
                 {rowInner}
               </Link>
             ) : (
-              <div className="flex min-h-[44px] items-center gap-2.5 px-3.5 py-2">{rowInner}</div>
+              <div className="flex min-h-[48px] items-center gap-2.5 px-3 py-2">{rowInner}</div>
             )}
           </li>
         );
@@ -861,57 +933,6 @@ function ActiveLineup({ exercises }) {
   );
 }
 
-function ChecklistCard({ items, state }) {
-  if (!items?.length) return null;
-  const doneCount = countDone(items, state);
-  const pct = Math.round((doneCount / items.length) * 100);
-  return (
-    <div className="animate-drawer surface-subtle overflow-hidden rounded-2xl">
-      <div className="h-[2px] w-full bg-border/60">
-        <div
-          className="h-full transition-[width] duration-300"
-          style={{ width: `${pct}%`, background: 'var(--success)' }}
-        />
-      </div>
-      <ul className="divide-y divide-border/50 px-3.5 py-0.5">
-        {items.map((item) => {
-          const key = routineItemKey(item);
-          const checked = state.completed.includes(key);
-          return (
-            <li key={key}>
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-1.5">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => { haptic('check'); state.toggle(key); }}
-                  className="peer sr-only"
-                />
-                <span
-                  aria-hidden="true"
-                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--brand)] ${
-                    checked
-                      ? 'border-[var(--success)] bg-[var(--success)] text-[var(--accent-ink)]'
-                      : 'border-muted-foreground/45 bg-background/60'
-                  }`}
-                >
-                  {checked && <Check size={11} strokeWidth={3.2} />}
-                </span>
-                <span
-                  className={`min-w-0 flex-1 text-[13px] font-semibold transition-colors ${
-                    checked ? 'text-muted-foreground line-through' : 'text-foreground'
-                  }`}
-                >
-                  {item.name}
-                </span>
-                <span className="shrink-0 text-[11.5px] tabular-nums text-muted-foreground">{item.detail}</span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
 
 function SwapButton({ open, onClick, label = 'Swap' }) {
   return (
@@ -976,12 +997,11 @@ function OptionButton({ title, subtitle, onClick }) {
 }
 
 function LiveDot({ paused }) {
-  if (paused) return <span className="h-2 w-2 rounded-full bg-muted-foreground" />;
   return (
-    <span className="relative flex h-2 w-2">
-      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--brand)] opacity-60" />
-      <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--brand)]" />
-    </span>
+    <span
+      className={`inline-block h-1.5 w-1.5 rounded-full ${paused ? 'bg-muted-foreground' : 'bg-[var(--brand)]'}`}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -1020,7 +1040,15 @@ function usePersistedChecklist(routineKey) {
     });
   };
 
-  return { completed, toggle };
+  const setAll = (keys) => {
+    setCompleted((current) => {
+      const next = [...new Set([...current, ...keys])];
+      saveWarmupProgress(routineKey, next);
+      return next;
+    });
+  };
+
+  return { completed, toggle, setAll };
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -1041,18 +1069,13 @@ function buildWeekDays(now, schedule, sessions) {
       isToday: index === todayIdx,
       trained,
       planned,
-      label: `${date.toLocaleDateString('en-US', { weekday: 'long' })}: ${trained ? 'trained' : planned ? 'planned session' : 'rest day'}`,
+      label: `${date.toLocaleDateString(undefined, { weekday: 'long' })}: ${trained ? 'trained' : planned ? 'planned session' : 'rest day'}`,
     };
   });
 }
 
 function greeting(date) { const hour = date.getHours(); if (hour < 12) return 'Good morning'; if (hour < 18) return 'Good afternoon'; return 'Good evening'; }
-function formatDate(date) { return date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); }
+function formatDate(date) { return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); }
 function formatTime(ms) { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 function completedCount(session) { return (session.exercises || []).reduce((count, exercise) => count + (exercise.sets || []).filter((set) => set.completed && !set.skipped).length, 0); }
 function countDone(items, state) { return items.filter((item) => state.completed.includes(routineItemKey(item))).length; }
-
-// Rough minutes for a routine from its "2 min" / "30s / side" / "10 reps" details.
-function routineItemKey(item) {
-  return `${item.name}::${item.detail}`;
-}

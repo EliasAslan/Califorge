@@ -718,43 +718,39 @@ export const getModeExercises = (workout, mode, context = {}) => {
   return picked.sort((a, b) => (workout.priority[a] ?? 99) - (workout.priority[b] ?? 99));
 };
 
-// ── Warm-up routines ────────────────────────────────────────────────────────
+// ── Warm-up routines (category baselines; workout-specific adaptation lives in routines.js) ──
 export const WARMUPS = {
   push: [
-    { name: 'Wrist prep', detail: '2 min' },
-    { name: 'Shoulder circles', detail: '10 each way' },
-    { name: 'Band dislocates', detail: '15 reps' },
-    { name: 'Scapular push-ups', detail: '10 reps' },
-    { name: 'Pike hold', detail: '30s' },
+    { name: 'Wrist rocks & palm lifts', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Quadruped leans forward and side-to-side, then slow heel-of-palm lifts with straight arms.' },
+    { name: 'Overhead shoulder openers', detail: '12 reps', phase: 'mobility', cue: 'Open shoulders overhead with ribs tucked so pressing stays stacked.' },
+    { name: 'Scapular push-ups', detail: '10 reps', phase: 'activate', cue: 'Locked elbows, sink shoulder blades together then push tall into full protraction.' },
+    { name: 'Easy tempo push-ups', detail: '6 reps', phase: 'primer', cue: 'Smooth 2-second lowering and crisp lockout to groove pressing mechanics.' },
   ],
   pull: [
-    { name: 'Wrist prep', detail: '2 min' },
-    { name: 'Shoulder circles', detail: '10 each way' },
-    { name: 'Scapular pull-ups', detail: '10 reps' },
-    { name: 'Band pull-aparts', detail: '15 reps' },
-    { name: 'Cat-cow', detail: '5 each' },
+    { name: 'Elbow circles & forearm rolls', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Warm wrists, grip flexors, and medial elbows before hanging or rowing.' },
+    { name: 'Thoracic extension & lat opener', detail: '30s', phase: 'mobility', durationSec: 30, cue: 'Open the upper back and lengthen the lats without flaring the lower ribs.' },
+    { name: 'Scapular pull-ups', detail: '10 reps', phase: 'activate', cue: 'Straight arms, pull shoulders down away from ears and pause 1s at the top.' },
+    { name: 'Easy incline rows or pull-ups', detail: '6 reps', phase: 'primer', cue: 'Controlled full-range pulls to wake up lats and upper back.' },
   ],
   legs: [
-    { name: 'Hip mobility', detail: '2 min' },
-    { name: 'Ankle circles', detail: '10 each way' },
-    { name: 'Bodyweight squats', detail: '15 reps' },
-    { name: 'Lunge stretch', detail: '30s / side' },
-    { name: 'Cat-cow', detail: '5 each' },
+    { name: 'Ankle dorsiflexion rocks', detail: '10 / side', phase: 'prep', cue: 'Keep the heel glued down and drive the knee smoothly past the toes.' },
+    { name: '90/90 hip switches', detail: '60s', phase: 'mobility', durationSec: 60, cue: 'Rotate both hips smoothly side-to-side with a tall chest.' },
+    { name: 'Glute bridges', detail: '12 reps', phase: 'activate', cue: 'Drive through the heels and pause 1s at full hip extension without arching the low back.' },
+    { name: 'Tempo bodyweight squats', detail: '8 reps', phase: 'primer', cue: 'Slow 3-second descent to full depth, pause briefly, and stand tall.' },
   ],
   core: [
-    { name: 'Cat-cow', detail: '5 each' },
-    { name: 'Dead bug', detail: '8 reps / side' },
-    { name: 'Hollow body rocks', detail: '15 reps' },
-    { name: 'Plank hold', detail: '30s' },
+    { name: 'Cat-cow spinal waves', detail: '8 reps', phase: 'prep', cue: 'Segment slowly through full flexion and extension with steady breath.' },
+    { name: 'Dead bugs', detail: '6 / side', phase: 'activate', cue: 'Press lower back flat into the floor as opposite arm and leg extend smoothly.' },
+    { name: 'Hollow body tuck pulses', detail: '20s', phase: 'primer', durationSec: 20, cue: 'Tuck pelvis, lift shoulder blades slightly, and brace smoothly.' },
   ],
   skill: [
-    { name: 'Wrist prep', detail: '2 min' },
-    { name: 'Shoulder circles', detail: '10 each way' },
-    { name: 'Band dislocates', detail: '15 reps' },
+    { name: 'Wrist leans & fingertip pulses', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Shift weight gently over fingertips and press pads into the floor for balance control.' },
+    { name: 'Overhead shoulder openers', detail: '12 reps', phase: 'mobility', cue: 'Reach tall through the shoulders without rib flare.' },
+    { name: 'Wall line check', detail: '20s', phase: 'primer', durationSec: 20, cue: 'Find your stacked hollow line and calm breathing before balance sets.' },
   ],
   prehab: [
-    { name: 'Wrist prep', detail: '2 min' },
-    { name: 'Light band pull-aparts', detail: '15 reps' },
+    { name: 'Wrist circles & dorsal rocks', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Gentle backs-of-hands rocks and finger stretches within a comfortable range.' },
+    { name: 'Prone Y-T-W scapular raises', detail: '8 reps', phase: 'activate', cue: 'Thumbs up, slow lifts to warm the rotator cuff and lower traps.' },
   ],
 };
 
@@ -827,11 +823,88 @@ export const getExerciseAlternatives = (id) => {
   return [...ids].map((alternativeId) => getExercise(alternativeId)).filter(Boolean);
 };
 
+const DIFFICULTY_RANK = { Beginner: 0, Intermediate: 1, Advanced: 2, Elite: 3 };
+
+export const formatEquipmentHint = (exercise) => {
+  const list = Array.isArray(exercise?.equipment) ? exercise.equipment.filter(Boolean) : [];
+  if (!list.length) return 'No equipment';
+  if (list.length === 1 && list[0].toLowerCase() === 'floor') return 'Floor only';
+  return list.slice(0, 2).join(' · ');
+};
+
+export const getCategorizedAlternatives = (exerciseId, equipment = [], isAvailableFn = null) => {
+  const canonicalId = normalizeExerciseId(exerciseId);
+  const current = getExercise(canonicalId);
+  if (!current) {
+    return { progressionGroup: [], sameDifficulty: [], easier: [], harder: [] };
+  }
+
+  const checkAvailable = typeof isAvailableFn === 'function' ? isAvailableFn : () => true;
+  const currentRank = DIFFICULTY_RANK[current.difficulty] ?? 1;
+  const groupExercises = current.progressionGroup
+    ? getProgressionGroupExercises(current.progressionGroup)
+    : [];
+  const groupIds = new Set(groupExercises.map((item) => item.id));
+
+  const seen = new Set([canonicalId]);
+  const directAlternatives = getExerciseAlternativeIds(canonicalId)
+    .map((altId) => getExercise(altId))
+    .filter((alt) => {
+      if (!alt || seen.has(alt.id)) return false;
+      seen.add(alt.id);
+      return true;
+    });
+
+  // Ensure every exercise has at least 2 same-difficulty alternatives even if
+  // the explicit map was mostly scaling options, by pulling same-category &
+  // same-difficulty peers from the library.
+  const sameDifficultyPool = directAlternatives.filter(
+    (alt) => !groupIds.has(alt.id) && (DIFFICULTY_RANK[alt.difficulty] ?? 1) === currentRank,
+  );
+  if (sameDifficultyPool.length < 2) {
+    LIBRARY_EXERCISES.forEach((candidate) => {
+      if (sameDifficultyPool.length >= 4) return;
+      if (seen.has(candidate.id) || groupIds.has(candidate.id)) return;
+      if (candidate.category !== current.category) return;
+      if ((DIFFICULTY_RANK[candidate.difficulty] ?? 1) !== currentRank) return;
+      seen.add(candidate.id);
+      sameDifficultyPool.push(candidate);
+    });
+  }
+
+  const decorate = (alt) => ({
+    exercise: alt,
+    available: checkAvailable(alt.id, equipment),
+    equipmentHint: formatEquipmentHint(alt),
+  });
+
+  const sortByAvailability = (list) => [...list].sort((a, b) => Number(b.available) - Number(a.available));
+
+  const sameDifficulty = sortByAvailability(sameDifficultyPool.map(decorate));
+  const easier = sortByAvailability(
+    directAlternatives
+      .filter((alt) => !groupIds.has(alt.id) && (DIFFICULTY_RANK[alt.difficulty] ?? 1) < currentRank)
+      .map(decorate),
+  );
+  const harder = sortByAvailability(
+    directAlternatives
+      .filter((alt) => !groupIds.has(alt.id) && (DIFFICULTY_RANK[alt.difficulty] ?? 1) > currentRank)
+      .map(decorate),
+  );
+
+  return {
+    progressionGroup: groupExercises.map(decorate),
+    sameDifficulty,
+    easier,
+    harder,
+  };
+};
+
 export const getProgressionGroupExercises = (groupOrExerciseId) => {
   const ex = getExercise(groupOrExerciseId);
   const group = ex?.progressionGroup || groupOrExerciseId;
   if (!group) return [];
-  return Object.values(EXERCISES)
+  return [...Object.values(EXERCISES), ...Object.values(ADDITIONAL_EXERCISES)]
     .filter((item) => item.progressionGroup === group && Number.isFinite(item.progressionOrder))
     .sort((a, b) => a.progressionOrder - b.progressionOrder);
 };

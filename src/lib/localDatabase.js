@@ -67,11 +67,11 @@ function openDatabase() {
       request.onerror = () => reject(request.error || new Error('Could not open local database.'));
       request.onblocked = () => {
         blocked = true;
-        reject(new Error('APEX storage is busy in another tab. Close other APEX tabs and reload.'));
+        reject(new Error('Califorge storage is busy in another tab. Close other Califorge tabs and reload.'));
       };
     }).catch((error) => {
       databasePromise = null;
-      throw new Error(`Could not open APEX local storage: ${error.message || 'unknown IndexedDB error'}`, { cause: error });
+      throw new Error(`Could not open Califorge local storage: ${error.message || 'unknown IndexedDB error'}`, { cause: error });
     });
   }
   return databasePromise;
@@ -231,6 +231,10 @@ export async function createBodyweightEntry(data) {
   });
 }
 
+export async function deleteBodyweightEntry(id) {
+  return deleteRecord(STORES.bodyweightEntries, id);
+}
+
 export async function deleteAllBodyweightEntries() {
   return clearStore(STORES.bodyweightEntries);
 }
@@ -256,11 +260,11 @@ export async function deleteAllCustomWorkouts() {
   return clearStore(STORES.customWorkouts);
 }
 
-export async function replaceAllTrainingData({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
+function validateBackupPayload({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
   if (!Array.isArray(sessions) || !Array.isArray(customWorkouts)) {
     throw new Error('Backup file has an invalid data structure.');
   }
-  // Validate before changing either store so malformed files cannot partially replace data.
+  // Validate before changing any store so malformed files cannot partially mutate data.
   if (sessions.some((row) => !row || typeof row !== 'object' || !Array.isArray(row.exercises))) {
     throw new Error('Backup contains an invalid workout session.');
   }
@@ -270,7 +274,127 @@ export async function replaceAllTrainingData({ sessions = [], customWorkouts = [
   if (!Array.isArray(bodyweightEntries) || bodyweightEntries.some((row) => !row || typeof row !== 'object' || !Number.isFinite(Number(row.weightKg)) || Number(row.weightKg) <= 0)) {
     throw new Error('Backup contains an invalid bodyweight entry.');
   }
+}
+
+const completedSetCount = (session) =>
+  (session?.exercises || []).reduce(
+    (sum, ex) => sum + (ex?.sets || []).filter((s) => s?.completed && !s?.skipped).length,
+    0,
+  );
+
+const sessionSignature = (session) => {
+  const iso = session?.date ? new Date(session.date).toISOString().slice(0, 16) : '';
+  const name = String(session?.workoutId || session?.workoutName || '').trim().toLowerCase();
+  return `${iso}|${name}`;
+};
+
+const bodyweightDayKey = (entry) => {
+  if (entry?.id && String(entry.id).startsWith('weight_')) return String(entry.id);
+  const d = new Date(entry?.date || 0);
+  if (Number.isNaN(d.getTime())) return String(entry?.id || '');
+  return `weight_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export async function replaceAllTrainingData({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
+  validateBackupPayload({ sessions, customWorkouts, bodyweightEntries });
   await replaceAllStores({ sessions, customWorkouts, bodyweightEntries });
+}
+
+export async function mergeTrainingData({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
+  validateBackupPayload({ sessions, customWorkouts, bodyweightEntries });
+  const [existingSessions, existingWorkouts, existingWeighIns] = await Promise.all([
+    readAll(STORES.sessions),
+    readAll(STORES.customWorkouts),
+    readAll(STORES.bodyweightEntries),
+  ]);
+
+  // Merge sessions: deduplicate by id or (minute-level date + workout), keeping richer set log.
+  const mergedSessions = [...existingSessions];
+  const sessionById = new Map(mergedSessions.map((s, idx) => [s.id, idx]));
+  const sessionBySig = new Map(mergedSessions.map((s, idx) => [sessionSignature(s), idx]));
+  let addedSessions = 0;
+
+  sessions.forEach((incoming) => {
+    const idIdx = incoming.id ? sessionById.get(incoming.id) : undefined;
+    const sig = sessionSignature(incoming);
+    const sigIdx = sig !== '|' ? sessionBySig.get(sig) : undefined;
+    const matchIdx = idIdx != null ? idIdx : sigIdx;
+    if (matchIdx != null) {
+      if (completedSetCount(incoming) > completedSetCount(mergedSessions[matchIdx])) {
+        mergedSessions[matchIdx] = {
+          ...incoming,
+          id: mergedSessions[matchIdx].id || incoming.id || makeId('session'),
+          created_date: incoming.created_date || incoming.date || mergedSessions[matchIdx].created_date,
+        };
+      }
+      return;
+    }
+    const prepared = {
+      ...incoming,
+      id: incoming.id || makeId('session'),
+      created_date: incoming.created_date || incoming.date || new Date().toISOString(),
+    };
+    const nextIdx = mergedSessions.push(prepared) - 1;
+    sessionById.set(prepared.id, nextIdx);
+    if (sig !== '|') sessionBySig.set(sig, nextIdx);
+    addedSessions += 1;
+  });
+
+  // Merge custom workouts: deduplicate by id or normalized name.
+  const mergedWorkouts = [...existingWorkouts];
+  const workoutIds = new Set(mergedWorkouts.map((w) => w.id));
+  const workoutNames = new Set(mergedWorkouts.map((w) => String(w.name || '').trim().toLowerCase()).filter(Boolean));
+  let addedWorkouts = 0;
+
+  customWorkouts.forEach((incoming) => {
+    const normName = String(incoming.name || '').trim().toLowerCase();
+    if ((incoming.id && workoutIds.has(incoming.id)) || (normName && workoutNames.has(normName))) return;
+    const prepared = {
+      ...incoming,
+      id: incoming.id || makeId('routine'),
+      created_date: incoming.created_date || new Date().toISOString(),
+    };
+    mergedWorkouts.push(prepared);
+    workoutIds.add(prepared.id);
+    if (normName) workoutNames.add(normName);
+    addedWorkouts += 1;
+  });
+
+  // Merge bodyweight weigh-ins: deduplicate by id or calendar day.
+  const mergedWeighIns = [...existingWeighIns];
+  const weighInKeys = new Set(mergedWeighIns.map(bodyweightDayKey));
+  const weighInIds = new Set(mergedWeighIns.map((w) => w.id));
+  let addedWeighIns = 0;
+
+  bodyweightEntries.forEach((incoming) => {
+    const dayKey = bodyweightDayKey(incoming);
+    if ((incoming.id && weighInIds.has(incoming.id)) || (dayKey && weighInKeys.has(dayKey))) return;
+    const prepared = {
+      ...incoming,
+      id: incoming.id || dayKey || makeId('weight'),
+      weightKg: Number(Number(incoming.weightKg).toFixed(2)),
+      created_date: incoming.created_date || incoming.date || new Date().toISOString(),
+    };
+    mergedWeighIns.push(prepared);
+    weighInIds.add(prepared.id);
+    if (dayKey) weighInKeys.add(dayKey);
+    addedWeighIns += 1;
+  });
+
+  await replaceAllStores({
+    sessions: mergedSessions,
+    customWorkouts: mergedWorkouts,
+    bodyweightEntries: mergedWeighIns,
+  });
+
+  return {
+    addedSessions,
+    addedWorkouts,
+    addedWeighIns,
+    totalSessions: mergedSessions.length,
+    totalWorkouts: mergedWorkouts.length,
+    totalWeighIns: mergedWeighIns.length,
+  };
 }
 
 export async function clearAllTrainingData() {

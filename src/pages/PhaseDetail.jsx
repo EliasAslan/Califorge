@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronDown, ChevronRight } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { getWeeks, getActiveProgramId } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { loadCurrentWeek } from '@/lib/storage';
@@ -8,36 +8,46 @@ import {
   getCycleWeeks, getPhaseForWeek, getWeekSessions, formatDuration, getCurrentCycleSessions,
 } from '@/lib/trainingLogic';
 import TrainingLoadChart from '@/components/progress/TrainingLoadChart';
+import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 export default function PhaseDetail() {
   const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
+  const [searchParams] = useSearchParams();
+  const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const programId = getActiveProgramId();
   const currentWeek = loadCurrentWeek(programId);
   const programSessions = getCurrentCycleSessions(sessions, programId);
   const weeks = getCycleWeeks(sessions, currentWeek, programId);
   const phase = getPhaseForWeek(currentWeek, programId);
-  const urlParams = new URLSearchParams(window.location.search);
-  const initialWeek = Number(urlParams.get('week')) || currentWeek;
+  const weekParam = Number(searchParams.get('week'));
+  const initialWeek = Number.isFinite(weekParam) && weekParam >= 1 && weekParam <= 8 ? weekParam : currentWeek;
   const [open, setOpen] = useState(initialWeek);
+
+  useEffect(() => {
+    if (Number.isFinite(weekParam) && weekParam >= 1 && weekParam <= 8) {
+      setOpen(weekParam);
+    }
+  }, [weekParam]);
 
   return (
     <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={18} /> Progress
-      </button>
+      <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Cycle Load</h1>
+        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Cycle load</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {phase.label} · Week {currentWeek} of 8
         </p>
       </header>
 
+      {isError && (
+        <DataErrorBanner error={error} onRetry={refetch} className="mt-5" />
+      )}
+
+      {isLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading cycle load…" className="mt-5" />
+      ) : (
+      <>
       <div className="mt-5">
         <TrainingLoadChart
           sessions={sessions}
@@ -103,8 +113,8 @@ export default function PhaseDetail() {
                   ) : (
                     <div className="divide-y divide-border/60">
                       {ws.map((s) => {
-                        const sets = s.exercises.reduce(
-                          (n, e) => n + e.sets.filter((x) => x.completed && !x.skipped).length,
+                        const sets = (s.exercises || []).reduce(
+                          (n, e) => n + (e?.sets || []).filter((x) => x?.completed && !x?.skipped).length,
                           0,
                         );
                         return (
@@ -133,6 +143,8 @@ export default function PhaseDetail() {
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }

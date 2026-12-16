@@ -1,19 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
 import {
-  Plus, Search, X, Play, Trash2, ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
+  Plus, Search, X, Play, Trash2, ChevronRight, ChevronUp, ChevronDown,
   Check, Dumbbell, ListOrdered, SearchX,
 } from 'lucide-react';
 import { LIBRARY_EXERCISES, LIBRARY_CATEGORIES, CATEGORIES, categoryColor, getActiveProgramId } from '@/lib/programData';
 import { buildCustomSession, getEquipmentCompatibleExercisePlan } from '@/lib/trainingLogic';
-import { loadCurrentWeek, saveActiveSession, loadSettings } from '@/lib/storage';
+import { loadActiveSession, loadCurrentWeek, saveActiveSession, loadSettings } from '@/lib/storage';
 import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
 import { searchExercises } from '@/lib/exerciseSearch';
 import { useCustomWorkouts, useCreateCustomWorkout, useDeleteCustomWorkout } from '@/hooks/useTrainingData';
+import useDialogFocusTrap from '@/hooks/useDialogFocusTrap';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import ConfirmSheet from '@/components/ConfirmSheet';
+import { BackButton } from '@/components/DataState';
 import { toast } from '@/components/ui/use-toast';
 
 export default function Build() {
@@ -22,9 +24,20 @@ export default function Build() {
   const [cat, setCat] = useState('all');
   const [building, setBuilding] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
-  const [equipment] = useState(() => loadSettings().equipment || []);
+  const [pendingStart, setPendingStart] = useState(null);
+  const [equipment, setEquipment] = useState(() => loadSettings().equipment || []);
   const { data: custom = [] } = useCustomWorkouts();
   const { mutate: deleteWorkout } = useDeleteCustomWorkout();
+
+  useEffect(() => {
+    const sync = () => setEquipment(loadSettings().equipment || []);
+    window.addEventListener('califorge:settings-changed', sync);
+    window.addEventListener('focus', sync);
+    return () => {
+      window.removeEventListener('califorge:settings-changed', sync);
+      window.removeEventListener('focus', sync);
+    };
+  }, []);
 
   const hiddenByEquipmentCount = useMemo(
     () => LIBRARY_EXERCISES.filter((exercise) => !isExerciseEquipmentAvailable(exercise.id, equipment)).length,
@@ -38,18 +51,15 @@ export default function Build() {
     }), query);
   }, [cat, query, equipment]);
 
-  const startCustom = (workout) => {
-    if (!workout.exercises?.length) {
-      toast({ title: 'This workout is empty', description: 'Create a new workout with at least one exercise.' });
-      return;
-    }
-    const week = loadCurrentWeek();
+  const launchCustom = (workout) => {
+    const programId = getActiveProgramId();
+    const week = loadCurrentWeek(programId);
     const equipmentPlan = getEquipmentCompatibleExercisePlan(workout.exercises, equipment, 'full', week);
     if (!equipmentPlan.length) {
       toast({ title: 'No compatible exercises', description: 'Enable equipment you have or choose other movements in your custom workout.' });
       return;
     }
-    const session = buildCustomSession(workout.name, equipmentPlan.map((item) => item.id), week, 'full', getActiveProgramId(), {
+    const session = buildCustomSession(workout.name, equipmentPlan.map((item) => item.id), week, 'full', programId, {
       exercisePlan: equipmentPlan,
     });
     saveActiveSession(session);
@@ -57,15 +67,22 @@ export default function Build() {
     navigate('/workout');
   };
 
+  const startCustom = (workout) => {
+    if (!workout.exercises?.length) {
+      toast({ title: 'This workout is empty', description: 'Create a new workout with at least one exercise.' });
+      return;
+    }
+    const active = loadActiveSession();
+    if (active) {
+      setPendingStart({ workout, activeName: active.workoutName });
+      return;
+    }
+    launchCustom(workout);
+  };
+
   return (
     <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
-      <button
-        type="button"
-        onClick={() => navigate('/profile')}
-        className="apex-press mb-2 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={18} /> Settings
-      </button>
+      <BackButton fallback="/profile" label="Settings" />
 
       <header className="flex items-end justify-between gap-3 pb-5">
         <div className="min-w-0">
@@ -148,7 +165,7 @@ export default function Build() {
 
         <div className="no-scrollbar -mx-5 mb-3 overflow-x-auto px-5">
           <div className="flex gap-2">
-            <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" color="#9AA7B8" />
+            <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" />
             {LIBRARY_CATEGORIES.map((category) => (
               <Chip key={category} active={cat === category} onClick={() => setCat(category)} label={CATEGORIES[category].label} color={categoryColor(category)} />
             ))}
@@ -208,18 +225,39 @@ export default function Build() {
           setPendingDelete(null);
         }}
       />
+
+      <ConfirmSheet
+        open={Boolean(pendingStart)}
+        title="Replace active workout?"
+        description={pendingStart ? `“${pendingStart.activeName}” is currently in progress. Starting “${pendingStart.workout.name}” will discard that unfinished session.` : ''}
+        confirmLabel="Replace workout"
+        destructive
+        onCancel={() => setPendingStart(null)}
+        onConfirm={() => {
+          const target = pendingStart?.workout;
+          setPendingStart(null);
+          if (target) launchCustom(target);
+        }}
+      />
     </div>
   );
 }
 
-function Chip({ active, onClick, label, color }) {
+function Chip({ active, onClick, label, color = null }) {
+  const activeStyle = active && color
+    ? { background: `${color}1a`, color, borderColor: `${color}55` }
+    : undefined;
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`shrink-0 min-h-11 px-4 rounded-xl text-xs font-semibold border transition-colors ${active ? '' : 'border-border bg-card/40 text-muted-foreground'}`}
-      style={active ? { background: `${color}1a`, color, borderColor: `${color}55` } : {}}
+      className={`shrink-0 min-h-11 px-4 rounded-xl text-xs font-semibold border transition-colors ${
+        active
+          ? (color ? '' : 'border-foreground bg-foreground text-background')
+          : 'border-border bg-card/40 text-muted-foreground hover:text-foreground'
+      }`}
+      style={activeStyle}
     >
       {label}
     </button>
@@ -231,14 +269,23 @@ function Builder({ onClose, onSaved, equipment = [] }) {
   const [selected, setSelected] = useState([]);
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState('all');
+  const dialogRef = useRef(null);
+  const nameInputRef = useRef(null);
   const { mutateAsync: createCustomWorkout, isPending } = useCreateCustomWorkout();
 
+  useDialogFocusTrap(true, dialogRef, nameInputRef);
+
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (event) => {
       if (event.key === 'Escape' && !isPending) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [onClose, isPending]);
 
   const selectedExercises = useMemo(
@@ -274,6 +321,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
   return createPortal(
     <div className="fixed inset-0 z-[100] bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center animate-fade-in" onClick={() => !isPending && onClose()}>
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="builder-title"
@@ -282,7 +330,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
       >
         <header className="flex items-center justify-between gap-3 px-4 sm:px-5 py-4 border-b border-border shrink-0">
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground font-semibold">Custom session</p>
+            <p className="apex-label">Custom session</p>
             <h2 id="builder-title" className="text-lg font-bold tracking-tight mt-0.5">Build your workout</h2>
           </div>
           <button type="button" onClick={onClose} disabled={isPending} className="w-11 h-11 rounded-xl border border-border flex items-center justify-center shrink-0 disabled:opacity-40" aria-label="Close builder">
@@ -295,7 +343,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
             <label className="block">
               <span className="block text-xs font-semibold mb-1.5">Workout name</span>
               <input
-                autoFocus
+                ref={nameInputRef}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 maxLength={48}
@@ -366,7 +414,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
                 />
               </div>
               <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
-                <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" color="#9AA7B8" />
+                <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" />
                 {LIBRARY_CATEGORIES.map((category) => (
                   <Chip key={category} active={cat === category} onClick={() => setCat(category)} label={CATEGORIES[category].label} color={categoryColor(category)} />
                 ))}

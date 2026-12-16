@@ -30,8 +30,11 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    const daySets = sessions
-      .filter((s) => isSameDay(new Date(s.date), d))
+    const daySets = programSessions
+      .filter((s) => {
+        const dt = new Date(s.date || s.finishedAt || s.startedAt || 0);
+        return Number.isFinite(dt.getTime()) && isSameDay(dt, d);
+      })
       .reduce((n, s) => n + doneSets(s), 0);
     return {
       label: DAY_SHORT[i],

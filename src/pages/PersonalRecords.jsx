@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, Trophy } from 'lucide-react';
 import { CATEGORIES } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { getAllPersonalRecords } from '@/lib/trainingLogic';
 import { haptic } from '@/lib/workoutFeedback';
 import ExerciseVisual from '@/components/ExerciseVisual';
+import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 const TYPE_LABEL = {
   weighted: 'Max load',
@@ -26,8 +27,7 @@ const FILTER_TABS = [
 ];
 
 export default function PersonalRecords() {
-  const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
+  const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const [filter, setFilter] = useState('all');
   const records = getAllPersonalRecords(sessions);
   const filtered = filter === 'all'
@@ -37,17 +37,11 @@ export default function PersonalRecords() {
 
   return (
     <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <button
-        type="button"
-        onClick={() => navigate('/progress')}
-        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft size={18} /> Progress
-      </button>
+      <BackButton fallback="/progress" label="Progress" />
 
       <header className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Personal Records</h1>
+          <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Personal records</h1>
           <p className="mt-1 text-sm text-muted-foreground tabular-nums">
             {records.length} {records.length === 1 ? 'record' : 'records'} across tracked movements.
           </p>
@@ -61,7 +55,13 @@ export default function PersonalRecords() {
         </Link>
       </header>
 
-      {records.length === 0 ? (
+      {isError && (
+        <DataErrorBanner error={error} onRetry={refetch} className="mt-5" />
+      )}
+
+      {isLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading personal records…" className="mt-5" />
+      ) : records.length === 0 ? (
         <section className="surface mt-5 rounded-3xl p-6 text-center">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-border/70 bg-background/60 p-2 opacity-70">
             <ExerciseVisual visualId="pullup" category="pull" animate={false} className="h-full w-full" />

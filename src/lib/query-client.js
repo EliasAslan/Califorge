@@ -5,10 +5,10 @@ export const queryClientInstance = new QueryClient({
   queryCache: new QueryCache({
     onError: (error, query) => {
       const key = query.queryKey?.[0];
-      if (key === 'sessions' || key === 'customWorkouts') {
+      if (key === 'sessions' || key === 'customWorkouts' || key === 'bodyweightEntries') {
         toast({
           title: 'Could not load local training data',
-          description: error?.message || 'Check browser storage permissions and reload APEX.',
+          description: error?.message || 'Check browser storage permissions and reload Califorge.',
           variant: 'destructive',
         });
       }

@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import useDialogFocusTrap from '@/hooks/useDialogFocusTrap';
 
 // Accessible in-app confirmation sheet (bottom sheet on mobile, centered dialog on desktop).
-// Replaces native window.confirm dialogs across APEX so destructive and reset actions
+// Replaces native window.confirm dialogs across Califorge so destructive and reset actions
 // remain calm, theme-consistent, keyboard-accessible, and reliable inside PWAs/iframes.
 export default function ConfirmSheet({
   open,
@@ -17,7 +18,10 @@ export default function ConfirmSheet({
 }) {
   const titleId = useId();
   const descId = useId();
+  const dialogRef = useRef(null);
   const cancelRef = useRef(null);
+
+  useDialogFocusTrap(open, dialogRef, cancelRef);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -27,11 +31,7 @@ export default function ConfirmSheet({
       if (event.key === 'Escape' && !busy) onCancel?.();
     };
     window.addEventListener('keydown', onKeyDown);
-    const frame = requestAnimationFrame(() => {
-      cancelRef.current?.focus();
-    });
     return () => {
-      cancelAnimationFrame(frame);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
@@ -45,6 +45,7 @@ export default function ConfirmSheet({
       onClick={() => { if (!busy) onCancel?.(); }}
     >
       <section
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}

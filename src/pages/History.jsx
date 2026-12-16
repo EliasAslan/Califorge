@@ -4,14 +4,15 @@ import { ChevronRight, StickyNote, Dumbbell, CalendarDays, Home as HomeIcon } fr
 import { categoryColor } from '@/lib/programData';
 import { formatDuration } from '@/lib/trainingLogic';
 import { useSessions } from '@/hooks/useTrainingData';
+import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 export default function History() {
   const navigate = useNavigate();
-  const { data: sessions = [] } = useSessions();
+  const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const [tab, setTab] = useState('workouts');
   const [showIncomplete, setShowIncomplete] = useState(false);
 
-  const completedSets = (s) => s.exercises.reduce((n, e) => n + e.sets.filter((x) => x.completed && !x.skipped).length, 0);
+  const completedSets = (s) => (s.exercises || []).reduce((n, e) => n + (e.sets || []).filter((x) => x.completed && !x.skipped).length, 0);
   const sorted = [...sessions]
     .filter((s) => showIncomplete || completedSets(s) > 0)
     .sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -35,9 +36,9 @@ export default function History() {
     if (s.note?.trim()) {
       comments.push({ id: `${s.id}-w`, sessionId: s.id, date: s.date, workoutName: s.workoutName, workoutCategory: s.workoutCategory, text: s.note.trim(), exerciseName: null });
     }
-    s.exercises.forEach((e) => {
+    (s.exercises || []).forEach((e, idx) => {
       if (e.note?.trim()) {
-        comments.push({ id: `${s.id}-${e.exerciseId}`, sessionId: s.id, date: s.date, workoutName: s.workoutName, workoutCategory: s.workoutCategory, text: e.note.trim(), exerciseName: e.name });
+        comments.push({ id: `${s.id}-${e.exerciseId}-${idx}`, sessionId: s.id, date: s.date, workoutName: s.workoutName, workoutCategory: s.workoutCategory, text: e.note.trim(), exerciseName: e.name });
       }
     });
   });
@@ -55,7 +56,13 @@ export default function History() {
         <TabBtn active={tab === 'comments'} onClick={() => setTab('comments')} icon={StickyNote} label="Comments" count={comments.length} />
       </div>
 
-      {tab === 'workouts' ? (
+      {isError && (
+        <DataErrorBanner error={error} onRetry={refetch} className="mb-4" />
+      )}
+
+      {isLoading && sessions.length === 0 ? (
+        <DataLoadingCard label="Loading workout history…" />
+      ) : tab === 'workouts' ? (
         <div className="space-y-6 animate-stagger">
           {incompleteCount > 0 && (
             <button
@@ -66,7 +73,7 @@ export default function History() {
               <span className="text-muted-foreground">
                 {showIncomplete ? 'Showing' : 'Hiding'} {incompleteCount} incomplete {incompleteCount === 1 ? 'session' : 'sessions'}
               </span>
-              <span className="rounded-full bg-[var(--brand)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-ink)]">
+              <span className="shrink-0 text-xs font-semibold text-foreground">
                 {showIncomplete ? 'Hide' : 'Show'}
               </span>
             </button>
@@ -139,7 +146,7 @@ function TabBtn({ active, onClick, icon: Icon, label, count }) {
 function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, secondaryLabel }) {
   return (
     <div className="surface rounded-[22px] p-6 text-center animate-fade-in-up">
-      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--success)] text-[var(--accent-ink)]">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
         <Icon size={20} strokeWidth={1.9} />
       </div>
       <p className="text-base font-bold tracking-tight">{title}</p>
@@ -164,7 +171,7 @@ function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, 
 
 function SessionRow({ session, onOpen }) {
   const accent = categoryColor(session.workoutCategory);
-  const sets = session.exercises.reduce((n, e) => n + e.sets.filter((x) => x.completed && !x.skipped).length, 0);
+  const sets = (session.exercises || []).reduce((n, e) => n + (e.sets || []).filter((x) => x.completed && !x.skipped).length, 0);
   const secs = session.durationSec != null ? session.durationSec : (session.finishedAt && session.startedAt ? Math.round((session.finishedAt - session.startedAt) / 1000) : null);
   const dur = secs != null ? formatDuration(secs) : null;
   const note = session.note?.trim();
