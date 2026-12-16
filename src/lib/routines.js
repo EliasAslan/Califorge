@@ -274,7 +274,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   if (d.planche && (d.wristPrehab || !d.hspu) && !d.legs) {
     add({
       id: 'wrist_planche_full',
-      name: 'Wrist leans, palm lifts & circles',
+      name: 'Wrist rocks & circles',
       detail: '60s',
       phase: 'prep',
       durationSec: 60,
@@ -284,17 +284,17 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.handstand && !d.legs && !d.pull) {
     add({
       id: 'wrist_handstand',
-      name: 'Wrist rocks & fingertip pulses',
+      name: 'Wrist rocks & finger presses',
       detail: '60s',
       phase: 'prep',
       durationSec: 60,
       target: 'Handstand & push',
-      cue: 'Quadruped rocks forward and side-to-side, then press fingertips firmly into the floor to wake up balance brakes.',
+      cue: 'On hands and knees, rock forward and side-to-side, then press your fingertips firmly into the floor.',
     });
   } else if (d.doorGripPull && !d.push && !d.legs) {
     add({
       id: 'finger_forearm_door',
-      name: 'Finger flicks, wrist circles & forearm prep',
+      name: 'Finger flicks & wrist circles',
       detail: '45s',
       phase: 'prep',
       durationSec: 45,
@@ -304,7 +304,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.muscleup) {
     add({
       id: 'wrist_false_grip',
-      name: 'Wrist rolls & false-grip forearm prep',
+      name: 'Wrist & forearm warm-up',
       detail: '45s',
       phase: 'prep',
       durationSec: 45,
@@ -314,18 +314,18 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.pull && !d.push && !d.legs) {
     add({
       id: 'elbow_forearm_pull',
-      name: 'Wrist circles & elbow flexion rolls',
+      name: 'Wrist & elbow circles',
       detail: '45s',
       phase: 'prep',
       durationSec: 45,
       target: 'Elbows & grip',
-      cue: 'Smooth full-range elbow and wrist circles to warm medial elbows and forearms ahead of pulling.',
+      cue: 'Smooth full-range elbow and wrist circles to warm your inner elbows and forearms before pulling.',
     });
   } else if (d.push && d.pull && !d.legs) {
     if (d.ringsPush && d.chinup) {
       add({
         id: 'wrist_elbow_rto',
-        name: 'Wrist leans & biceps tendon openers',
+        name: 'Wrist rocks & arm stretches',
         detail: '60s',
         phase: 'prep',
         durationSec: 60,
@@ -335,7 +335,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else {
       add({
         id: 'wrist_shoulder_cars',
-        name: 'Wrist leans & shoulder CARs',
+        name: 'Wrist rocks & slow arm circles',
         detail: '60s',
         phase: 'prep',
         durationSec: 60,
@@ -347,7 +347,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.wristLoad) {
       add({
         id: 'wrist_quick_legs',
-        name: 'Wrist rocks & fingertip pulses',
+        name: 'Wrist rocks & finger presses',
         detail: '45s',
         phase: 'prep',
         durationSec: 45,
@@ -358,7 +358,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.pistol) {
       add({
         id: 'ankle_pistol',
-        name: gear.wall ? 'Knee-to-wall ankle dorsiflexion rocks' : 'Half-kneeling ankle rocks',
+        name: gear.wall ? 'Knee-to-wall ankle stretches' : 'Kneeling ankle stretches',
         detail: '10 / side',
         phase: 'prep',
         target: 'Pistol depth',
@@ -367,16 +367,16 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else if (d.seatedCalf || d.calves) {
       add({
         id: 'ankle_calf_pumps',
-        name: d.seatedCalf ? 'Ankle rocks & bent-knee calf pumps' : 'Ankle dorsiflexion & calf pumps',
+        name: 'Ankle stretches & calf raises',
         detail: '10 / side',
         phase: 'prep',
         target: 'Ankles & calves',
-        cue: 'Alternate controlled knee-over-toe rocks and smooth heel lifts to warm the Achilles and soleus.',
+        cue: 'Alternate smooth knee-over-toe stretches and heel lifts to warm your ankles and lower calves.',
       });
     } else {
       add({
         id: 'ankle_squat',
-        name: 'Ankle dorsiflexion rocks',
+        name: 'Ankle stretches',
         detail: '8 / side',
         phase: 'prep',
         target: 'Ankle range',
@@ -386,7 +386,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.wristLoad) {
     add({
       id: 'wrist_general',
-      name: 'Wrist rocks & palm lifts',
+      name: 'Wrist rocks & lifts',
       detail: '60s',
       phase: 'prep',
       durationSec: 60,
@@ -396,11 +396,11 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else {
     add({
       id: 'spinal_cat_cow',
-      name: 'Cat-cow spinal waves',
+      name: 'Cat-cow stretches',
       detail: '8 reps',
       phase: 'prep',
       target: 'Spine & breath',
-      cue: 'Move vertebra by vertebra between arched and hollow positions with steady nasal breathing.',
+      cue: 'Slowly arch and round your back on hands and knees with steady breathing.',
     });
   }
 
@@ -409,7 +409,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     add(gear.bands || gear.towel
       ? {
           id: 'band_overhead_dislocates',
-          name: gear.bands ? 'Band shoulder dislocates' : 'Towel shoulder dislocates',
+          name: gear.bands ? 'Band arm pass-throughs' : 'Towel arm pass-throughs',
           detail: '12 reps',
           phase: 'mobility',
           target: 'Overhead stack',
@@ -418,7 +418,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       : gear.wall
         ? {
             id: 'wall_overhead_slides',
-            name: 'Wall overhead slides',
+            name: 'Wall arm slides',
             detail: '10 reps',
             phase: 'mobility',
             target: 'Overhead stack',
@@ -426,7 +426,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
           }
         : {
             id: 'shoulder_cars_overhead',
-            name: 'Controlled shoulder circles (CARs)',
+            name: 'Slow full arm circles',
             detail: '6 / side',
             phase: 'mobility',
             target: 'Overhead stack',
@@ -437,7 +437,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       add(gear.bands || gear.towel
         ? {
             id: 'band_chest_openers',
-            name: gear.bands ? 'Band shoulder dislocates' : 'Towel shoulder dislocates',
+            name: gear.bands ? 'Band arm pass-throughs' : 'Towel arm pass-throughs',
             detail: '10 reps',
             phase: 'mobility',
             target: 'Dips & deficit ROM',
@@ -445,7 +445,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
           }
         : {
             id: 'thread_needle_upper_b',
-            name: 'Thread-the-needle thoracic openers',
+            name: 'Hands-and-knees back twists',
             detail: '6 / side',
             phase: 'mobility',
             target: 'Shoulders & T-spine',
@@ -455,7 +455,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       add(gear.bands || gear.towel
         ? {
             id: 'band_dislocates_thoracic',
-            name: gear.bands ? 'Band shoulder dislocates' : 'Towel shoulder dislocates',
+            name: gear.bands ? 'Band arm pass-throughs' : 'Towel arm pass-throughs',
             detail: '10 reps',
             phase: 'mobility',
             target: 'Push & pull range',
@@ -463,7 +463,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
           }
         : {
             id: 'thread_needle_mobility',
-            name: 'Thread-the-needle thoracic rotations',
+            name: 'Hands-and-knees back twists',
             detail: '6 / side',
             phase: 'mobility',
             target: 'Upper-back rotation',
@@ -475,7 +475,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       add(gear.bar
         ? {
             id: 'active_hang_thoracic',
-            name: 'Passive-to-active bar hang',
+            name: 'Dead hang to active hang',
             detail: '30s',
             phase: 'mobility',
             durationSec: 30,
@@ -485,7 +485,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         : gear.rings
           ? {
               id: 'ring_lat_stretch',
-              name: 'Ring overhead lat opener',
+              name: 'Ring lat stretch',
               detail: '30s',
               phase: 'mobility',
               durationSec: 30,
@@ -494,7 +494,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
             }
           : {
               id: 'childs_pose_lat_reach',
-              name: 'Kneeling overhead lat opener',
+              name: "Child's pose lat stretch",
               detail: '30s',
               phase: 'mobility',
               durationSec: 30,
@@ -505,16 +505,16 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       add(gear.bar
         ? {
             id: 'dead_hang_mobility',
-            name: 'Relaxed-to-active bar hang',
+            name: 'Dead hang to active hang',
             detail: '30s',
             phase: 'mobility',
             durationSec: 30,
             target: 'Grip & lats',
-            cue: 'Decompress shoulders briefly, then pack scapulae down with a firm grip.',
+            cue: 'Relax into a dead hang for a few seconds, then pull your shoulder blades down with a firm grip.',
           }
         : {
             id: 'thoracic_openers_pull',
-            name: 'Thread-the-needle thoracic rotations',
+            name: 'Hands-and-knees back twists',
             detail: '6 / side',
             phase: 'mobility',
             target: 'Upper back',
@@ -525,26 +525,26 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.hinge && !d.pistol) {
       add({
         id: 'hamstring_sweeps_hips',
-        name: 'Active hamstring sweeps & 90/90 hips',
+        name: 'Hamstring sweeps & hip twists',
         detail: '6 / side',
         phase: 'mobility',
         target: 'RDL & posterior chain',
-        cue: 'Plant front heel with a flat spine and sweep hands past the toes, then open into smooth 90/90 hip switches.',
+        cue: 'Plant your front heel with a flat back and sweep hands past your toes, then sit and twist knees side-to-side.',
       });
     } else if (d.pistol) {
       add({
         id: 'hip_9090_squat_pry',
-        name: '90/90 hip switches & deep squat pry',
+        name: 'Seated hip twists & deep squat hold',
         detail: '60s',
         phase: 'mobility',
         durationSec: 60,
         target: 'Deep hip range',
-        cue: 'Flow smoothly through seated 90/90 transitions, then sit in a deep squat pressing knees gently outward with elbows.',
+        cue: 'Sit with knees bent and twist side-to-side, then drop into a deep squat pressing knees gently outward with your elbows.',
       });
     } else {
       add({
         id: 'worlds_greatest_lunge',
-        name: "World's greatest lunge & hip twist",
+        name: 'Deep lunge with chest twist',
         detail: '4 / side',
         phase: 'mobility',
         target: 'Hips & split squats',
@@ -555,7 +555,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     add(gear.bands
       ? {
           id: 'band_shoulder_dislocates',
-          name: 'Band shoulder dislocates',
+          name: 'Band arm pass-throughs',
           detail: '12 reps',
           phase: 'mobility',
           target: 'Shoulder range',
@@ -563,7 +563,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         }
       : {
           id: 'shoulder_cars_push',
-          name: 'Controlled shoulder circles (CARs)',
+          name: 'Slow full arm circles',
           detail: '6 / side',
           phase: 'mobility',
           target: 'Shoulder capsule',
@@ -576,7 +576,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.ringsPush && gear.rings) {
       add({
         id: 'ring_support_activation',
-        name: 'Ring support depression holds',
+        name: 'Ring support hold (shoulders down)',
         detail: '2 × 15s',
         phase: 'activate',
         durationSec: 30,
@@ -586,17 +586,17 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else {
       add({
         id: 'scap_pushup_upper',
-        name: 'Scapular push-ups',
+        name: 'Shoulder-blade push-ups',
         detail: '8 reps',
         phase: 'activate',
         target: 'Pressing stability',
-        cue: 'High plank with locked elbows—retract shoulder blades smoothly, then push tall through the floor.',
+        cue: 'In a plank with straight arms, pinch your shoulder blades together, then push the floor away tall.',
       });
     }
     if (d.chinup && gear.bar) {
       add({
         id: 'scap_chinup_hangs',
-        name: 'Scapular chin-up hangs',
+        name: 'Underhand hang shoulder shrugs',
         detail: '8 reps',
         phase: 'activate',
         target: 'Underhand lats',
@@ -605,7 +605,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else if (gear.bar) {
       add({
         id: 'scap_pullup_upper',
-        name: 'Scapular pull-ups',
+        name: 'Hanging shoulder shrugs',
         detail: '8 reps',
         phase: 'activate',
         target: 'Pulling stability',
@@ -614,7 +614,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else {
       add({
         id: 'prone_w_upper',
-        name: 'Prone W scapular squeezes',
+        name: 'Floor W shoulder squeezes',
         detail: '10 reps',
         phase: 'activate',
         target: 'Upper back',
@@ -624,28 +624,28 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.push && !d.legs && !compact) {
     add({
       id: 'scap_pushup_protract',
-      name: 'Scapular push-ups + protraction hold',
+      name: 'Shoulder-blade push-ups',
       detail: '10 reps',
       phase: 'activate',
       target: d.planche ? 'Planche protraction' : 'Serratus & press',
-      cue: 'Locked elbows, sink shoulder blades together then push maximally tall and pause 2s at the top.',
+      cue: 'Straight arms in a plank—let your shoulder blades pinch together, then push the floor away and pause 2s.',
     });
     if (d.straightArmPlanche && d.hspu) {
       add({
         id: 'planche_lean_pulses',
-        name: 'Straight-arm planche lean pulses',
+        name: 'Straight-arm lean holds',
         detail: '5 × 3s',
         phase: 'activate',
         durationSec: 25,
         target: 'Planche & tendons',
-        cue: 'Protract hard, lock elbows straight, and lean shoulders gently past wrists for crisp 3-second holds.',
+        cue: 'Push the floor away with straight arms and lean your shoulders gently past your wrists for crisp 3-second holds.',
       });
     }
   } else if (d.pull && !d.legs) {
     if (gear.bar) {
       add({
         id: 'scap_pullups',
-        name: 'Scapular pull-ups',
+        name: 'Hanging shoulder shrugs',
         detail: '10 reps',
         phase: 'activate',
         target: 'Lat & scapular drive',
@@ -654,7 +654,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else {
       add({
         id: 'prone_lat_slides',
-        name: 'Prone straight-arm lat slides',
+        name: 'Floor lat pulls',
         detail: '10 reps',
         phase: 'activate',
         target: 'Lats & upper back',
@@ -666,7 +666,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         add(gear.bands
           ? {
               id: 'band_external_rotation',
-              name: 'Band external-rotation pull-aparts',
+              name: 'Band shoulder rotations',
               detail: '12 reps',
               phase: 'activate',
               target: 'Rotator cuff',
@@ -674,7 +674,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
             }
           : {
               id: 'prone_w_rotator',
-              name: 'Prone W external rotations',
+              name: 'Floor W arm lifts',
               detail: '10 reps',
               phase: 'activate',
               target: 'Rotator cuff',
@@ -692,7 +692,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
             }
           : {
               id: 'prone_t_raises',
-              name: 'Prone T rear-delt raises',
+              name: 'Floor T arm lifts',
               detail: '12 reps',
               phase: 'activate',
               target: 'Rear delts & mid-back',
@@ -723,7 +723,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.floorCore || d.handstand) {
       add({
         id: 'dead_bug_hollow',
-        name: 'Dead bugs & hollow tension checks',
+        name: 'Dead bugs',
         detail: '6 / side',
         phase: 'activate',
         target: 'Hollow line & core',
@@ -733,7 +733,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.lsit && !compact) {
       add({
         id: 'pike_compression_pulses',
-        name: 'Seated pike compression pulses',
+        name: 'Seated straight-leg lifts',
         detail: '10 reps',
         phase: 'activate',
         target: 'L-sit compression',
@@ -743,12 +743,12 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       add(gear.bar
         ? {
             id: 'active_hang_tucks',
-            name: 'Active hang & pelvic tucks',
+            name: 'Bar hang with hip tucks',
             detail: '20s',
             phase: 'activate',
             durationSec: 20,
             target: 'Hanging core',
-            cue: 'Hang with packed shoulders and practice smooth posterior pelvic tilts without swinging.',
+            cue: 'Hang with shoulders pulled down and gently tuck your hips forward without swinging.',
           }
         : {
             id: 'dead_bug_core',
@@ -763,7 +763,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.lsit) {
       add({
         id: 'pike_compression_core',
-        name: 'Seated pike compression pulses',
+        name: 'Seated straight-leg lifts',
         detail: '10 reps',
         phase: 'activate',
         target: 'L-sit compression',
@@ -784,7 +784,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   if (d.handstand && d.hspu) {
     add({
       id: 'primer_hs_hspu',
-      name: gear.wall ? 'Wall line check & pike press reps' : 'Hollow line check & pike press reps',
+      name: gear.wall ? 'Wall handstand hold & pike push-ups' : 'Hollow hold & pike push-ups',
       detail: '20s + 5 reps',
       phase: 'primer',
       durationSec: 20,
@@ -796,18 +796,18 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.ringsPush && gear.rings && !compact) {
       add({
         id: 'primer_ring_support',
-        name: 'Light ring support hold (RTO)',
+        name: 'Ring support hold (palms out)',
         detail: '20s',
         phase: 'primer',
         durationSec: 20,
         target: 'Ring dips',
-        cue: 'Depress shoulders away from ears and turn the rings out smoothly before loaded dip sets.',
+        cue: 'Push shoulders down away from your ears and turn the rings outward before dip sets.',
       });
     }
   } else if (d.handstand && !d.planche && !d.legs) {
     add({
       id: 'primer_hs_line',
-      name: gear.wall ? 'Chest-to-wall line check & toe pulls' : 'Tuck kick-up & finger-save checks',
+      name: gear.wall ? 'Chest-to-wall handstand hold' : 'Easy kick-ups to balance',
       detail: '30s',
       phase: 'primer',
       durationSec: 30,
@@ -819,7 +819,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.planche && !d.legs) {
     add({
       id: 'primer_planche_rockers',
-      name: 'Easy planche lean rockers',
+      name: 'Forward lean rocks',
       detail: '6 reps',
       phase: 'primer',
       target: 'Planche & PPPU',
@@ -837,18 +837,18 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
           }
         : {
             id: 'primer_tempo_pushup',
-            name: 'Tempo bodyweight push-ups',
+            name: 'Slow push-ups',
             detail: '6 reps',
             phase: 'primer',
             target: 'Pressing groove',
-            cue: 'Smooth 2-second lowering with elbows close and full scapular protraction at lockout.',
+            cue: 'Lower for 2 seconds with elbows close and push tall at the top.',
           });
     }
   } else if (d.muscleup) {
     add(gear.bar || gear.rings
       ? {
           id: 'primer_fl_pressdowns',
-          name: 'Tuck lever straight-arm pulses',
+          name: 'Tuck lever straight-arm pulls',
           detail: '5 reps',
           phase: 'primer',
           target: 'Front lever',
@@ -856,7 +856,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         }
       : {
           id: 'primer_prone_lever',
-          name: 'Hollow-to-lat floor brace',
+          name: 'Hollow body floor hold',
           detail: '20s',
           phase: 'primer',
           durationSec: 20,
@@ -867,7 +867,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
       add(gear.bar
         ? {
             id: 'primer_explosive_pull',
-            name: 'Explosive chest-to-bar pull primers',
+            name: 'Fast chest-to-bar pulls',
             detail: '3 × 2 reps',
             phase: 'primer',
             target: 'Muscle-up speed',
@@ -876,7 +876,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         : gear.rings
           ? {
               id: 'primer_speed_ring_row',
-              name: 'Crisp high ring rows',
+              name: 'Fast high ring rows',
               detail: '6 reps',
               phase: 'primer',
               target: 'Pulling speed',
@@ -888,7 +888,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     add(gear.bar
       ? {
           id: 'primer_bw_pullup_ramp',
-          name: 'Bodyweight pull-up ramp-up',
+          name: 'Easy bodyweight pull-ups',
           detail: '5 easy reps',
           phase: 'primer',
           target: 'Weighted pull-ups',
@@ -896,7 +896,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         }
       : {
           id: 'primer_easy_row_ramp',
-          name: 'Easy incline row ramp-up',
+          name: 'Easy incline rows',
           detail: '6 reps',
           phase: 'primer',
           target: 'Pulling pattern',
@@ -906,7 +906,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     add(gear.bar || gear.rings
       ? {
           id: 'primer_tuck_fl_check',
-          name: 'Light tuck front lever checks',
+          name: 'Short tuck front lever holds',
           detail: '3 × 4s',
           phase: 'primer',
           durationSec: 20,
@@ -915,7 +915,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
         }
       : {
           id: 'primer_prone_lat_check',
-          name: 'Prone lat hold check',
+          name: 'Floor lat squeeze hold',
           detail: '20s',
           phase: 'primer',
           durationSec: 20,
@@ -926,7 +926,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.chinup && gear.bar) {
       add({
         id: 'primer_push_chin_ramp',
-        name: 'Tempo push-ups & easy chin-ups',
+        name: 'Slow push-ups & easy chin-ups',
         detail: '6 + 3 reps',
         phase: 'primer',
         target: 'Dips & chin-ups',
@@ -935,7 +935,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else {
       add({
         id: 'primer_upper_pair',
-        name: gear.rings || gear.bar ? 'Bodyweight push-ups & easy rows' : 'Tempo push-ups & prone W squeezes',
+        name: gear.rings || gear.bar ? 'Easy push-ups & rows' : 'Slow push-ups & floor W squeezes',
         detail: '6 + 6 reps',
         phase: 'primer',
         target: 'Upper ramp-up',
@@ -946,7 +946,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     if (d.hinge && !d.pistol) {
       add({
         id: 'primer_hinge_stepup',
-        name: 'Bodyweight hip hinges & low step-ups',
+        name: 'Bodyweight hip hinges & step-ups',
         detail: '8 reps',
         phase: 'primer',
         target: 'RDL & step-ups',
@@ -955,7 +955,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else if (d.pistol) {
       add({
         id: 'primer_split_pistol',
-        name: 'Assisted split & tempo squat reps',
+        name: 'Easy split squats & slow squats',
         detail: '8 reps',
         phase: 'primer',
         target: 'Split & pistol squats',
@@ -964,7 +964,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
     } else {
       add({
         id: 'primer_tempo_squat_ramp',
-        name: 'Bodyweight split & tempo squat ramp',
+        name: 'Slow bodyweight squats',
         detail: '8 reps',
         phase: 'primer',
         target: d.weightedLower ? 'Loaded squats' : 'Squat depth',
@@ -974,7 +974,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.push) {
     add({
       id: 'primer_push_ramp',
-      name: d.hspu ? 'Easy pike push-up reps' : 'Tempo bodyweight push-ups',
+      name: d.hspu ? 'Easy pike push-ups' : 'Slow push-ups',
       detail: '6 reps',
       phase: 'primer',
       target: 'Pressing ramp-up',
@@ -989,7 +989,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
           ? 'Easy bodyweight pull-ups'
           : gear.rings
             ? 'Incline ring rows'
-            : 'Scapular retraction holds',
+            : 'Floor shoulder-blade squeezes',
       detail: d.doorGripPull ? '6 easy reps' : gear.bar ? '4 easy reps' : gear.rings ? '6 reps' : '20s',
       phase: 'primer',
       durationSec: !d.doorGripPull && !gear.bar && !gear.rings ? 20 : undefined,
@@ -999,7 +999,7 @@ export function getWarmupPlan(exercisesOrIds, options = {}) {
   } else if (d.core) {
     add({
       id: 'primer_hollow_brace',
-      name: d.lsit ? 'Tuck support lift-offs' : 'Hollow body brace check',
+      name: d.lsit ? 'Floor tuck lift-offs' : 'Hollow body hold',
       detail: '20s',
       phase: 'primer',
       durationSec: 20,

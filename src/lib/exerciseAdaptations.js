@@ -124,7 +124,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Hands planted on a stable chair edge, chest tall, lower only through a comfortable shoulder range.',
   },
   bodyweight_pullup: {
-    id: 'bodyweight_pullup', name: 'Pull-ups', variation: 'Bodyweight · Pronated Bar',
+    id: 'bodyweight_pullup', name: 'Pull-ups', variation: 'Bodyweight · Overhand bar',
     visualId: 'pullup', category: 'pull', type: 'reps',
     sets: 3, targetReps: [6, 10], restSec: 150, rir: '2',
     equipment: ['Pull-up bar'], muscles: ['Lats', 'Biceps', 'Forearms'],
@@ -156,7 +156,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Press down smoothly with the opposite hand throughout the full curl range.',
   },
   prone_lat_hold: {
-    id: 'prone_lat_hold', name: 'Prone Lat Hold', variation: 'Floor Pull Fallback',
+    id: 'prone_lat_hold', name: 'Floor Lat Squeeze Hold', variation: 'Face-down · Floor',
     visualId: 'prone_lat_hold', category: 'pull', type: 'hold',
     sets: 3, targetSec: [15, 25], restSec: 60, rpe: '7',
     equipment: ['Floor'], muscles: ['Lats', 'Upper back', 'Rear delts', 'Core'],
@@ -164,7 +164,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Lie face down, lift the chest slightly, and pull elbows firmly down toward your ribs.',
   },
   prone_w_raise: {
-    id: 'prone_w_raise', name: 'Prone W Raises', variation: 'Floor Upper Back',
+    id: 'prone_w_raise', name: 'Floor W Arm Lifts', variation: 'Face-down · Upper back',
     visualId: 'prone_w_raise', category: 'pull', type: 'reps',
     sets: 2, targetReps: [10, 15], restSec: 60, rir: '2',
     equipment: ['Floor'], muscles: ['Rear delts', 'Rhomboids', 'Lower traps'],
@@ -180,7 +180,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Long balanced split stance with both feet on the floor. Lower rear knee with control.',
   },
   tempo_squat: {
-    id: 'tempo_squat', name: 'Tempo Bodyweight Squats', variation: '3s Eccentric · Floor',
+    id: 'tempo_squat', name: 'Slow Bodyweight Squats', variation: '3s lowering · Floor',
     visualId: 'squat', category: 'legs', type: 'reps',
     sets: 3, targetReps: [12, 18], restSec: 90, rir: '2',
     equipment: ['Floor'], muscles: ['Quads', 'Glutes', 'Hamstrings', 'Core'],
@@ -196,7 +196,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Soft standing knee, extend rear leg back in one straight line while keeping hips square.',
   },
   single_leg_bridge: {
-    id: 'single_leg_bridge', name: 'Single-Leg Glute Bridges', variation: 'Supine · Floor',
+    id: 'single_leg_bridge', name: 'Single-Leg Glute Bridges', variation: 'On back · Floor',
     visualId: 'glute_bridge', category: 'legs', type: 'reps',
     sets: 3, targetReps: [10, 15], perSide: true, restSec: 60, rir: '2',
     equipment: ['Floor'], muscles: ['Glutes', 'Hamstrings'],
@@ -212,7 +212,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Keep knees locked straight and curl the pelvis up with zero swinging.',
   },
   reverse_crunch: {
-    id: 'reverse_crunch', name: 'Reverse Crunches', variation: 'Supine · Floor',
+    id: 'reverse_crunch', name: 'Reverse Crunches', variation: 'On back · Floor',
     visualId: 'reverse_crunch', category: 'core', type: 'reps',
     sets: 3, targetReps: [10, 15], restSec: 60, rir: '2',
     equipment: ['Floor'], muscles: ['Core', 'Hip flexors'],
@@ -220,7 +220,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Curl hips off the floor using the abs rather than momentum.',
   },
   dead_bug: {
-    id: 'dead_bug', name: 'Dead Bugs', variation: 'Supine Anti-Extension · Floor',
+    id: 'dead_bug', name: 'Dead Bugs', variation: 'On back · Core control',
     visualId: 'dead_bug', category: 'core', type: 'reps',
     sets: 3, targetReps: [8, 12], perSide: true, restSec: 45, rir: '2',
     equipment: ['Floor'], muscles: ['Core', 'Hip flexors'],
@@ -228,7 +228,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Press lower back firmly into the floor as opposite arm and leg extend smoothly.',
   },
   high_plank: {
-    id: 'high_plank', name: 'High Plank Support', variation: 'Hollow Protracted · Floor',
+    id: 'high_plank', name: 'High Plank Hold', variation: 'Straight-arm plank · Floor',
     visualId: 'high_plank', category: 'core', type: 'hold',
     sets: 3, targetSec: [20, 40], restSec: 45, rpe: '7',
     equipment: ['Floor'], muscles: ['Shoulders', 'Core', 'Triceps'],
@@ -244,7 +244,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Stand tall with back against wall and slide forearms smoothly overhead from W to Y.',
   },
   prone_ytw: {
-    id: 'prone_ytw', name: 'Prone Y-T-W Raises', variation: 'Scapular Control · Floor',
+    id: 'prone_ytw', name: 'Floor Y-T-W Arm Lifts', variation: 'Face-down · Shoulders',
     visualId: 'prone_ytw', category: 'prehab', type: 'reps',
     sets: 2, targetReps: [8, 12], restSec: 45, rir: '3',
     equipment: ['Floor'], muscles: ['Rear delts', 'Rotator cuff', 'Lower traps'],
@@ -277,7 +277,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Loop a sturdy towel around the handle or grip both sides of the frame. Keep body rigid and squeeze shoulder blades at the top.',
   },
   scap_pullup: {
-    id: 'scap_pullup', name: 'Scapular Pull-Ups', variation: 'Straight-Arm Depression · Bar',
+    id: 'scap_pullup', name: 'Hanging Shoulder Shrugs', variation: 'Straight arms · Bar',
     visualId: 'scap_pullup', category: 'pull', type: 'reps',
     sets: 3, targetReps: [10, 15], restSec: 75, rir: '2',
     equipment: ['Pull-up bar'], muscles: ['Lower traps', 'Lats', 'Rhomboids'],
@@ -311,7 +311,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'High hips in an inverted V, lower crown of head forward of hands into a tripod, and press tall.',
   },
   archer_pushup: {
-    id: 'archer_pushup', name: 'Archer Push-Ups', variation: 'Unilateral Bias · Floor',
+    id: 'archer_pushup', name: 'Archer Push-Ups', variation: 'Side-to-side · Floor',
     visualId: 'archer_pushup', category: 'push', type: 'reps',
     sets: 3, targetReps: [5, 8], perSide: true, restSec: 120, rir: '2',
     equipment: ['Floor'], muscles: ['Chest', 'Shoulders', 'Triceps', 'Core'],
@@ -319,7 +319,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Wide hand stance; lower smoothly toward the working hand while keeping the assisting arm locked straight.',
   },
   cossack_squat: {
-    id: 'cossack_squat', name: 'Cossack Squats', variation: 'Lateral Single-Leg · Floor',
+    id: 'cossack_squat', name: 'Cossack Squats', variation: 'Side-to-side squat · Floor',
     visualId: 'cossack_squat', category: 'legs', type: 'reps',
     sets: 3, targetReps: [6, 10], perSide: true, restSec: 90, rir: '2',
     equipment: ['Floor'], muscles: ['Quads', 'Adductors', 'Glutes', 'Ankles'],
@@ -327,7 +327,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Wide stance; sink hips low over one flat heel while the opposite leg stays straight with toes pointing up.',
   },
   nordic_curl: {
-    id: 'nordic_curl', name: 'Nordic Hamstring Eccentrics', variation: 'Anchored Lowering · Floor',
+    id: 'nordic_curl', name: 'Nordic Hamstring Lowers', variation: 'Slow lowering · Floor',
     visualId: 'nordic_curl', category: 'legs', type: 'reps',
     sets: 3, targetReps: [4, 8], restSec: 150, rir: '1–2',
     equipment: ['Floor'], muscles: ['Hamstrings', 'Glutes', 'Calves'],
@@ -351,7 +351,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Keep lower back glued to the floor and rock smoothly as one rigid curve without swinging limbs.',
   },
   shoulder_dislocates: {
-    id: 'shoulder_dislocates', name: 'Shoulder Dislocates', variation: 'Overhead Range · Band / Towel',
+    id: 'shoulder_dislocates', name: 'Arm Pass-Throughs', variation: 'Band or towel',
     visualId: 'shoulder_dislocates', category: 'prehab', type: 'reps',
     sets: 2, targetReps: [12, 15], restSec: 45, rir: '3',
     equipment: ['Resistance band', 'Towel'], muscles: ['Shoulders', 'Chest', 'Upper back'],
@@ -359,7 +359,7 @@ export const ADDITIONAL_EXERCISES = {
     notes: 'Keep elbows straight and ribs down as you arc the band or towel smoothly overhead and behind your back.',
   },
   thoracic_opener: {
-    id: 'thoracic_opener', name: 'Thoracic Openers', variation: 'T-Spine Rotation · Floor',
+    id: 'thoracic_opener', name: 'Upper-Back Twists', variation: 'Hands & knees · Floor',
     visualId: 'thoracic_opener', category: 'prehab', type: 'reps',
     sets: 2, targetReps: [8, 10], perSide: true, restSec: 45, rir: '3',
     equipment: ['Floor'], muscles: ['Thoracic spine', 'Shoulders', 'Lats'],

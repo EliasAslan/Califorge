@@ -205,7 +205,7 @@ export const EXERCISES = {
     notes: 'Feet elevated on a box or bench, hips stacked high, lower head forward of hands into a tripod.',
   }),
   hspu_wall_back: E({
-    id: 'hspu_wall_back', name: 'Back-to-Wall HSPU', variation: 'HSPU · Tier 2',
+    id: 'hspu_wall_back', name: 'Back-to-Wall Handstand Push-up', variation: 'Handstand Push-up · Tier 2',
     visualId: 'hspu_wall_back', category: 'push', type: 'reps',
     sets: 4, targetReps: [3, 8], restSec: 180, rir: '1–2',
     progressionGroup: 'hspu', progressionOrder: 2,
@@ -214,7 +214,7 @@ export const EXERCISES = {
     notes: 'Heels lightly on the wall, lower under control to a light head touch, and press strictly to lockout.',
   }),
   hspu_wall_chest: E({
-    id: 'hspu_wall_chest', name: 'Chest-to-Wall HSPU', variation: 'HSPU · Tier 3',
+    id: 'hspu_wall_chest', name: 'Chest-to-Wall Handstand Push-up', variation: 'Handstand Push-up · Tier 3',
     visualId: 'hspu_wall_chest', category: 'push', type: 'reps',
     sets: 4, targetReps: [2, 6], restSec: 180, rir: '1–2',
     progressionGroup: 'hspu', progressionOrder: 3,
@@ -223,7 +223,7 @@ export const EXERCISES = {
     notes: 'Maintain a tight hollow line facing the wall with elbows tracking forward rather than flaring wide.',
   }),
   hspu_freestanding: E({
-    id: 'hspu_freestanding', name: 'Freestanding HSPU', variation: 'HSPU · Tier 4',
+    id: 'hspu_freestanding', name: 'Freestanding Handstand Push-up', variation: 'Handstand Push-up · Tier 4',
     visualId: 'hspu_freestanding', category: 'push', type: 'reps',
     sets: 4, targetReps: [1, 5], restSec: 210, rir: '1–2',
     progressionGroup: 'hspu', progressionOrder: 4,
@@ -234,7 +234,7 @@ export const EXERCISES = {
 
   // ── Push · Rings & Horizontal Pressing ──
   ring_dips: E({
-    id: 'ring_dips', name: 'Ring Dips', variation: 'Rings · RTO Lockout',
+    id: 'ring_dips', name: 'Ring Dips', variation: 'Rings · Palms out at top',
     visualId: 'ringdip', category: 'push', type: 'reps',
     sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
     equipment: ['Rings'], muscles: ['Triceps', 'Chest', 'Shoulders'],
@@ -242,7 +242,7 @@ export const EXERCISES = {
     notes: 'Keep rings close to the torso on the descent and turn rings out cleanly at the top.',
   }),
   ring_support_hold: E({
-    id: 'ring_support_hold', name: 'Ring Support Hold', variation: 'Rings · RTO',
+    id: 'ring_support_hold', name: 'Ring Support Hold', variation: 'Rings · Palms turned out',
     visualId: 'ringsupport', category: 'push', type: 'hold',
     sets: 3, targetSec: [20, 40], restSec: 90, rpe: '7',
     equipment: ['Rings'], muscles: ['Shoulders', 'Triceps', 'Chest', 'Biceps'],
@@ -250,7 +250,7 @@ export const EXERCISES = {
     notes: 'Lock elbows straight, depress shoulders away from ears, and turn rings out steadily.',
   }),
   deficit_pushup: E({
-    id: 'deficit_pushup', name: 'Deep Parallette Push-ups', variation: 'Parallettes · Full ROM',
+    id: 'deficit_pushup', name: 'Deep Parallette Push-ups', variation: 'Parallettes · Deep range',
     visualId: 'deficitpushup', category: 'push', type: 'reps',
     sets: 3, targetReps: [8, 12], restSec: 120, rir: '2',
     equipment: ['Parallettes'], muscles: ['Chest', 'Shoulders', 'Triceps'],
@@ -347,7 +347,7 @@ export const EXERCISES = {
     notes: 'Full dead-hang start, drive elbows down to bring chest toward the bar. Log added load.',
   }),
   chinup: E({
-    id: 'chinup', name: 'Chin-ups', variation: 'Supinated · Bar',
+    id: 'chinup', name: 'Chin-ups', variation: 'Underhand grip · Bar',
     visualId: 'chinup', category: 'pull', type: 'weighted',
     sets: 3, targetReps: [6, 10], restSec: 120, rir: '2',
     equipment: ['Pull-up bar', 'Backpack (optional)'], muscles: ['Lats', 'Biceps', 'Forearms'],
@@ -469,7 +469,7 @@ export const EXERCISES = {
     notes: 'Pause at the deep bottom stretch, then drive high onto the ball of the foot.',
   }),
   seated_calf_raise: E({
-    id: 'seated_calf_raise', name: 'Seated Bent-Knee Calf Raises', variation: 'Seated · Soleus',
+    id: 'seated_calf_raise', name: 'Seated Bent-Knee Calf Raises', variation: 'Seated · Lower calf',
     visualId: 'bent_knee_calf', category: 'legs', type: 'reps',
     sets: 3, targetReps: [12, 15], restSec: 60, rir: '2',
     equipment: ['Bench', 'Dumbbells (optional)'], muscles: ['Soleus', 'Calves'],
@@ -506,7 +506,7 @@ export const EXERCISES = {
     notes: 'Drive hips forward past the hands and compress straight legs high toward the torso.',
   }),
   scap_pushup: E({
-    id: 'scap_pushup', name: 'Scapular Push-up + Hold', variation: 'Plank Protraction · Floor',
+    id: 'scap_pushup', name: 'Shoulder-Blade Push-ups', variation: 'Straight-arm plank · Floor',
     visualId: 'scap_pushup', category: 'core', type: 'reps_hold',
     sets: 3, targetReps: [10, 10], holdSec: 3, restSec: 90, rpe: '6–7',
     equipment: ['Floor'], muscles: ['Serratus', 'Shoulders', 'Core'],
@@ -514,7 +514,7 @@ export const EXERCISES = {
     notes: 'Locked elbows in a high plank. Sink shoulder blades together, then push tall and hold full protraction.',
   }),
   hollow_hold: E({
-    id: 'hollow_hold', name: 'Hollow Body Hold', variation: 'Supine · Floor',
+    id: 'hollow_hold', name: 'Hollow Body Hold', variation: 'On back · Floor',
     visualId: 'hollow', category: 'core', type: 'hold',
     sets: 3, targetSec: [20, 40], restSec: 90, rpe: '7',
     equipment: ['Floor'], muscles: ['Core', 'Hip flexors'],
@@ -596,7 +596,7 @@ export const HYP_WORKOUTS = {
     priority: { ring_dips: 1, chinup: 2, feet_elev_ring_rows: 3, deficit_pushup: 4, ring_support_hold: 5 },
   },
   lower_b: {
-    id: 'lower_b', name: 'Lower B', subtitle: 'Step-ups · RDL · Soleus · L-sit',
+    id: 'lower_b', name: 'Lower B', subtitle: 'Step-ups · Deadlifts · Calves · L-sit',
     category: 'legs', program: 'hypertrophy',
     exercises: ['weighted_stepup', 'db_rdl', 'seated_calf_raise', 'lsit_tuck'],
     priority: { db_rdl: 1, weighted_stepup: 2, lsit_tuck: 3, seated_calf_raise: 4 },
@@ -721,36 +721,36 @@ export const getModeExercises = (workout, mode, context = {}) => {
 // ── Warm-up routines (category baselines; workout-specific adaptation lives in routines.js) ──
 export const WARMUPS = {
   push: [
-    { name: 'Wrist rocks & palm lifts', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Quadruped leans forward and side-to-side, then slow heel-of-palm lifts with straight arms.' },
-    { name: 'Overhead shoulder openers', detail: '12 reps', phase: 'mobility', cue: 'Open shoulders overhead with ribs tucked so pressing stays stacked.' },
-    { name: 'Scapular push-ups', detail: '10 reps', phase: 'activate', cue: 'Locked elbows, sink shoulder blades together then push tall into full protraction.' },
-    { name: 'Easy tempo push-ups', detail: '6 reps', phase: 'primer', cue: 'Smooth 2-second lowering and crisp lockout to groove pressing mechanics.' },
+    { name: 'Wrist rocks & lifts', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Lean gently forward and side-to-side on hands and knees, then slowly lift the heels of your palms with straight arms.' },
+    { name: 'Overhead arm reaches', detail: '12 reps', phase: 'mobility', cue: 'Reach arms overhead with ribs tucked down so your lower back stays flat.' },
+    { name: 'Shoulder-blade push-ups', detail: '10 reps', phase: 'activate', cue: 'In a plank with straight arms, let your shoulder blades pinch together, then push the floor away.' },
+    { name: 'Slow push-ups', detail: '6 reps', phase: 'primer', cue: 'Lower for 2 seconds and press up smoothly to warm up your pressing groove.' },
   ],
   pull: [
-    { name: 'Elbow circles & forearm rolls', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Warm wrists, grip flexors, and medial elbows before hanging or rowing.' },
-    { name: 'Thoracic extension & lat opener', detail: '30s', phase: 'mobility', durationSec: 30, cue: 'Open the upper back and lengthen the lats without flaring the lower ribs.' },
-    { name: 'Scapular pull-ups', detail: '10 reps', phase: 'activate', cue: 'Straight arms, pull shoulders down away from ears and pause 1s at the top.' },
-    { name: 'Easy incline rows or pull-ups', detail: '6 reps', phase: 'primer', cue: 'Controlled full-range pulls to wake up lats and upper back.' },
+    { name: 'Elbow & forearm circles', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Smooth wrist and elbow circles to warm up your grip and forearms before hanging or rowing.' },
+    { name: 'Upper-back & lat stretch', detail: '30s', phase: 'mobility', durationSec: 30, cue: 'Open your upper back and lengthen your lats without arching your lower back.' },
+    { name: 'Hanging shoulder shrugs', detail: '10 reps', phase: 'activate', cue: 'Hang with straight arms, pull your shoulders down away from your ears, and pause 1s at the top.' },
+    { name: 'Easy incline rows or pull-ups', detail: '6 reps', phase: 'primer', cue: 'Controlled full-range pulls to wake up your back.' },
   ],
   legs: [
-    { name: 'Ankle dorsiflexion rocks', detail: '10 / side', phase: 'prep', cue: 'Keep the heel glued down and drive the knee smoothly past the toes.' },
-    { name: '90/90 hip switches', detail: '60s', phase: 'mobility', durationSec: 60, cue: 'Rotate both hips smoothly side-to-side with a tall chest.' },
-    { name: 'Glute bridges', detail: '12 reps', phase: 'activate', cue: 'Drive through the heels and pause 1s at full hip extension without arching the low back.' },
-    { name: 'Tempo bodyweight squats', detail: '8 reps', phase: 'primer', cue: 'Slow 3-second descent to full depth, pause briefly, and stand tall.' },
+    { name: 'Ankle stretches', detail: '10 / side', phase: 'prep', cue: 'Keep your heel flat on the floor and push your knee smoothly past your toes.' },
+    { name: 'Seated hip twists', detail: '60s', phase: 'mobility', durationSec: 60, cue: 'Sit with both knees bent and rotate your knees smoothly side-to-side with a tall chest.' },
+    { name: 'Glute bridges', detail: '12 reps', phase: 'activate', cue: 'Drive through your heels and pause 1s at the top without arching your lower back.' },
+    { name: 'Slow bodyweight squats', detail: '8 reps', phase: 'primer', cue: 'Take 3 seconds to lower all the way down, pause briefly, and stand tall.' },
   ],
   core: [
-    { name: 'Cat-cow spinal waves', detail: '8 reps', phase: 'prep', cue: 'Segment slowly through full flexion and extension with steady breath.' },
-    { name: 'Dead bugs', detail: '6 / side', phase: 'activate', cue: 'Press lower back flat into the floor as opposite arm and leg extend smoothly.' },
-    { name: 'Hollow body tuck pulses', detail: '20s', phase: 'primer', durationSec: 20, cue: 'Tuck pelvis, lift shoulder blades slightly, and brace smoothly.' },
+    { name: 'Cat-cow stretches', detail: '8 reps', phase: 'prep', cue: 'Slowly arch and round your back on hands and knees with steady breathing.' },
+    { name: 'Dead bugs', detail: '6 / side', phase: 'activate', cue: 'Keep your lower back pressed flat into the floor as opposite arm and leg reach out.' },
+    { name: 'Hollow body tuck holds', detail: '20s', phase: 'primer', durationSec: 20, cue: 'Tuck your hips, lift your shoulder blades slightly off the floor, and brace your abs.' },
   ],
   skill: [
-    { name: 'Wrist leans & fingertip pulses', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Shift weight gently over fingertips and press pads into the floor for balance control.' },
-    { name: 'Overhead shoulder openers', detail: '12 reps', phase: 'mobility', cue: 'Reach tall through the shoulders without rib flare.' },
-    { name: 'Wall line check', detail: '20s', phase: 'primer', durationSec: 20, cue: 'Find your stacked hollow line and calm breathing before balance sets.' },
+    { name: 'Wrist rocks & finger presses', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Shift weight gently over your hands and press your fingertips into the floor for balance.' },
+    { name: 'Overhead arm reaches', detail: '12 reps', phase: 'mobility', cue: 'Reach tall through your shoulders without arching your back.' },
+    { name: 'Wall handstand hold', detail: '20s', phase: 'primer', durationSec: 20, cue: 'Hold a straight, stacked line against the wall with calm breathing.' },
   ],
   prehab: [
-    { name: 'Wrist circles & dorsal rocks', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Gentle backs-of-hands rocks and finger stretches within a comfortable range.' },
-    { name: 'Prone Y-T-W scapular raises', detail: '8 reps', phase: 'activate', cue: 'Thumbs up, slow lifts to warm the rotator cuff and lower traps.' },
+    { name: 'Wrist circles & back-of-hand stretches', detail: '60s', phase: 'prep', durationSec: 60, cue: 'Gentle back-of-hand stretches and finger circles within a comfortable range.' },
+    { name: 'Floor Y-T-W arm lifts', detail: '8 reps', phase: 'activate', cue: 'Lie face down with thumbs up and lift your arms slowly in Y, T, and W shapes.' },
   ],
 };
 
@@ -760,7 +760,7 @@ export const COOLDOWNS = {
     { name: 'Shoulder stretch', detail: '30s / side' },
     { name: 'Triceps stretch', detail: '30s / side' },
     { name: 'Doorway chest stretch', detail: '30s / side' },
-    { name: 'Wrist flexor stretch', detail: '30s / side' },
+    { name: 'Inner wrist stretch', detail: '30s / side' },
     { name: "Child's pose", detail: '45s' },
   ],
   pull: [
@@ -784,13 +784,13 @@ export const COOLDOWNS = {
     { name: "Child's pose", detail: '45s' },
   ],
   skill: [
-    { name: 'Band shoulder dislocates', detail: '15 reps' },
-    { name: 'Wrist flexor stretch', detail: '30s / side' },
+    { name: 'Band arm pass-throughs', detail: '15 reps' },
+    { name: 'Wrist stretch', detail: '30s / side' },
     { name: 'Overhead reach', detail: '30s / side' },
     { name: "Child's pose", detail: '45s' },
   ],
   prehab: [
-    { name: 'Wrist extensor stretch', detail: '30s / side' },
+    { name: 'Outer wrist stretch', detail: '30s / side' },
     { name: 'Forearm stretch', detail: '30s / side' },
     { name: 'Hand shake-out', detail: '30s' },
   ],
@@ -799,11 +799,11 @@ export const COOLDOWNS = {
 // ── Recovery routine (rest days) ─────────────────────────────────────────────
 export const RECOVERY = [
   { name: 'Full-body mobility flow', detail: '5 min' },
-  { name: 'Hip 90/90 switches', detail: '1 min / side' },
-  { name: 'Thoracic rotations', detail: '10 / side' },
-  { name: 'Band shoulder dislocates', detail: '15 reps' },
+  { name: 'Seated hip twists', detail: '1 min / side' },
+  { name: 'Upper-back twists', detail: '10 / side' },
+  { name: 'Band arm pass-throughs', detail: '15 reps' },
   { name: 'Hamstring & calf stretch', detail: '1 min / side' },
-  { name: 'Box breathing (parasympathetic)', detail: '3 min' },
+  { name: 'Box breathing (4-4-4-4)', detail: '3 min' },
 ];
 
 export const getExercise = (id) => {
