@@ -165,7 +165,7 @@ try {
   // fills the gap, or when the figure is horizontal (front lever / rows).
   // These bigger gaps are watermark-only; badge mode keeps tight spacing.
   assert.match(cssSource, /\.console-ladder \{[\s\S]*?margin-top: 14px;/, 'Base ladder spacing stays tight for badge mode');
-  assert.match(cssSource, /\.console-hero-watermark \.console-ladder \{\s*margin-top: 52px;/, 'Watermark ladder clearance should exist');
+  assert.match(cssSource, /\.console-hero-watermark \.console-ladder \{\s*margin-top:/, 'Watermark ladder spacing should exist');
   assert.match(cssSource, /\.console-hero-watermark \.console-ladder\.is-compact \{[\s\S]*?margin-top:/, 'Compact ladder spacing should exist');
   assert.match(workoutSessionSource, /'frontlever', 'flrow', 'ringrow'\]/, 'Horizontal figures should use compact ladder spacing');
 

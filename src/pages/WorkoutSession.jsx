@@ -1795,14 +1795,14 @@ export default function WorkoutSession() {
                   <div className="console-watermark-title">
                     <h1 className="console-title">{cur.name}</h1>
                   </div>
-                </div>
-                <div className="console-watermark-meta">
-                  <div className="console-category-row">
-                    <p className="console-category">{cur.category}</p>
+                  <div className="console-watermark-meta">
+                    <div className="console-category-row">
+                      <p className="console-category">{cur.category}</p>
+                    </div>
+                    {cur.variation && cur.variation.toLowerCase() !== cur.name.toLowerCase() && (
+                      <p className="mt-0.5 text-[12.5px] text-[var(--console-steel)]">{cur.variation}</p>
+                    )}
                   </div>
-                  {cur.variation && cur.variation.toLowerCase() !== cur.name.toLowerCase() && (
-                    <p className="mt-0.5 text-[12.5px] text-[var(--console-steel)]">{cur.variation}</p>
-                  )}
                 </div>
               </>
             ) : (
@@ -1892,19 +1892,21 @@ export default function WorkoutSession() {
           </section>
 
           <section className="console-input">
-            <SetInputs
-              exercise={cur}
-              set={set}
-              onOpen={openSheet}
-              onStep={handleGuidedStep}
-              step={guidedStep}
-              targetFillValue={guidedTargetFillValue}
-              onFillTarget={handleGuidedMatchPrev}
-              prevValue={guidedPrevValue}
-              onMatchPrev={handleGuidedMatchPrev}
-              onCommitHold={handleCommitHold}
-              disabled={paused}
-            />
+            <div className="console-input-stage">
+              <SetInputs
+                exercise={cur}
+                set={set}
+                onOpen={openSheet}
+                onStep={handleGuidedStep}
+                step={guidedStep}
+                targetFillValue={guidedTargetFillValue}
+                onFillTarget={handleGuidedMatchPrev}
+                prevValue={guidedPrevValue}
+                onMatchPrev={handleGuidedMatchPrev}
+                onCommitHold={handleCommitHold}
+                disabled={paused}
+              />
+            </div>
             <EffortRow exercise={cur} set={set} update={update} disabled={paused} />
             {showMissing && missing.length > 0 && (
               <div className="console-warning">

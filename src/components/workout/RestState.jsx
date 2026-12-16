@@ -97,7 +97,7 @@ export default function RestState({
     <div className="flex min-h-0 flex-1 flex-col pt-4 pb-2" style={{ '--console-signal': accent }}>
       <span className="sr-only" aria-live="polite" aria-atomic="true">{liveAnnouncement}</span>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div>
+        <div className="my-auto py-4">
           <p className="text-[12px] font-semibold text-[var(--console-steel)]">
             {paused ? 'Rest · Paused' : 'Rest'}
           </p>
@@ -117,7 +117,7 @@ export default function RestState({
           </div>
         </div>
 
-        <div className="mt-auto pt-6">
+        <div className="pt-4">
           {nextExercise && (
             <div className="console-rest-next-card">
               <div className="flex items-start gap-3.5">

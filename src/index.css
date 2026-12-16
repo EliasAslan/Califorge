@@ -317,8 +317,8 @@ html.theme-light .console-sheet {
   height: 100dvh;
   max-width: 520px;
   margin-inline: auto;
-  padding-top: max(0.5rem, env(safe-area-inset-top));
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
   padding-inline: 20px;
   overflow: hidden;
 }
@@ -436,26 +436,28 @@ html.theme-light .console-sheet {
 .console-hero-watermark {
   padding-bottom: 10px;
 }
-/* The watermark figure is a pure background layer: the stage reserves no
-   space of its own, the title flows normally, and the meta block sits
-   directly below the title. The figure positions against .console-hero. */
+/* The watermark figure is scoped strictly to the title + meta header band so
+   it sits cleanly beside the title and never overlaps the set bar below it. */
 .console-watermark-stage {
-  display: contents;
+  position: relative;
+  display: flex;
+  min-height: clamp(120px, 16dvh, 168px);
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding-bottom: 8px;
 }
 .console-watermark-title {
   position: relative;
   z-index: 1;
-  max-width: var(--wm-title-max, 76%);
-  /* Always reserve two title lines so short names don't pull the meta block
-     and set ladder up into the background figure. The reserved area is
-     covered by the watermark, so it reads as figure space, not a gap. */
-  min-height: calc(6px + clamp(2rem, 9vw, 2.6rem) * 1.96);
+  max-width: var(--wm-title-max, 68%);
+  min-height: 2.25rem;
 }
 .console-watermark-meta {
   position: relative;
   z-index: 1;
-  max-width: var(--wm-title-max, 76%);
-  margin-top: 2px;
+  max-width: var(--wm-title-max, 68%);
+  margin-top: 8px;
 }
 .console-hero-badge-mode {
   padding-bottom: 8px;
@@ -512,10 +514,11 @@ html.theme-light .console-sheet {
 }
 .console-watermark {
   position: absolute;
-  top: var(--wm-top, 0px);
-  right: var(--wm-right, -8px);
-  width: var(--wm-size, clamp(174px, 45vw, 220px));
-  height: var(--wm-size, clamp(174px, 45vw, 220px));
+  top: 50%;
+  right: var(--wm-right, -4px);
+  width: clamp(132px, 34vw, 176px);
+  height: clamp(132px, 34vw, 176px);
+  transform: translateY(-50%);
   color: var(--console-chalk);
   opacity: var(--wm-opacity, 0.58);
   background: transparent;
@@ -576,7 +579,7 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
    gets extra clearance from the background figure. Exercises with a ladder
    keep the normal spacing. */
 .console-readout-row.is-spaced {
-  margin-top: 32px;
+  margin-top: 12px;
 }
 .console-readout-cell {
   min-width: 0;
@@ -612,16 +615,11 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   gap: 5px;
   margin-top: 14px;
 }
-/* The larger watermark-mode clearance below only applies in watermark mode:
-   badge mode has no figure behind the text and keeps the tight spacing. */
 .console-hero-watermark .console-ladder {
-  margin-top: 52px;
+  margin-top: 12px;
 }
-/* Compact spacing when the progression selector already fills the gap, or
-   when the watermark figure is horizontal (front lever / row figures sit
-   higher in the frame and do not reach the ladder). */
 .console-hero-watermark .console-ladder.is-compact {
-  margin-top: 24px;
+  margin-top: 10px;
 }
 .console-ladder-step {
   min-width: 0;
@@ -679,11 +677,17 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   padding-top: 10px;
 }
 .console-focus-main .console-input {
-  margin-top: auto;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   border: 0;
   border-radius: 0;
   background: transparent;
-  padding: 16px 0 4px;
+  padding: 12px 0 4px;
+}
+.console-input-stage {
+  margin-block: auto;
+  padding-block: 12px;
 }
 .console-field-label {
   display: block;
@@ -1991,3 +1995,36 @@ html[data-reduce-motion='true'] .apex-pose-breathe {
   transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
 }
 .console-add-exercise:hover { color: var(--console-chalk); border-color: var(--console-steel); background: var(--console-surface); }
+
+/* ── Tall 20:9 AMOLED viewports (e.g. Nothing Phone 3a Lite, 412×915) ──────
+   Scale the centered rep/hold instrument and watermark header so tall phones
+   feel balanced instead of leaving a dead void in the middle. */
+@media (min-height: 780px) {
+  .console-watermark-stage {
+    min-height: clamp(148px, 19dvh, 188px);
+  }
+  .console-watermark {
+    width: clamp(148px, 38vw, 188px);
+    height: clamp(148px, 38vw, 188px);
+  }
+  .console-value {
+    font-size: clamp(4.25rem, 18vw, 5.25rem);
+  }
+  .console-readout-stage {
+    grid-template-columns: 52px minmax(192px, 1fr) 52px;
+    max-width: 344px;
+    gap: 14px;
+  }
+  .console-ghost-step {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+  }
+  .console-inline-modifier-wrap {
+    margin-top: 14px;
+  }
+  .console-effort-block {
+    margin-top: 0;
+    padding: 12px 0 4px;
+  }
+}
