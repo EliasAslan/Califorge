@@ -4,6 +4,16 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.6.0
+
+_16.12.2026_
+
+- **Aktives Training ohne Karten:** Das laufende Training nutzt jetzt eine ruhige, kartenlose Fläche im warmen Graphit-Ton von Home – mit deiner gewählten Akzentfarbe für Hauptaktion, Fortschritt und aktive Sätze.
+- **Ein-Tipp-Logging & ruhigere Bedienung:** Zielwerte lassen sich direkt mit einem Tipp abschließen („Complete set · X“), Minus/Plus springen sauber abwärts bzw. aufwärts ohne Layout-Sprung, und die Anstrengung (Effort) sitzt kompakt in einer Zeile im Daumenbereich.
+- **Pausenbildschirm verbessert:** Während der Pause kannst du Notizen/Gefühl („Note & feel“) und Zusatzgewicht anpassen, ohne den Timer abzubrechen; „Up Next“ und alle Tasten sitzen griffbereit unten.
+- **Übersicht entschlackt:** Der Wechsel zwischen Guided und Übersicht liegt direkt oben links; die Übersicht zeigt klare, luftige Zeilen statt einer dichten Tabelle und zeigt aktives Zusatzgewicht direkt an.
+- **Schutz & Feinschliff:** Vorzeitiges Beenden fragt jetzt nach, wenn noch Sätze offen sind; das Zahlenrad bricht beim Tippen auf den Hintergrund ab, rundet ungerade Haltezeiten (z. B. 6 s) nicht mehr ab, und das Optionsmenü schließt mit Escape.
+
 ## 2.5.0
 
 _14.12.2026_

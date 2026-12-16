@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   X, Info, Check, ChevronLeft, ChevronRight, Pause, Play, MoreVertical, Flag, Trash2,
   StickyNote, ArrowLeftRight, Plus, ListPlus, ArrowUpDown, Weight, RotateCcw, SkipForward,
+  LayoutList, Maximize2,
 } from 'lucide-react';
 import { categoryColor, getExercise, MODES } from '@/lib/programData';
 import {
@@ -31,11 +32,6 @@ import { toast } from '@/components/ui/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { triggerFeedback, playRestCountdownSound, playRestCompleteSound, vibrate } from '@/lib/workoutFeedback';
 import { withViewTransition } from '@/lib/viewTransition';
-
-const LAYOUTS = [
-  { id: 'focus', label: 'Guided' },
-  { id: 'list', label: 'Overview' },
-];
 
 const FIELD_KEY = { reps: 'actualReps', weight: 'weight', hold: 'actualSec' };
 const FIELD_TITLE = { reps: 'Reps', weight: 'Added weight', hold: 'Hold' };
@@ -277,10 +273,40 @@ export default function WorkoutSession() {
     return () => clearInterval(id);
   }, [layout, session?.paused, session?.phase, session?.restEndsAt, finishRest]);
 
-  if (!loaded || !session || !session.exercises?.length) {
+  useEffect(() => {
+    if (!showMenu) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setShowMenu(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showMenu]);
+
+  if (!loaded) {
     return (
-      <div className="console-page flex min-h-dvh items-center justify-center">
+      <div className="console-page flex min-h-dvh items-center justify-center" role="status" aria-label="Loading workout">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-[var(--console-line)] border-t-[var(--console-chalk)]" />
+      </div>
+    );
+  }
+
+  if (!session || !session.exercises?.length) {
+    return (
+      <div className="console-page flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-[15px] font-semibold text-[var(--console-chalk)]">No active workout found</p>
+        <p className="max-w-[280px] text-[13px] text-[var(--console-steel)]">
+          Start a session from Home or reset a corrupted draft.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            clearActiveSession();
+            withViewTransition(() => navigate('/'), 'console-out');
+          }}
+          className="console-primary max-w-[220px]"
+        >
+          Return home
+        </button>
       </div>
     );
   }
@@ -893,13 +919,14 @@ export default function WorkoutSession() {
     }
   };
 
-  const completeSetAt = (exerciseIndex, setIndex, force = false) => {
+  const completeSetAt = (exerciseIndex, setIndex, force = false, prefillPatch = null) => {
     if (paused) return;
     const exercise = session.exercises[exerciseIndex];
     const targetSet = exercise.sets[setIndex];
     const key = `${exerciseIndex}:${setIndex}`;
-    const missingFieldsForSet = missingFields(exercise.type, targetSet);
-    if (missingFieldsForSet.length && !force && missingAt !== key) {
+    const candidateSet = prefillPatch ? { ...targetSet, ...prefillPatch } : targetSet;
+    const missingFieldsForSet = missingFields(exercise.type, candidateSet);
+    if (missingFieldsForSet.length && !force) {
       setMissingAt(key);
       return;
     }
@@ -907,7 +934,7 @@ export default function WorkoutSession() {
     const isFinalSet = session.exercises.every((item, e) =>
       item.sets.every((entry, s) => entry.completed || (e === exerciseIndex && s === setIndex)));
     triggerFeedback(isFinalSet ? 'workoutFinish' : 'setComplete');
-    advance({ completed: true, skipped: false, completedAt: Date.now() }, { exerciseIndex, setIndex });
+    advance({ ...(prefillPatch || {}), completed: true, skipped: false, completedAt: Date.now() }, { exerciseIndex, setIndex });
   };
 
   const skipSetAt = (exerciseIndex, setIndex) => {
@@ -955,6 +982,23 @@ export default function WorkoutSession() {
     saveActiveSession(finished);
     setSession(finished);
     withViewTransition(() => navigate('/summary'), 'console-in');
+  };
+
+  const openSetsCount = session.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter((entry) => !entry.completed).length,
+    0,
+  );
+  const unloggedDraftSetsCount = session.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter((entry) => !entry.completed && (entry.actualReps != null || entry.actualSec != null)).length,
+    0,
+  );
+
+  const requestFinishWorkout = () => {
+    if (openSetsCount > 0) {
+      setConfirmMode('finish');
+      return;
+    }
+    finishWorkout();
   };
 
   const exit = () => {
@@ -1133,21 +1177,32 @@ export default function WorkoutSession() {
         >
           <X size={17} />
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            triggerFeedback('selection');
+            setLayout(layout === 'list' ? 'focus' : 'list');
+          }}
+          aria-label={layout === 'list' ? 'Switch to Guided view' : 'Switch to Overview'}
+          aria-pressed={layout === 'list'}
+          title={layout === 'list' ? 'Guided view' : 'Overview'}
+          className="console-icon-button"
+        >
+          {layout === 'list' ? <Maximize2 size={16} /> : <LayoutList size={16} />}
+        </button>
       </div>
 
-      <div className="min-w-0 flex-1 text-center">
+      <div className="min-w-0 text-center">
         <p className="truncate text-[12px] font-semibold text-[var(--console-chalk)]">
           {session.workoutName}
         </p>
-        {!isRest && (
-          <p className="mt-0.5 text-[10px] font-medium tabular-nums text-[var(--console-steel)]">
-            {doneSets} of {totalSets} sets
-            {session.mode !== 'full' && MODES[session.mode]?.label ? ` (${MODES[session.mode].label})` : ''}
-          </p>
-        )}
+        <p className="mt-0.5 text-[10px] font-medium tabular-nums text-[var(--console-steel)]">
+          {doneSets} of {totalSets} sets
+          {session.mode !== 'full' && MODES[session.mode]?.label ? ` (${MODES[session.mode].label})` : ''}
+        </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center justify-end gap-1.5">
         <button
           type="button"
           onClick={togglePause}
@@ -1177,31 +1232,8 @@ export default function WorkoutSession() {
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') setShowMenu(false);
                 }}
-                className="console-menu-enter absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-1 shadow-2xl shadow-black/50"
+                className="console-menu-enter absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] p-1 shadow-2xl shadow-black/50"
               >
-                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold text-[var(--console-steel)]">
-                  View
-                </p>
-                {LAYOUTS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={layout === option.id}
-                    onClick={() => {
-                      setLayout(option.id);
-                      setShowMenu(false);
-                    }}
-                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12px] font-semibold ${
-                      layout === option.id
-                        ? 'bg-[var(--console-surface-2)] text-[var(--console-chalk)]'
-                        : 'text-[var(--console-steel)] hover:text-[var(--console-chalk)]'
-                    }`}
-                  >
-                    <span className="flex-1">{option.label}</span>
-                    {layout === option.id && <Check size={13} />}
-                  </button>
-                ))}
                 {/* Quick access: frequent in-workout actions live outside the
                     Manage group so they are always one tap away. */}
                 <button
@@ -1209,7 +1241,7 @@ export default function WorkoutSession() {
                   role="menuitem"
                   disabled={paused}
                   onClick={addSetToCurrentExercise}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <Plus size={14} /> Add set
                 </button>
@@ -1225,12 +1257,12 @@ export default function WorkoutSession() {
                       setShowMenu(false);
                       openSheet('weight');
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
+                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                   >
                     <Weight size={14} /> Set added weight
                   </button>
                 )}
-                <p className="px-3 pb-1 pt-2 text-[10px] font-semibold text-[var(--console-steel)]">
+                <p className="mt-1 border-t border-[var(--console-line)] px-3 pb-1 pt-2 text-[10px] font-semibold text-[var(--console-steel)]">
                   Manage
                 </p>
                 <button
@@ -1238,7 +1270,7 @@ export default function WorkoutSession() {
                   role="menuitem"
                   disabled={paused}
                   onClick={() => openExercisePicker()}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <ArrowLeftRight size={14} /> Change exercise
                 </button>
@@ -1247,7 +1279,7 @@ export default function WorkoutSession() {
                   role="menuitem"
                   disabled={paused}
                   onClick={openAddExercisePicker}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <ListPlus size={14} /> Add exercise
                 </button>
@@ -1256,7 +1288,7 @@ export default function WorkoutSession() {
                   role="menuitem"
                   disabled={paused}
                   onClick={toggleEditMode}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)] disabled:opacity-40"
                 >
                   <ArrowUpDown size={14} /> {reorderMode ? 'Done editing' : 'Edit workout'}
                 </button>
@@ -1265,9 +1297,9 @@ export default function WorkoutSession() {
                   role="menuitem"
                   onClick={() => {
                     setShowMenu(false);
-                    finishWorkout();
+                    requestFinishWorkout();
                   }}
-                  className="mt-1 flex w-full items-center gap-2 rounded-lg border-t border-[var(--console-line)] px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-steel)] hover:text-[var(--console-chalk)]"
+                  className="mt-1 flex min-h-[44px] w-full items-center gap-2 rounded-lg border-t border-[var(--console-line)] px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-steel)] hover:bg-[var(--console-surface-2)] hover:text-[var(--console-chalk)]"
                 >
                   <Flag size={14} /> Finish workout
                 </button>
@@ -1278,7 +1310,7 @@ export default function WorkoutSession() {
                     setShowMenu(false);
                     setConfirmMode('cancel');
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold text-[var(--console-oxide)] hover:bg-[var(--console-surface-2)]"
+                  className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-[var(--console-oxide)] hover:bg-[var(--console-surface-2)]"
                 >
                   <Trash2 size={14} /> Cancel workout
                 </button>
@@ -1291,23 +1323,47 @@ export default function WorkoutSession() {
   );
 
   const confirmLeave = confirmMode === 'leave';
+  const confirmFinish = confirmMode === 'finish';
   const confirmModal = (
     <ConfirmSheet
       open={Boolean(confirmMode)}
-      title={confirmLeave ? 'Leave workout?' : 'Cancel workout?'}
+      consoleTheme
+      title={
+        confirmLeave
+          ? 'Leave workout?'
+          : confirmFinish
+            ? 'Finish workout early?'
+            : 'Cancel workout?'
+      }
       description={
         confirmLeave
-          ? 'Your progress is saved. You can resume anytime from the active workout banner.'
-          : 'Your progress for this session will be discarded. This cannot be undone.'
+          ? 'Your progress is saved. You can resume anytime from Home or the top banner.'
+          : confirmFinish
+            ? `${openSetsCount} of ${totalSets} sets are still open.${
+                unloggedDraftSetsCount > 0
+                  ? `\n${unloggedDraftSetsCount} ${unloggedDraftSetsCount === 1 ? 'set has' : 'sets have'} entered values that aren't checked off yet and won't be saved.`
+                  : ' Only completed sets are saved to your history.'
+              }`
+            : 'Your progress for this session will be discarded. This cannot be undone.'
       }
-      confirmLabel={confirmLeave ? 'Leave workout' : 'Cancel workout'}
+      confirmLabel={
+        confirmLeave
+          ? 'Leave workout'
+          : confirmFinish
+            ? 'Finish workout'
+            : 'Cancel workout'
+      }
       cancelLabel="Keep training"
-      destructive={!confirmLeave}
+      primaryAction={confirmLeave || confirmFinish ? 'cancel' : 'confirm'}
+      destructive={!confirmLeave && !confirmFinish}
       onCancel={() => setConfirmMode(null)}
       onConfirm={() => {
         if (confirmLeave) {
           setConfirmMode(null);
           withViewTransition(() => navigate('/'), 'console-out');
+        } else if (confirmFinish) {
+          setConfirmMode(null);
+          finishWorkout();
         } else {
           cancelWorkout();
         }
@@ -1384,6 +1440,7 @@ export default function WorkoutSession() {
 
       <ConfirmSheet
         open={Boolean(pendingRemove)}
+        consoleTheme
         title={pendingRemove ? `Remove ${pendingRemove.name}?` : 'Remove exercise?'}
         description={pendingRemove
           ? `${pendingRemove.logged} logged ${pendingRemove.logged === 1 ? 'set' : 'sets'} of this exercise will not be saved with the workout.`
@@ -1433,10 +1490,11 @@ export default function WorkoutSession() {
             <p className="mb-1.5 text-[11px] font-semibold text-[var(--console-steel)]">Notes</p>
             <textarea
               value={noteExercise?.note || ''}
+              disabled={paused}
               onChange={(event) => updateExerciseNote(event.target.value)}
               placeholder="Anything to remember for next time…"
               rows={5}
-              className="w-full resize-none rounded-xl border border-[var(--console-line)] bg-[var(--console-bg)] p-3 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)]"
+              className="w-full resize-none rounded-xl border border-[var(--console-line)] bg-[var(--console-bg)] p-3 text-[14px] leading-relaxed text-[var(--console-chalk)] outline-none placeholder:text-[var(--console-steel)] focus:border-[var(--console-chalk)] disabled:opacity-45"
             />
           </div>
         </div>
@@ -1524,7 +1582,7 @@ export default function WorkoutSession() {
     const fallbackSeed = field === 'reps'
       ? (set.suggestedReps ?? guidedTargetFillValue ?? first(set.targetReps) ?? 0)
       : (set.suggestedSec ?? guidedTargetFillValue ?? first(set.targetSec) ?? first(set.holdSec) ?? 0);
-    const base = currentVal != null ? currentVal : Math.max(0, fallbackSeed - delta);
+    const base = currentVal != null ? currentVal : fallbackSeed;
     const nextVal = Math.max(0, Math.min(FIELD_MAX[field], Number((base + delta).toFixed(2))));
     update({
       [key]: nextVal,
@@ -1561,6 +1619,30 @@ export default function WorkoutSession() {
     }
   };
 
+  const guidedOneTapCommit = (() => {
+    if (isSkill || isViewingClosedSet || isFinalOpenSet || guidedTargetFillValue == null) return null;
+    const key = FIELD_KEY[guidedPrimaryField];
+    if (set[key] != null) return null;
+    const patch = {
+      [key]: guidedTargetFillValue,
+      ...(guidedPrimaryField === 'reps' ? { suggestedReps: null } : { suggestedSec: null }),
+    };
+    if (missingFields(cur.type, { ...set, ...patch }).length > 0) return null;
+    const suffix = guidedPrimaryField === 'hold'
+      ? `${guidedTargetFillValue}s`
+      : `${guidedTargetFillValue} ${guidedTargetFillValue === 1 ? 'rep' : 'reps'}`;
+    return { patch, suffix };
+  })();
+
+  const guidedLoggedSuffix = (() => {
+    if (isSkill || isViewingClosedSet) return null;
+    const val = set[FIELD_KEY[guidedPrimaryField]];
+    if (val == null) return null;
+    return guidedPrimaryField === 'hold'
+      ? `${val}s`
+      : `${val} ${val === 1 ? 'rep' : 'reps'}`;
+  })();
+
   const restTargetLabel = (() => {
     let base = null;
     if (rec?.targets?.length) {
@@ -1573,8 +1655,8 @@ export default function WorkoutSession() {
     const upcomingWeight = Number.isFinite(set?.weight) && set.weight > 0
       ? formatLoad(set.weight, weightUnit)
       : null;
-    if (base && upcomingWeight) return `${base} · +${upcomingWeight}`;
-    return base || (upcomingWeight ? `+${upcomingWeight}` : null);
+    if (base && upcomingWeight) return `${base} · ${upcomingWeight}`;
+    return base || upcomingWeight || null;
   })();
   const restCoachHeadline = rec?.text || null;
   const restUndoLabel = lastUndo ? `Set ${lastUndo.setIndex + 1}` : null;
@@ -1598,7 +1680,7 @@ export default function WorkoutSession() {
             onSkipAt={skipSetAt}
             onOpenCue={openCueFor}
             onOpenNote={openNoteFor}
-            onFinishWorkout={finishWorkout}
+            onFinishWorkout={requestFinishWorkout}
             restEndsAt={session.restEndsAt}
             pausedRestSec={session.pausedRestSec}
             restTotalSec={justFinished?.restSec || 90}
@@ -1637,9 +1719,24 @@ export default function WorkoutSession() {
         style={{ '--console-signal': accent }}
       >
         {renderTopBar()}
-        <div className="console-rail-progress" aria-hidden="true">
-          <span style={{ width: `${progress * 100}%` }} />
+        <div
+          className="console-rail-progress"
+          role="progressbar"
+          aria-label={`${doneSets} of ${totalSets} sets`}
+          aria-valuemin={0}
+          aria-valuemax={totalSets}
+          aria-valuenow={doneSets}
+        >
+          <span style={{ transform: `scaleX(${progress})` }} />
         </div>
+        {paused && (
+          <div className="console-paused-banner" role="status">
+            <span>Workout paused · timer frozen</span>
+            <button type="button" onClick={togglePause} className="console-paused-resume">
+              Resume
+            </button>
+          </div>
+        )}
 
         <div
           key={isRest ? 'rest' : 'focus'}
@@ -1661,11 +1758,16 @@ export default function WorkoutSession() {
               onResume={togglePause}
               onAdjust={adjustRest}
               onOpenCue={() => openCueFor(targetCursor.exerciseIndex)}
+              onOpenNote={() => openNoteFor(
+                lastUndo ? lastUndo.exerciseIndex : targetCursor.exerciseIndex,
+                lastUndo ? lastUndo.setIndex : targetCursor.setIndex,
+              )}
+              onOpenWeight={!isSkill ? () => openSheet('weight', targetCursor.exerciseIndex, targetCursor.setIndex) : null}
               accent={accent}
             />
           ) : (
             <>
-              <main className="console-focus-main">
+              <div className="console-focus-main">
                 <section
                   className={`console-hero ${visualMode === 'watermark' ? 'console-hero-watermark' : 'console-hero-badge-mode'}`}
                   style={
@@ -1695,7 +1797,6 @@ export default function WorkoutSession() {
                   </div>
                 </div>
                 <div className="console-watermark-meta">
-                  <span className="console-signal" aria-hidden="true" />
                   <div className="console-category-row">
                     <p className="console-category">{cur.category}</p>
                   </div>
@@ -1711,7 +1812,6 @@ export default function WorkoutSession() {
                     <ExerciseVisual visualId={activeVisualId} category={cur.category} className="h-full w-full" />
                   </div>
                   <div className="console-hero-copy">
-                    <span className="console-signal" aria-hidden="true" />
                     <div className="console-category-row">
                       <p className="console-category">{cur.category}</p>
                     </div>
@@ -1736,16 +1836,14 @@ export default function WorkoutSession() {
             )}
 
             <div className="console-setbar">
-              <div className="min-w-0">
-                <p className="console-set-context">
-                  Set {targetCursor.setIndex + 1} of {cur.sets.length}
-                  <span>{set.completed ? (set.skipped ? ' · skipped' : ' · logged') : ''}</span>
-                </p>
-                <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--console-steel)] tnum">
-                  Exercise {targetCursor.exerciseIndex + 1} of {session.exercises.length}
-                  {upNextExercise ? ` · Next: ${upNextExercise.name}` : ' · Final exercise'}
-                </p>
-              </div>
+              <p className="console-set-context">
+                Set {targetCursor.setIndex + 1} of {cur.sets.length}
+                <span>{set.completed ? (set.skipped ? ' · skipped' : ' · logged') : ''}</span>
+              </p>
+              <p className="min-w-0 truncate text-[11px] font-medium text-[var(--console-steel)] tnum">
+                Ex {targetCursor.exerciseIndex + 1}/{session.exercises.length}
+                {upNextExercise ? ` · Next: ${upNextExercise.name}` : ' · Final'}
+              </p>
             </div>
 
             {cur.sets.length > 1 && (
@@ -1907,7 +2005,7 @@ export default function WorkoutSession() {
               )}
             </div>
           </section>
-        </main>
+        </div>
 
         <footer className="console-action">
           <div className="console-dock">
@@ -1942,18 +2040,35 @@ export default function WorkoutSession() {
             ) : isFinalOpenSet ? (
               <button
                 type="button"
-                onClick={() => completeSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
-                className="console-primary"
+                onClick={() => completeSetAt(
+                  targetCursor.exerciseIndex,
+                  targetCursor.setIndex,
+                  false,
+                  guidedOneTapCommit?.patch || null,
+                )}
+                className="console-primary tnum"
               >
-                <Flag size={15} /> Finish workout
+                <Flag size={15} /> {guidedOneTapCommit ? `Finish · ${guidedOneTapCommit.suffix}` : 'Finish workout'}
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => completeSetAt(targetCursor.exerciseIndex, targetCursor.setIndex)}
-                className="console-primary"
+                onClick={() => completeSetAt(
+                  targetCursor.exerciseIndex,
+                  targetCursor.setIndex,
+                  false,
+                  guidedOneTapCommit?.patch || null,
+                )}
+                className="console-primary tnum"
               >
-                <Check size={17} strokeWidth={2.6} /> {isSkill ? 'Mark done' : 'Complete set'}
+                <Check size={17} strokeWidth={2.6} />{' '}
+                {isSkill
+                  ? 'Mark done'
+                  : guidedOneTapCommit
+                    ? `Complete set · ${guidedOneTapCommit.suffix}`
+                    : guidedLoggedSuffix
+                      ? `Complete set · ${guidedLoggedSuffix}`
+                      : 'Complete set'}
               </button>
             )}
             <button

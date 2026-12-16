@@ -120,7 +120,7 @@ export default function WorkoutListLayout({
         aria-valuemax={totalSets}
         aria-valuenow={doneSets}
       >
-        <span style={{ width: `${progress * 100}%` }} />
+        <span style={{ transform: `scaleX(${progress})` }} />
       </div>
 
       <div className={`console-stage ${animate ? 'console-stage-enter' : ''}`}>
@@ -173,15 +173,7 @@ export default function WorkoutListLayout({
                     className="group flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     aria-label={`${exercise.name} form cue and details`}
                   >
-                    <div
-                      className="relative h-9 w-9 shrink-0 rounded-xl border p-0.5 transition-colors group-hover:border-[var(--console-line-strong)]"
-                      style={{
-                        borderColor: isExerciseCurrent
-                          ? 'color-mix(in srgb, var(--console-signal) 34%, var(--console-line))'
-                          : 'var(--console-line)',
-                        background: 'var(--console-surface-2)',
-                      }}
-                    >
+                    <div className="h-9 w-9 shrink-0 opacity-85">
                       <ExerciseVisual visualId={visualId} category={exercise.category} className="h-full w-full" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -190,14 +182,22 @@ export default function WorkoutListLayout({
                           {exercise.name}
                         </h3>
                         {isExerciseCurrent && (
-                          <span className="console-list-current-label" style={{ color: accent }}>Now</span>
+                          <span className="console-list-current-label" style={{ color: 'var(--brand)' }}>Now</span>
                         )}
                       </div>
-                      {exercise.variation && exercise.variation.toLowerCase() !== exercise.name.toLowerCase() && (
-                        <p className="truncate text-[11px] text-[var(--console-steel)]">
-                          {exercise.variation}
-                        </p>
-                      )}
+                      {(() => {
+                        const activeWeight = exercise.sets.find((s) => Number.isFinite(s.weight) && s.weight > 0)?.weight;
+                        const weightText = activeWeight ? `+${kgToDisplayWeight(activeWeight)} kg` : null;
+                        const hasVar = exercise.variation && exercise.variation.toLowerCase() !== exercise.name.toLowerCase();
+                        if (!hasVar && !weightText) return null;
+                        return (
+                          <p className="truncate text-[11px] text-[var(--console-steel)] tnum">
+                            {hasVar ? exercise.variation : ''}
+                            {hasVar && weightText ? ' · ' : ''}
+                            {weightText || ''}
+                          </p>
+                        );
+                      })()}
                     </div>
                     <Info size={14} className="shrink-0 text-[var(--console-steel)] opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                   </button>
@@ -278,13 +278,6 @@ export default function WorkoutListLayout({
                 )}
 
                 <div className="console-set-table" role="table" aria-label={`${exercise.name} sets`}>
-                  <div className="console-set-head" role="row">
-                    <span role="columnheader">Set</span>
-                    <span role="columnheader">Previous</span>
-                    <span role="columnheader">Target</span>
-                    <span role="columnheader">{primaryLabel(exercise.type)}</span>
-                    <span role="columnheader" className="sr-only">Done</span>
-                  </div>
                   {exercise.sets.map((rowSet, setIndex) => {
                     const key = `${exerciseIndex}-${setIndex}`;
                     const isCurrent = activeEi === exerciseIndex && activeSi === setIndex;
@@ -297,6 +290,7 @@ export default function WorkoutListLayout({
                         : [];
                     const value = loggedValue(rowSet, exercise.type);
                     const previous = previousFor?.(exerciseIndex, setIndex);
+                    const targetText = targetFor?.(exerciseIndex, setIndex) || (definition ? shortTarget(definition) : null);
                     const rowTags = (rowSet.tags || []).map(getSetTagMeta).filter(Boolean);
 
                     return (
@@ -305,58 +299,69 @@ export default function WorkoutListLayout({
                           role="row"
                           className={`console-set-row ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''} ${isSkipped ? 'is-skipped' : ''}`}
                         >
-                          <button
-                            type="button"
-                            role="cell"
-                            onClick={() => handleRow(exerciseIndex, setIndex)}
-                            aria-expanded={isExpanded}
-                            aria-label={`Set ${setIndex + 1}: ${isExpanded ? 'hide' : 'show'} details`}
-                            className="console-set-num"
-                          >
-                            {setIndex + 1}
-                          </button>
-                          <span role="cell" className="console-set-muted truncate">{previous || '—'}</span>
-                          <span role="cell" className="console-set-muted truncate">
-                            {targetFor?.(exerciseIndex, setIndex) || (definition ? shortTarget(definition) : '—')}
-                          </span>
-                          <button
-                            type="button"
-                            role="cell"
-                            disabled={paused}
-                            onClick={() => {
-                              onSelectSet(exerciseIndex, setIndex);
-                              openSheet(primaryField(exercise.type), exerciseIndex, setIndex);
-                            }}
-                            aria-label={`Set ${setIndex + 1} ${primaryLabel(exercise.type)}: ${value ?? 'not logged'}`}
-                            className={`console-set-value ${value == null ? 'is-empty' : ''}`}
-                          >
-                            {isSkipped ? 'Skip' : value ?? '—'}
-                          </button>
-                          <button
-                            type="button"
-                            role="cell"
-                            disabled={paused}
-                            onClick={() => {
-                              if (rowSet.completed) onUncompleteAt?.(exerciseIndex, setIndex);
-                              else onCompleteAt(exerciseIndex, setIndex);
-                            }}
-                            aria-label={rowSet.completed ? `Undo set ${setIndex + 1}` : `Complete set ${setIndex + 1}`}
-                            title={rowSet.completed ? 'Tap to undo' : 'Complete set'}
-                            className={`console-set-check ${isDone ? 'is-done' : ''}`}
-                          >
-                            <Check size={15} strokeWidth={2.8} />
-                          </button>
-                          {reorderMode && (
+                          <div role="cell" className="min-w-0">
                             <button
                               type="button"
-                              aria-label={`Delete set ${setIndex + 1} from ${exercise.name}`}
-                              title="Delete set"
-                              disabled={exercise.sets.length <= 1}
-                              onClick={() => onRemoveSet?.(exerciseIndex, setIndex)}
-                              className="console-set-delete"
+                              onClick={() => handleRow(exerciseIndex, setIndex)}
+                              aria-expanded={isExpanded}
+                              aria-label={`Set ${setIndex + 1}: ${isExpanded ? 'hide' : 'show'} details`}
+                              className="console-set-num w-full"
                             >
-                              <Trash2 size={14} />
+                              <span className="console-set-index">{setIndex + 1}</span>
+                              <span className="min-w-0 flex-1 truncate">
+                                <span className="block truncate text-[13px] font-semibold text-[var(--console-chalk)]">
+                                  {targetText ? `Target ${targetText}` : `Set ${setIndex + 1}`}
+                                </span>
+                                {previous && (
+                                  <span className="block truncate text-[11px] text-[var(--console-steel)]">
+                                    Last {previous}
+                                  </span>
+                                )}
+                              </span>
                             </button>
+                          </div>
+                          <div role="cell" className="flex items-center">
+                            <button
+                              type="button"
+                              disabled={paused}
+                              onClick={() => {
+                                onSelectSet(exerciseIndex, setIndex);
+                                openSheet(primaryField(exercise.type), exerciseIndex, setIndex);
+                              }}
+                              aria-label={`Set ${setIndex + 1} ${primaryLabel(exercise.type)}: ${value ?? 'not logged'}`}
+                              className={`console-set-value w-full ${value == null ? 'is-empty' : ''}`}
+                            >
+                              {isSkipped ? 'Skip' : value ?? '—'}
+                            </button>
+                          </div>
+                          <div role="cell" className="flex items-center justify-end">
+                            <button
+                              type="button"
+                              disabled={paused}
+                              onClick={() => {
+                                if (rowSet.completed) onUncompleteAt?.(exerciseIndex, setIndex);
+                                else onCompleteAt(exerciseIndex, setIndex);
+                              }}
+                              aria-label={rowSet.completed ? `Undo set ${setIndex + 1}` : `Complete set ${setIndex + 1}`}
+                              title={rowSet.completed ? 'Tap to undo' : 'Complete set'}
+                              className={`console-set-check ${isDone ? 'is-done' : ''}`}
+                            >
+                              <Check size={15} strokeWidth={2.8} />
+                            </button>
+                          </div>
+                          {reorderMode && (
+                            <div role="cell" className="flex items-center justify-end">
+                              <button
+                                type="button"
+                                aria-label={`Delete set ${setIndex + 1} from ${exercise.name}`}
+                                title="Delete set"
+                                disabled={exercise.sets.length <= 1}
+                                onClick={() => onRemoveSet?.(exerciseIndex, setIndex)}
+                                className="console-set-delete"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
                           )}
                         </div>
 
@@ -495,23 +500,34 @@ export default function WorkoutListLayout({
           </div>
         )}
 
-        {(paused || (doneSets > 0 && onFinishWorkout)) && (
-          <footer className="console-action console-list-footer">
-            {paused ? (
-              <button type="button" onClick={togglePause} className="console-primary">
-                <Play size={16} fill="currentColor" /> Resume workout
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onFinishWorkout}
-                className="console-primary"
-              >
-                <Flag size={15} /> Finish workout
-              </button>
-            )}
-          </footer>
-        )}
+        {(paused || (doneSets > 0 && onFinishWorkout)) && (() => {
+          const allSetsClosed = session.exercises.every((ex) => ex.sets.every((s) => s.completed));
+          return (
+            <footer className="console-action console-list-footer">
+              {paused ? (
+                <button type="button" onClick={togglePause} className="console-primary">
+                  <Play size={16} fill="currentColor" /> Resume workout
+                </button>
+              ) : allSetsClosed ? (
+                <button
+                  type="button"
+                  onClick={onFinishWorkout}
+                  className="console-primary"
+                >
+                  <Flag size={15} /> Finish workout
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onFinishWorkout}
+                  className="console-secondary-button w-full !min-h-[48px] gap-2"
+                >
+                  <Flag size={14} /> Finish early ({doneSets}/{totalSets})
+                </button>
+              )}
+            </footer>
+          );
+        })()}
       </div>
     </>
   );

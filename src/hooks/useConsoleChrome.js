@@ -16,7 +16,7 @@ export default function useConsoleChrome() {
     const syncTheme = () => {
       const isLight = root.classList.contains('theme-light');
       body.style.backgroundImage = 'none';
-      body.style.backgroundColor = isLight ? '#F7F6F2' : '#111211';
+      body.style.backgroundColor = isLight ? '#F8F7F4' : '#141413';
       body.style.colorScheme = isLight ? 'light' : 'dark';
     };
 

@@ -1,10 +1,9 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ConsoleSheet from '@/components/workout/ConsoleSheet';
-import { haptic, HAPTIC_INTENSITIES, getHapticIntensity, previewHaptic } from '@/lib/workoutFeedback';
-import { loadSettings, saveSettings } from '@/lib/storage';
+import { haptic } from '@/lib/workoutFeedback';
 
 const ITEM_H = 44;
-const VISIBLE_ROWS = 7;
+const VISIBLE_ROWS = 5;
 const PAD = ((VISIBLE_ROWS - 1) / 2) * ITEM_H;
 
 const roundTo = (value, step, min, max) => {
@@ -44,21 +43,28 @@ export default function WheelSheet({
   const [draft, setDraft] = useState(value ?? seed ?? min);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState('');
-  const [hapticLevel, setHapticLevel] = useState(() => (loadSettings().interfaceHaptics ? getHapticIntensity() : 'off'));
 
   draftRef.current = draft;
 
+  const effectiveStep = useMemo(() => {
+    const initialRaw = value ?? seed;
+    if (initialRaw != null && step > 1 && Math.abs((initialRaw - min) % step) > 0.001) {
+      return 1;
+    }
+    return step;
+  }, [value, seed, min, step]);
+
   const values = useMemo(() => {
     const list = [];
-    const count = Math.floor((max - min) / step + 0.0001);
+    const count = Math.floor((max - min) / effectiveStep + 0.0001);
     for (let index = 0; index <= count; index += 1) {
-      list.push(Number((min + index * step).toFixed(3)));
+      list.push(Number((min + index * effectiveStep).toFixed(3)));
     }
     return list;
-  }, [min, max, step]);
+  }, [min, max, effectiveStep]);
 
   const indexFor = (candidate) => {
-    const index = Math.round((Number(candidate) - min) / step);
+    const index = Math.round((Number(candidate) - min) / effectiveStep);
     return Math.max(0, Math.min(values.length - 1, index));
   };
 
@@ -78,11 +84,10 @@ export default function WheelSheet({
   // Vaul mounts the portal a frame later, so retry until the wheel ref exists.
   useEffect(() => {
     if (!open) return undefined;
-    const initial = roundTo(value ?? seed ?? min, step, min, max);
+    const initial = roundTo(value ?? seed ?? min, effectiveStep, min, max);
     const targetIdx = indexFor(initial);
     setDraft(initial);
     setTyping(false);
-    setHapticLevel(loadSettings().interfaceHaptics ? getHapticIntensity() : 'off');
     lastIndexRef.current = targetIdx;
     initializingRef.current = true;
     let cancelled = false;
@@ -205,20 +210,13 @@ export default function WheelSheet({
       : preset))
     .filter((preset) => preset && Number.isFinite(preset.value));
 
-  const chooseHapticLevel = (levelId) => {
-    setHapticLevel(levelId);
-    const currentSettings = loadSettings();
-    saveSettings({
-      ...currentSettings,
-      interfaceHaptics: levelId !== 'off',
-      hapticIntensity: levelId === 'off' ? (currentSettings.hapticIntensity || 'medium') : levelId,
-    });
-    previewHaptic(levelId, 'tick');
-  };
-
   // Read the wheel position directly so a fast flick + tap can't commit the
   // value from one row ago while the debounce is still settling.
   function currentValue() {
+    if (typing) {
+      const parsed = Number(String(typed).replace(',', '.'));
+      if (Number.isFinite(parsed)) return roundTo(parsed, step, min, max);
+    }
     if (initializingRef.current) return draftRef.current;
     const element = scrollRef.current;
     if (!element) return draftRef.current;
@@ -228,7 +226,9 @@ export default function WheelSheet({
 
   const commit = () => {
     haptic('confirm');
-    onCommit?.(currentValue());
+    const nextValue = currentValue();
+    setTyping(false);
+    onCommit?.(nextValue);
     onOpenChange(false);
   };
 
@@ -239,7 +239,6 @@ export default function WheelSheet({
       title={title}
       description={description}
       className="console-sheet-wheel"
-      onOverlayClick={commit}
       footer={
         <div className="console-wheel-footer">
           <button
@@ -291,7 +290,7 @@ export default function WheelSheet({
           </button>
         )}
         <span className="pb-1 text-[11px] font-medium text-[var(--console-steel)]">
-          {typing ? 'Enter to set' : 'Swipe or tap a value'}
+          {typing ? 'Enter to set' : 'Tap number to type'}
         </span>
       </div>
 
@@ -358,23 +357,6 @@ export default function WheelSheet({
           ))}
         </div>
       )}
-
-      <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--console-line)] pt-3">
-        <span className="mr-auto text-[11px] font-semibold text-[var(--console-steel)]">
-          Vibration
-        </span>
-        {HAPTIC_INTENSITIES.map((level) => (
-          <button
-            key={level.id}
-            type="button"
-            onClick={() => chooseHapticLevel(level.id)}
-            aria-pressed={hapticLevel === level.id}
-            className={`console-chip min-w-[42px] px-2.5 text-[11px] ${hapticLevel === level.id ? 'is-on' : ''}`}
-          >
-            {level.label}
-          </button>
-        ))}
-      </div>
     </ConsoleSheet>
   );
 }

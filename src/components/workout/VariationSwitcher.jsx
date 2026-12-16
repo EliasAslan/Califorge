@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, ArrowLeftRight } from 'lucide-react';
 import { getCategorizedAlternatives, getExercise } from '@/lib/programData';
 import { isExerciseEquipmentAvailable } from '@/lib/exerciseAdaptations';
 
 export default function VariationSwitcher({ originalId, currentId, onSwitch, equipment = [] }) {
+  const activePillRef = useRef(null);
   const current = getExercise(currentId || originalId);
+
+  useEffect(() => {
+    activePillRef.current?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'auto' });
+  }, [currentId]);
+
   if (!current) return null;
 
   const {
@@ -68,10 +74,11 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
               return (
                 <button
                   key={exercise.id}
+                  ref={active ? activePillRef : undefined}
                   type="button"
                   onClick={() => !active && onSwitch(exercise.id)}
                   aria-pressed={active}
-                  className={`apex-press min-h-[36px] shrink-0 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                  className={`apex-press min-h-[40px] shrink-0 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
                     active
                       ? 'bg-[var(--console-chalk)] text-[var(--console-bg)]'
                       : 'border border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)] hover:border-[var(--console-line-strong)]'

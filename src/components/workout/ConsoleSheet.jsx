@@ -41,7 +41,7 @@ export default function ConsoleSheet({
               <button
                 type="button"
                 aria-label="Close"
-                className="console-icon-button h-9 w-9 shrink-0"
+                className="console-icon-button shrink-0"
               >
                 <X size={16} />
               </button>

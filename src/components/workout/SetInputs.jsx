@@ -55,17 +55,18 @@ function Readout({
   disabled = false,
 }) {
   const goal = formatRange(target);
-  const showFillTarget = !compact && value == null && targetFillValue != null && onFillTarget;
   const showMatchPrev = !compact
     && prevValue != null
     && value !== prevValue
-    && (!showFillTarget || prevValue !== targetFillValue)
     && onMatchPrev;
   const fieldLabel = !goal
     ? label
-    : value == null
-      ? `${label} target · tap to log`
-      : `${label} · target ${goal}${unit}`;
+    : `${label} · target ${goal}${unit}`;
+  const triggerAriaLabel = value != null
+    ? `${label}: ${value}${unit}. Tap to edit`
+    : goal
+      ? `${label}: target ${goal}${unit}. Tap to pick exact value`
+      : `${label}: not set. Tap to pick value`;
 
   if (compact) {
     return (
@@ -116,6 +117,7 @@ function Readout({
         <button
           type="button"
           disabled={disabled}
+          aria-label={triggerAriaLabel}
           onClick={() => { if (!disabled) onOpen(); }}
           className="console-readout-trigger disabled:opacity-55"
         >
@@ -146,34 +148,18 @@ function Readout({
         )}
       </div>
 
-      {(showFillTarget || showMatchPrev) && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {showFillTarget && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onFillTarget(targetFillValue)}
-              className="console-match-link tnum"
-            >
-              Fill target · {targetFillValue}{unit}
-            </button>
-          )}
-          {showMatchPrev && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onMatchPrev(prevValue)}
-              className={
-                showFillTarget
-                  ? 'mt-2 inline-flex min-h-[36px] items-center px-2 text-[12px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-35 tnum'
-                  : 'console-match-link tnum'
-              }
-            >
-              Match prev · {prevValue}{unit}
-            </button>
-          )}
-        </div>
-      )}
+      <div className="console-readout-quick">
+        {showMatchPrev && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onMatchPrev(prevValue)}
+            className="console-match-link tnum"
+          >
+            Match prev · {prevValue}{unit}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -309,9 +295,10 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
   if (status === 'prep') {
     return (
       <div className="console-stopwatch is-prep">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[12px] font-medium text-[var(--console-steel)]">Get set</span>
-          <span className="tnum text-[17px] font-bold text-[var(--console-chalk)]">{prepLeft}</span>
+        <span className="sr-only" aria-live="assertive">Get set, {prepLeft}</span>
+        <div className="flex items-baseline gap-2.5">
+          <span className="text-[13px] font-semibold text-[var(--console-steel)]">Get set</span>
+          <span className="tnum text-[22px] font-extrabold text-[var(--console-chalk)]">{prepLeft}</span>
         </div>
         <button type="button" onClick={cancel} className="console-stopwatch-ghost">
           Cancel
@@ -324,9 +311,10 @@ function HoldStopwatch({ setKey, onCommit, disabled = false }) {
     const display = (elapsedMs / 1000).toFixed(1);
     return (
       <div className="console-stopwatch is-running">
+        <span className="sr-only" aria-live="assertive">Hold timer running</span>
         <div className="flex items-baseline gap-1.5">
-          <span className="tnum text-[19px] font-bold tracking-tight text-[var(--console-chalk)]">
-            {display}<span className="ml-0.5 text-[12px] font-medium text-[var(--console-steel)]">s</span>
+          <span className="tnum text-[22px] font-extrabold tracking-tight text-[var(--console-chalk)]">
+            {display}<span className="ml-0.5 text-[13px] font-semibold text-[var(--console-steel)]">s</span>
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -570,16 +558,13 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
   const stops = kind === 'rpe' ? RPE_STOPS : RIR_STOPS;
   const rawTarget = kind === 'rpe' ? exercise.rpe : exercise.rir;
   const targetValues = parseTargetStops(rawTarget);
-  const targetLabels = stops.filter((s) => targetValues.has(s.value)).map((s) => s.label);
-  const targetHint = targetLabels.length
-    ? `${targetLabels.join('–')} · ${kind.toUpperCase()} ${rawTarget}`
-    : `${kind.toUpperCase()} ${rawTarget}`;
+  const targetHint = `${kind.toUpperCase()} ${rawTarget}`;
 
   return (
     <div className="console-effort-block">
       <div className="console-effort-head">
         <span className="console-effort-label">Effort</span>
-        <span className="console-effort-target tnum">Target {targetHint}</span>
+        <span className="console-effort-target tnum">{targetHint}</span>
       </div>
       <div className="console-effort-bar" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
         {stops.map((stop) => {
@@ -591,7 +576,7 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
               type="button"
               disabled={disabled}
               aria-pressed={on}
-              aria-label={`${stop.label} (${kind.toUpperCase()} ${stop.sub})`}
+              aria-label={`${stop.label} (${kind.toUpperCase()} ${stop.sub})${isTarget ? ', target' : ''}`}
               onClick={() => {
                 if (disabled) return;
                 triggerFeedback('selection');

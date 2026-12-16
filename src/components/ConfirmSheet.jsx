@@ -12,6 +12,8 @@ export default function ConfirmSheet({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive = false,
+  primaryAction = 'confirm',
+  consoleTheme = false,
   busy = false,
   onConfirm,
   onCancel,
@@ -50,15 +52,19 @@ export default function ConfirmSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
-        className="w-full max-w-[440px] rounded-t-[24px] border border-border bg-card px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-scale-in sm:rounded-[24px] sm:p-5"
+        className={`w-full max-w-[440px] rounded-t-[24px] border px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-scale-in sm:rounded-[24px] sm:p-5 ${
+          consoleTheme
+            ? 'console-sheet !static !inset-auto !max-h-none border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)]'
+            : 'border-border bg-card'
+        }`}
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="mx-auto mb-3.5 h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden="true" />
-        <h2 id={titleId} className="text-lg font-extrabold leading-snug tracking-[-0.02em] text-foreground">
+        <div className={`mx-auto mb-3.5 h-1 w-9 rounded-full sm:hidden ${consoleTheme ? 'bg-[var(--console-line)]' : 'bg-border'}`} aria-hidden="true" />
+        <h2 id={titleId} className={`text-lg font-extrabold leading-snug tracking-[-0.02em] ${consoleTheme ? 'text-[var(--console-chalk)]' : 'text-foreground'}`}>
           {title}
         </h2>
         {description && (
-          <p id={descId} className="mt-2 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+          <p id={descId} className={`mt-2 whitespace-pre-line text-sm leading-relaxed ${consoleTheme ? 'text-[var(--console-steel)]' : 'text-muted-foreground'}`}>
             {description}
           </p>
         )}
@@ -68,7 +74,15 @@ export default function ConfirmSheet({
             type="button"
             disabled={busy}
             onClick={() => onCancel?.()}
-            className="apex-press inline-flex h-12 w-full items-center justify-center rounded-xl border border-border bg-secondary/50 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-45 sm:w-auto sm:min-w-[104px]"
+            className={`apex-press inline-flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm transition-colors disabled:opacity-45 sm:w-auto sm:min-w-[104px] ${
+              primaryAction === 'cancel'
+                ? consoleTheme
+                  ? 'bg-[var(--console-chalk)] font-bold text-[var(--console-bg)] hover:opacity-90'
+                  : 'bg-[var(--brand)] font-bold text-[var(--brand-fg)] hover:opacity-90'
+                : consoleTheme
+                  ? 'border border-[var(--console-line)] bg-[var(--console-surface-2)] font-semibold text-[var(--console-chalk)] hover:border-[var(--console-line-strong)]'
+                  : 'border border-border bg-secondary/50 font-semibold text-foreground hover:bg-secondary'
+            }`}
           >
             {cancelLabel}
           </button>
@@ -79,7 +93,13 @@ export default function ConfirmSheet({
             className={`apex-press inline-flex h-12 w-full items-center justify-center rounded-xl px-5 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-45 sm:w-auto sm:min-w-[128px] ${
               destructive
                 ? 'bg-destructive text-destructive-foreground'
-                : 'bg-[var(--brand)] text-[var(--brand-fg)]'
+                : primaryAction === 'cancel'
+                  ? consoleTheme
+                    ? 'border border-[var(--console-line)] bg-transparent font-semibold text-[var(--console-steel)] hover:border-[var(--console-line-strong)] hover:text-[var(--console-chalk)]'
+                    : 'border border-border bg-secondary/50 font-semibold text-foreground hover:bg-secondary'
+                  : consoleTheme
+                    ? 'bg-[var(--console-chalk)] text-[var(--console-bg)]'
+                    : 'bg-[var(--brand)] text-[var(--brand-fg)]'
             }`}
           >
             {busy ? 'Working…' : confirmLabel}
