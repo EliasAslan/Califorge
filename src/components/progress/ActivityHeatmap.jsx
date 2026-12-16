@@ -25,7 +25,7 @@ export default function ActivityHeatmap({
     <div className={className}>
       <div className="flex items-stretch gap-2">
         {showDayLabels && (
-          <div className={`grid grid-rows-7 ${gapClass} py-[1px] text-[9.5px] font-semibold text-muted-foreground`} aria-hidden="true">
+          <div className={`grid grid-rows-7 ${gapClass} py-[1px] text-[11px] font-medium text-muted-foreground`} aria-hidden="true">
             {DAY_LABELS.map((label, i) => (
               <span key={i} className="flex items-center leading-none">
                 {label}
@@ -68,7 +68,7 @@ export default function ActivityHeatmap({
       </div>
 
       {showLegend && (
-        <div className="mt-3 flex items-center justify-end gap-1.5 text-[10px] font-medium text-muted-foreground">
+        <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] font-medium text-muted-foreground">
           <span>Rest</span>
           {INTENSITY_STYLES.map((color, i) => (
             <span

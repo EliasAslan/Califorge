@@ -89,14 +89,14 @@ export default function Plan() {
     <div className="apex-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="pb-5">
         <p className="apex-label">Training plan</p>
-        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.03em]">{getActiveProgram().name}</h1>
+        <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">{getActiveProgram().name}</h1>
       </header>
 
-      <section aria-label="Choose training week" className="surface rounded-[24px] p-4">
+      <section aria-label="Choose training week" className="surface rounded-3xl p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="apex-label">Week {week} of 8</p>
-            <h2 className="mt-0.5 text-xl font-extrabold tracking-[-0.02em]">{phase.label}</h2>
+            <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em]">{phase.label}</h2>
           </div>
           {(isDeloadWeek(week) || isTestWeek(week)) && (
             <span
@@ -121,9 +121,9 @@ export default function Plan() {
                 onClick={() => selectWeek(w)}
                 aria-pressed={selected}
                 aria-label={`Week ${w}: ${wm.phase}`}
-                className={`apex-press flex h-12 flex-col items-center justify-center rounded-xl text-[15px] font-bold tabular-nums ${
+                className={`apex-press flex h-12 flex-col items-center justify-center rounded-xl text-[15px] font-semibold tabular-nums ${
                   selected
-                    ? 'text-[var(--accent-ink)] shadow-sm'
+                    ? 'text-[var(--accent-ink)]'
                     : past
                       ? 'bg-secondary text-foreground'
                       : 'bg-secondary/50 text-muted-foreground hover:text-foreground'
@@ -160,7 +160,7 @@ export default function Plan() {
                 <div key={d.day} className={`flex items-center gap-3 rounded-2xl px-3.5 py-3 ${isToday ? 'surface' : ''}`}>
                   <DayLabel short={d.short} isToday={isToday} />
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary/60 text-muted-foreground">
-                    <Moon size={16} strokeWidth={1.8} />
+                    <Moon size={16} strokeWidth={1.5} />
                   </span>
                   <span className="min-w-0 flex-1 text-sm font-semibold text-muted-foreground">Rest day</span>
                   {isToday && <TodayBadge />}
@@ -188,14 +188,14 @@ export default function Plan() {
                   className="flex w-full items-center gap-3 p-3.5 text-left"
                 >
                   <DayLabel short={d.short} isToday={isToday} />
-                  <span
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
-                    style={{ background: `color-mix(in srgb, ${accent} 18%, transparent)`, color: accent }}
-                  >
-                    <Dumbbell size={17} strokeWidth={1.9} />
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground">
+                    <Dumbbell size={16} strokeWidth={1.5} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold">{workout.name}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} aria-hidden="true" />
+                      <span className="truncate text-sm font-semibold">{workout.name}</span>
+                    </span>
                     <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{workout.subtitle}</span>
                   </span>
                   {isActiveWorkout ? (

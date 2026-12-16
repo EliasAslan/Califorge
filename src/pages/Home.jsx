@@ -76,7 +76,6 @@ export default function Home() {
 
   const program = getActiveProgram();
   const settings = loadSettings();
-  const athleteName = settings.athleteName && settings.athleteName !== 'Athlete' ? settings.athleteName.trim().split(/\s+/)[0] : '';
   const phase = getPhaseForWeek(week, programId);
   const context = { sessions, enjoyment: getEnjoyment(), equipment: settings.equipment, programId };
   const recommendation = getPlanLedWorkoutRecommendation(programId, now);
@@ -214,15 +213,15 @@ export default function Home() {
   const activeTotal = active ? (active.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : 0;
 
   return (
-    <div className="apex-page animate-stagger pb-6 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="apex-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       {/* Header */}
       <header>
-        <p className="apex-label">{formatDate(now)}</p>
-        <h1 className="mt-1 text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-balance">
-          {greeting(now)}{athleteName ? `, ${athleteName}` : ''}
+        <p className="apex-label">Today</p>
+        <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em] text-balance">
+          {formatDate(now)}
         </h1>
         <Link to="/plan" className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-          <span className="font-semibold text-foreground">{program.name}</span>
+          <span className="font-medium text-foreground">{program.name}</span>
           <span aria-hidden="true">·</span>
           <span>Week {week} of 8</span>
           <span aria-hidden="true">·</span>
@@ -238,19 +237,19 @@ export default function Home() {
 
       {showEquipmentNudge && (
         <div className="surface mt-5 flex items-center gap-3 rounded-2xl px-4 py-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-secondary text-foreground">
-            <SlidersHorizontal size={15} aria-hidden="true" />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground">
+            <SlidersHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-bold text-foreground">Tailor your equipment</p>
-            <p className="text-[11.5px] leading-snug text-muted-foreground">
-              {settings.equipment?.length || 0} items selected — exercises adapt to your gear.
+            <p className="text-[13px] font-semibold text-foreground">Tailor your equipment</p>
+            <p className="text-[12px] leading-snug text-muted-foreground">
+              {settings.equipment?.length || 0} items selected — exercises adapt to your gear
             </p>
           </div>
           <Link
             to="/profile"
             onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
-            className="surface-subtle apex-press inline-flex min-h-[36px] shrink-0 items-center rounded-xl px-3 text-xs font-semibold text-foreground"
+            className="surface-subtle apex-press inline-flex min-h-[36px] shrink-0 items-center rounded-xl px-3 text-xs font-medium text-foreground"
           >
             Review
           </Link>
@@ -260,7 +259,7 @@ export default function Home() {
             aria-label="Dismiss equipment tip"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
           >
-            <X size={14} />
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
       )}
@@ -284,7 +283,7 @@ export default function Home() {
               <SwapButton open={showWorkoutOptions} onClick={() => setShowWorkoutOptions((v) => !v)} />
             )}
           </div>
-          <h2 className="mt-1 text-[1.85rem] font-extrabold leading-[1.05] tracking-[-0.035em]">{workout.name}</h2>
+          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">{workout.name}</h2>
           {workout.subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{workout.subtitle}</p>}
 
           <div className="mt-6 flex items-end justify-between gap-3">
@@ -344,13 +343,16 @@ export default function Home() {
               Discard
             </button>
           </div>
-          <h2 className="mt-1 text-[1.85rem] font-extrabold leading-[1.05] tracking-[-0.035em]">{active.workoutName}</h2>
+          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">{active.workoutName}</h2>
           <div className="mt-6 flex items-end justify-between gap-3">
             <BigFigure label="Sets" value={`${activeDone}`} unit={`/ ${activeTotal}`} />
             <BigFigure label="Done by" value={formatTime(activeTimes.end)} align="right" />
           </div>
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-secondary">
-            <div className="h-full rounded-full bg-[var(--brand)] transition-[width] duration-500" style={{ width: `${activeTotal ? (activeDone / activeTotal) * 100 : 0}%` }} />
+            <div
+              className="h-full w-full origin-left rounded-full bg-[var(--brand)] transition-transform duration-300"
+              style={{ transform: `scaleX(${activeTotal ? activeDone / activeTotal : 0})` }}
+            />
           </div>
           <PrimaryButton onClick={startWorkout}>
             <Play size={16} fill="currentColor" /> Resume workout
@@ -364,7 +366,7 @@ export default function Home() {
             <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)]"><Check size={10} strokeWidth={3.5} /></span>
             Done for today
           </p>
-          <h2 className="mt-1 text-[1.85rem] font-extrabold leading-[1.05] tracking-[-0.035em]">{todaySession.workoutName}</h2>
+          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">{todaySession.workoutName}</h2>
           <div className="mt-6 flex items-end justify-between gap-3">
             <BigFigure label="Sets" value={`${completedCount(todaySession)}`} />
             <BigFigure label="Trained" value={formatDuration(todaySession.durationSec) || '—'} align="right" />
@@ -383,7 +385,7 @@ export default function Home() {
           <div className="flex items-center justify-between gap-3">
             <p className="apex-label">Planned recovery</p>
           </div>
-          <h2 className="mt-1 text-[1.85rem] font-extrabold leading-[1.05] tracking-[-0.035em]">Rest day</h2>
+          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">Rest day</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
             Muscles grow between sessions.{workout ? <> Next up: <span className="font-semibold text-foreground">{workout.name}</span>{recommendation?.nextWorkoutDay ? ` on ${recommendation.nextWorkoutDay}` : ''}.</> : null}
           </p>
@@ -416,7 +418,7 @@ export default function Home() {
               View plan <ArrowRight size={12} className="ml-0.5 inline" />
             </Link>
           </div>
-          <h2 className="mt-1 text-[1.75rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Nothing scheduled</h2>
+          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">Nothing scheduled</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
             Pick any session below to train today, or take it as a recovery day.
           </p>
@@ -610,7 +612,7 @@ export default function Home() {
         open={timeSheetOpen}
         onOpenChange={setTimeSheetOpen}
         title="Session time"
-        description="Warm-up, workout, and cooldown fit your time."
+        description="Warm-up, workout, and cooldown fit your time"
         unit="min"
         value={timeBudget}
         min={10}
@@ -663,9 +665,9 @@ function BigFigure({ label, value, unit, align = 'left' }) {
   return (
     <div className={align === 'right' ? 'text-right' : ''}>
       <p className="apex-label">{label}</p>
-      <p className="mt-1 text-[2.1rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+      <p className="mt-1 text-[2rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">
         {value}
-        {unit && <span className="ml-1 text-[15px] font-bold tracking-normal text-muted-foreground">{unit}</span>}
+        {unit && <span className="ml-1 text-[14px] font-medium tracking-normal text-muted-foreground">{unit}</span>}
       </p>
     </div>
   );
@@ -695,14 +697,14 @@ function Stop({
   const headerContent = (
     <div className="flex min-h-[28px] items-start justify-between gap-3">
       <div className="min-w-0 flex-1 pt-[2px]">
-        <p className={`text-[15px] font-bold leading-snug tracking-[-0.015em] ${titleTone}`}>{title}</p>
+        <p className={`text-[15px] font-semibold leading-snug ${titleTone}`}>{title}</p>
         {meta && <p className="mt-0.5 truncate text-[12px] text-muted-foreground tabular-nums">{meta}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-1.5 pt-[3px]">
         {time && (
           <span
-            className={`whitespace-nowrap text-[11.5px] tabular-nums ${
-              state === 'current' ? 'font-bold text-foreground' : 'font-semibold text-muted-foreground'
+            className={`whitespace-nowrap text-[12px] tabular-nums ${
+              state === 'current' ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'
             }`}
           >
             {time}
@@ -710,7 +712,8 @@ function Stop({
         )}
         {expandable && (
           <ChevronDown
-            size={15}
+            size={16}
+            strokeWidth={1.5}
             aria-hidden="true"
             className={`text-muted-foreground transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
           />
@@ -830,30 +833,27 @@ function ChecklistStop({
 function StopNode({ state }) {
   if (state === 'done') {
     return (
-      <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)] ring-4 ring-background transition-all duration-300">
-        <Check size={11} strokeWidth={3.2} />
+      <span className="grid h-5 w-5 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)] ring-4 ring-background transition-colors duration-200">
+        <Check size={12} strokeWidth={2.5} />
       </span>
     );
   }
   if (state === 'current') {
     return (
-      <span
-        className="grid h-6 w-6 place-items-center rounded-full bg-[var(--brand)] ring-2 ring-background transition-all duration-300"
-        style={{ boxShadow: '0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent)' }}
-      >
+      <span className="grid h-6 w-6 place-items-center rounded-full bg-[var(--brand)] ring-4 ring-background transition-colors duration-200">
         <span className="h-2 w-2 rounded-full bg-[var(--brand-fg)]" />
       </span>
     );
   }
   if (state === 'finish') {
     return (
-      <span className="grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground ring-4 ring-background transition-all duration-300">
-        <Flag size={10} />
+      <span className="grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground ring-4 ring-background transition-colors duration-200">
+        <Flag size={11} strokeWidth={1.75} />
       </span>
     );
   }
   return (
-    <span className="h-3.5 w-3.5 rounded-full border-2 border-muted-foreground/45 bg-background ring-4 ring-background transition-all duration-300" />
+    <span className="h-3.5 w-3.5 rounded-full border-2 border-muted-foreground/45 bg-background ring-4 ring-background transition-colors duration-200" />
   );
 }
 
@@ -953,7 +953,7 @@ function PrimaryButton({ onClick, disabled = false, children }) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="apex-press mt-5 inline-flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[15px] font-bold text-[var(--brand-fg)] disabled:opacity-50"
+      className="apex-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[15px] font-semibold text-[var(--brand-fg)] disabled:opacity-50"
     >
       {children}
     </button>
@@ -1074,7 +1074,6 @@ function buildWeekDays(now, schedule, sessions) {
   });
 }
 
-function greeting(date) { const hour = date.getHours(); if (hour < 12) return 'Good morning'; if (hour < 18) return 'Good afternoon'; return 'Good evening'; }
 function formatDate(date) { return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }); }
 function formatTime(ms) { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
 function completedCount(session) { return (session.exercises || []).reduce((count, exercise) => count + (exercise.sets || []).filter((set) => set.completed && !set.skipped).length, 0); }

@@ -77,7 +77,7 @@ export default function Profile() {
       return;
     }
     if (permission === 'unsupported') {
-      toast({ title: 'Notifications not supported', description: 'This browser cannot show notifications. The in-app sound still works while Califorge is open.', variant: 'destructive' });
+      toast({ title: 'Notifications not supported', description: 'This browser cannot show notifications. The in-app sound still works while APEX is open.', variant: 'destructive' });
     } else {
       toast({ title: 'Notifications blocked', description: 'Allow notifications in your browser settings, then turn reminders on again.', variant: 'destructive' });
     }
@@ -224,7 +224,7 @@ export default function Profile() {
         setSettings(restored);
         applyAppearance(restored);
         setBackupSheetMode(null);
-        toast({ title: 'Backup restored', description: 'Your local Califorge data has been replaced with the backup snapshot.' });
+        toast({ title: 'Backup restored', description: 'Your local APEX data has been replaced with the backup snapshot.' });
       }
     } catch (error) {
       toast({ title: 'Restore failed', description: error.message || 'Could not restore this backup.', variant: 'destructive' });
@@ -243,7 +243,7 @@ export default function Profile() {
       applyAppearance(reset);
       await queryClient.invalidateQueries();
       setConfirmClearOpen(false);
-      toast({ title: 'Local data cleared', description: 'Your Califorge training history and preferences were removed.' });
+      toast({ title: 'Local data cleared', description: 'Your APEX training history and preferences were removed.' });
     } catch (error) {
       toast({ title: 'Could not clear data', description: error.message || 'Please try again.', variant: 'destructive' });
     } finally {
@@ -255,9 +255,9 @@ export default function Profile() {
   const visualMode = settings.workoutVisualMode || 'badge';
 
   return (
-    <div className="apex-page animate-stagger px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6">
+    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
       <header className="pb-6">
-        <h1 className="text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Settings</h1>
+        <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Settings</h1>
       </header>
 
       <Group label="Profile">
@@ -341,7 +341,7 @@ export default function Profile() {
               <span className="apex-row-label">
                 Send a test reminder
                 {getNotificationPermission() !== 'granted' && (
-                  <span className="apex-row-hint">System notifications are off; you'll only hear the sound while Califorge is open.</span>
+                  <span className="apex-row-hint">System notifications are off; you'll only hear the sound while APEX is open.</span>
                 )}
               </span>
               <Bell size={15} className="text-muted-foreground" aria-hidden="true" />
@@ -465,7 +465,7 @@ export default function Profile() {
         </button>
       </Group>
 
-      <p className="mt-2 text-center text-[11px] text-muted-foreground/70">Califorge · Personal Calisthenics · Offline-first</p>
+      <p className="mt-2 text-center text-[11px] text-muted-foreground/70">APEX · Personal Calisthenics · Offline-first</p>
 
       <BackupSheet
         mode={backupSheetMode}

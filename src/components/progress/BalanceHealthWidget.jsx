@@ -116,9 +116,9 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
                   Clear
                 </button>
               </div>
-              <p className="mt-1 text-[1.85rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums text-foreground">
+              <p className="mt-1 text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
                 {activeMuscle.effectiveSets}
-                <span className="ml-1.5 text-[13px] font-semibold tracking-normal text-muted-foreground">
+                <span className="ml-1.5 text-[13px] font-medium tracking-normal text-muted-foreground">
                   {activeMuscle.effectiveSets === 1 ? 'effective set' : 'effective sets'}
                 </span>
               </p>
@@ -143,9 +143,9 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
                   />
                   {CATEGORIES[selectedZone].label} · 14 days
                 </p>
-                <p className="mt-1 text-[1.85rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums text-foreground">
+                <p className="mt-1 text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
                   {selectedSets}
-                  <span className="ml-1.5 text-[13px] font-semibold tracking-normal text-muted-foreground">
+                  <span className="ml-1.5 text-[13px] font-medium tracking-normal text-muted-foreground">
                     {selectedSets === 1 ? 'set' : 'sets'}
                   </span>
                 </p>
@@ -162,7 +162,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
             <div className="flex items-baseline justify-between gap-2">
               <div>
                 <p className="text-[11px] font-medium text-muted-foreground">Push/pull ratio</p>
-                <p className="mt-1 text-[1.85rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums text-foreground">
+                <p className="mt-1 text-[1.75rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">
                   {ratioText}
                 </p>
               </div>
@@ -201,7 +201,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleZone(g)}
-                  className="rounded-xl px-1.5 py-1 text-left transition-all hover:bg-foreground/[0.04]"
+                  className="rounded-xl px-1.5 py-1 text-left transition-[background-color,opacity] hover:bg-foreground/[0.04]"
                   style={{ opacity: dimmed ? 0.48 : 1 }}
                 >
                   <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
@@ -212,7 +212,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
                     />
                     <span className="truncate">{CATEGORIES[g].label}</span>
                   </p>
-                  <p className="mt-1 text-[15px] font-extrabold leading-none tabular-nums text-foreground">
+                  <p className="mt-1 text-[15px] font-semibold leading-none tabular-nums text-foreground">
                     {zoneData.byCat[g]}
                   </p>
                 </button>

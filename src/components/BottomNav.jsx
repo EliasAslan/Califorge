@@ -84,15 +84,15 @@ export default function BottomNav() {
               end={exact}
               onClick={() => triggerFeedback('selection')}
               className={({ isActive }) =>
-                `relative flex h-[52px] flex-col items-center justify-center gap-[5px] rounded-[20px] outline-none transition-colors duration-150 active:scale-[0.96] focus-visible:ring-2 focus-visible:ring-[var(--brand)] ${
+                `relative flex h-[52px] flex-col items-center justify-center gap-1 rounded-[20px] outline-none transition-colors duration-150 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-[var(--brand)] ${
                   isActive ? 'bg-foreground/[0.07] text-foreground' : 'text-muted-foreground/80 hover:text-foreground'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <Icon size={19} strokeWidth={isActive ? 2.2 : 1.8} aria-hidden="true" />
-                  <span className={`text-[10.5px] leading-none ${isActive ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+                  <Icon size={18} strokeWidth={isActive ? 2 : 1.5} aria-hidden="true" />
+                  <span className={`text-[11px] leading-none ${isActive ? 'font-medium' : 'font-normal'}`}>{label}</span>
                 </>
               )}
             </NavLink>

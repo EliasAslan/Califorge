@@ -90,8 +90,8 @@ export default function ExerciseDetail() {
           <ExerciseVisual visualId={ex.visualId} category={ex.category} phaseMode={phaseMode} className="h-full w-full" />
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
-          <p className="text-xs font-bold capitalize" style={{ color: accent }}>{ex.category}</p>
-          <h1 className="mt-0.5 text-xl font-extrabold leading-tight tracking-tight">{ex.name}</h1>
+          <p className="text-xs font-medium capitalize" style={{ color: accent }}>{ex.category}</p>
+          <h1 className="mt-0.5 text-xl font-semibold leading-tight tracking-[-0.02em]">{ex.name}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{ex.variation}</p>
           {hasPoseMotion(ex.visualId) && (
             <div className="apex-segment mt-2.5" role="group" aria-label="Movement phase">
@@ -140,15 +140,15 @@ export default function ExerciseDetail() {
       {/* Target + PR */}
       <div className="mt-5 grid grid-cols-2 gap-3">
         <div className="surface rounded-2xl p-4">
-          <p className="text-xs font-semibold text-muted-foreground">Target</p>
-          <p className="tnum mt-1 text-lg font-extrabold">{formatTarget(ex)}</p>
+          <p className="text-xs font-medium text-muted-foreground">Target</p>
+          <p className="tnum mt-1 text-lg font-semibold">{formatTarget(ex)}</p>
           {estSetSec > 0 && (
             <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">~{estSetSec}s / set</p>
           )}
         </div>
         <div className="surface rounded-2xl p-4">
-          <p className="text-xs font-semibold text-muted-foreground">Personal record</p>
-          <p className="tnum mt-1 text-lg font-extrabold" style={{ color: pr ? 'var(--pastel-butter)' : 'hsl(var(--muted-foreground))' }}>
+          <p className="text-xs font-medium text-muted-foreground">Personal record</p>
+          <p className="tnum mt-1 text-lg font-semibold" style={{ color: pr ? 'var(--brand)' : 'hsl(var(--muted-foreground))' }}>
             {pr ? pr.label : '—'}
           </p>
           {pr?.date && (
@@ -356,14 +356,15 @@ function EnjoymentRating({ exId }) {
             className="apex-press flex h-11 w-11 items-center justify-center rounded-xl"
           >
             <Heart
-              size={22}
-              style={{ color: n <= (val || 0) ? 'var(--pastel-pink)' : 'hsl(var(--border))' }}
-              fill={n <= (val || 0) ? 'var(--pastel-pink)' : 'none'}
+              size={20}
+              strokeWidth={1.5}
+              style={{ color: n <= (val || 0) ? 'var(--data-alt)' : 'hsl(var(--border))' }}
+              fill={n <= (val || 0) ? 'var(--data-alt)' : 'none'}
             />
           </button>
         ))}
       </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">Used to prioritize exercises when time is short.</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">Used to prioritize exercises when time is short</p>
     </div>
   );
 }

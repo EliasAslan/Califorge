@@ -263,9 +263,9 @@ export default function MuscleBalanceDetail() {
                       </div>
                       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border/70">
                         <div
-                          className="h-full rounded-full transition-all"
+                          className="h-full w-full origin-left rounded-full transition-transform duration-200"
                           style={{
-                            width: `${Math.max(10, Math.round(m.heat * 100))}%`,
+                            transform: `scaleX(${Math.max(0.1, m.heat)})`,
                             background: getHeatColor(m.heat),
                           }}
                         />

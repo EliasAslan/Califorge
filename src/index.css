@@ -142,8 +142,8 @@
   position: relative;
   border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
-  box-shadow: 0 1px 0 0 hsl(0 0% 100% / 0.04) inset, 0 10px 30px -18px hsl(0 0% 0% / 0.6);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease;
+  box-shadow: 0 1px 0 0 hsl(0 0% 100% / 0.04) inset;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, background-color 160ms ease;
 }
 .surface-subtle,
 .liquid-glass-subtle {
@@ -197,7 +197,7 @@ html.theme-light .dock-chrome {
 .apex-label {
   color: hsl(var(--muted-foreground));
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.01em;
 }
 
@@ -405,9 +405,9 @@ html.theme-light .console-sheet {
   background: transparent;
   color: var(--console-chalk);
   font-size: 13.5px;
-  font-weight: 650;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   transition: background-color 140ms ease, color 140ms ease, transform 140ms var(--ease-out);
 }
 .console-timer-btn svg {
@@ -504,10 +504,10 @@ html.theme-light .console-sheet {
 .console-title {
   margin-top: 3px;
   font-size: clamp(1.75rem, 7.6vw, 2.35rem);
-  font-weight: 800;
-  font-stretch: 108%;
-  line-height: 1;
-  letter-spacing: -0.042em;
+  font-weight: 600;
+  font-stretch: 104%;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .console-watermark {
@@ -699,11 +699,11 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   margin-top: 2px;
   color: var(--console-chalk);
   font-size: clamp(3.5rem, 16vw, 4.6rem);
-  font-weight: 800;
+  font-weight: 600;
   font-stretch: 102%;
   font-variant-numeric: tabular-nums;
-  line-height: 0.94;
-  letter-spacing: -0.048em;
+  line-height: 0.96;
+  letter-spacing: -0.035em;
   white-space: nowrap;
 }
 .console-value-unit {
@@ -728,10 +728,10 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   margin-top: 2px;
   color: var(--console-chalk);
   font-size: 2rem;
-  font-weight: 800;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.03em;
 }
 
 .console-secondary-row {
@@ -1277,7 +1277,7 @@ html.theme-light .console-effort-seg.is-on {
   background: transparent;
 }
 .console-list-exercise-head { display: flex; align-items: center; gap: 12px; padding: 0 0 10px; }
-.console-list-current-label { flex: 0 0 auto; color: var(--console-signal); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.console-list-current-label { flex: 0 0 auto; color: var(--console-signal); font-size: 11px; font-weight: 600; letter-spacing: 0.01em; }
 .console-list-exercise-count { flex: 0 0 auto; color: var(--console-steel); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .console-list-editor { padding-inline: 10px; }
 
@@ -1439,7 +1439,7 @@ html[data-reduce-motion='true'] *::after {
 
 
 /* ── Settings controls ──────────────────────────────────────────────────── */
-.apex-page { padding-inline: max(18px, env(safe-area-inset-left)); }
+.apex-page { padding-inline: max(20px, env(safe-area-inset-left)); }
 @media (min-width: 640px) {
   .apex-page { padding-inline: 20px; }
 }
@@ -1488,8 +1488,6 @@ html.theme-light .apex-segment button[aria-pressed="true"] { background: #fff; b
 .animate-stagger > *:nth-child(4) { animation-delay: 120ms; }
 .animate-stagger > *:nth-child(5) { animation-delay: 160ms; }
 .animate-stagger > *:nth-child(6) { animation-delay: 200ms; }
-.animate-stagger > *:nth-child(7) { animation-delay: 240ms; }
-.animate-stagger > *:nth-child(8) { animation-delay: 280ms; }
 
 @keyframes drawer-reveal {
   from { opacity: 0; transform: translateY(-6px) scale(0.985); }
@@ -1555,8 +1553,7 @@ html.theme-light {
   }
 }
 .apex-pose-breathe {
-  animation: apex-pose-breathe 3.8s ease-in-out infinite;
-  will-change: transform;
+  animation: none;
 }
 html[data-reduce-motion='true'] .apex-pose-breathe {
   animation: none !important;

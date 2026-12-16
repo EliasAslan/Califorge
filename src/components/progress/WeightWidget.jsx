@@ -9,7 +9,7 @@ export default function WeightWidget({ entries = [], unit = 'kg', onClick, class
   const { points, latest, delta } = series;
 
   return (
-    <Widget label="Bodyweight" onClick={onClick} className={`min-h-[178px] p-4 ${className}`}>
+    <Widget label="Bodyweight" onClick={onClick} className={`min-h-[176px] p-4 ${className}`}>
       {latest ? (
         <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2.5">
           <WidgetStat
@@ -22,7 +22,7 @@ export default function WeightWidget({ entries = [], unit = 'kg', onClick, class
             }
           />
           {points.length > 1 ? (
-            <BodyweightAreaChart points={points} unit={unit} compact className="mt-auto h-[54px]" />
+            <BodyweightAreaChart points={points} unit={unit} compact className="mt-auto h-[56px]" />
           ) : (
             <p className="mt-auto text-[11px] leading-snug text-muted-foreground">Log another day for trend</p>
           )}

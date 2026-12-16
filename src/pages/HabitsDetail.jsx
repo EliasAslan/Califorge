@@ -22,9 +22,9 @@ export default function HabitsDetail() {
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Activity &amp; habits</h1>
+        <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Activity &amp; habits</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Training cadence, active streaks, and 8-week cycle adherence.
+          Training cadence, active streaks, and 8-week cycle adherence
         </p>
       </header>
 
@@ -55,26 +55,26 @@ export default function HabitsDetail() {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-extrabold leading-none tabular-nums">{c.percent}%</span>
-              <span className="mt-1 text-[10px] font-semibold text-muted-foreground">cycle rate</span>
+              <span className="text-2xl font-semibold leading-none tabular-nums">{c.percent}%</span>
+              <span className="mt-1 text-[11px] font-medium text-muted-foreground">cycle rate</span>
             </div>
           </div>
 
-          <div className="grid min-w-0 flex-1 grid-cols-2 gap-3.5">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-4">
             <div>
-              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{heatmap.currentStreak}</p>
+              <p className="text-[1.45rem] font-semibold leading-none tabular-nums">{heatmap.currentStreak}</p>
               <p className="mt-1 text-[11px] font-medium text-muted-foreground">Current streak</p>
             </div>
             <div>
-              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{heatmap.longestStreak}</p>
+              <p className="text-[1.45rem] font-semibold leading-none tabular-nums">{heatmap.longestStreak}</p>
               <p className="mt-1 text-[11px] font-medium text-muted-foreground">Best streak</p>
             </div>
             <div>
-              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{c.completed}/{c.planned}</p>
+              <p className="text-[1.45rem] font-semibold leading-none tabular-nums">{c.completed}/{c.planned}</p>
               <p className="mt-1 text-[11px] font-medium text-muted-foreground">Cycle workouts</p>
             </div>
             <div>
-              <p className="text-[1.45rem] font-extrabold leading-none tabular-nums">{heatmap.activeDays}</p>
+              <p className="text-[1.45rem] font-semibold leading-none tabular-nums">{heatmap.activeDays}</p>
               <p className="mt-1 text-[11px] font-medium text-muted-foreground">Active days (16w)</p>
             </div>
           </div>

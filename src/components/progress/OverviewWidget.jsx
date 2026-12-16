@@ -58,7 +58,7 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
     <Widget label={`This week · Week ${currentWeek} of 8`} onClick={onClick} className={`p-5 ${className}`}>
       <div className="mt-2.5 flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-[1.75rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-foreground">
+          <h2 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em] text-foreground">
             {phase.label}
           </h2>
           <p className="mt-1.5 text-[12.5px] text-muted-foreground tabular-nums">
@@ -83,8 +83,8 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[13.5px] font-extrabold leading-none tabular-nums">{consistency.percent}%</span>
-            <span className="mt-0.5 text-[8.5px] font-semibold text-muted-foreground">cycle</span>
+            <span className="text-[13px] font-semibold leading-none tabular-nums">{consistency.percent}%</span>
+            <span className="mt-0.5 text-[10px] font-medium text-muted-foreground">cycle</span>
           </div>
         </div>
       </div>
@@ -97,9 +97,9 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
             <div key={idx} className="flex flex-col items-center gap-1.5">
               <div className="flex h-7 w-full items-end justify-center">
                 <span
-                  className="w-full max-w-[20px] rounded-full transition-[height] duration-300"
+                  className="h-full w-full max-w-[20px] origin-bottom rounded-full transition-transform duration-300"
                   style={{
-                    height: day.sets > 0 ? `${pct}%` : '4px',
+                    transform: `scaleY(${day.sets > 0 ? pct / 100 : 0.14})`,
                     background: day.sets > 0
                       ? (day.isToday ? 'var(--brand)' : 'hsl(var(--foreground) / 0.55)')
                       : day.isToday
@@ -108,7 +108,7 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
                   }}
                 />
               </div>
-              <span className={`text-[10px] font-semibold leading-none ${day.isToday ? 'text-foreground' : 'text-muted-foreground'}`}>
+              <span className={`text-[11px] font-medium leading-none ${day.isToday ? 'text-foreground' : 'text-muted-foreground'}`}>
                 {day.label}
               </span>
             </div>
@@ -120,7 +120,7 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
       <div className="mt-4 grid grid-cols-3 gap-3 border-t border-border/70 pt-4">
         {stats.map(({ label, value }) => (
           <div key={label} className="min-w-0">
-            <p className="text-[1.4rem] font-extrabold leading-none tracking-[-0.03em] tabular-nums text-foreground">
+            <p className="text-[1.4rem] font-semibold leading-none tracking-[-0.025em] tabular-nums text-foreground">
               {value}
             </p>
             <p className="mt-1.5 text-[11px] font-medium text-muted-foreground">{label}</p>

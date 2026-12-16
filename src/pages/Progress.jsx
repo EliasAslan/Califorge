@@ -47,9 +47,9 @@ export default function Progress() {
   const focus = getWeeklyFocus(currentWeek, programId);
 
   return (
-    <div className="apex-page pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="apex-page pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="pb-5">
-        <h1 className="text-[1.95rem] font-extrabold leading-[1.08] tracking-[-0.03em]">Progress</h1>
+        <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Progress</h1>
         <p className="mt-1 text-sm text-muted-foreground">{focus.focus}</p>
       </header>
 

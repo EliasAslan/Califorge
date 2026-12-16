@@ -11,10 +11,10 @@ export default function AttendanceWidget({ sessions, programId, onClick, classNa
     <Widget label="Activity · 14 weeks" onClick={onClick} className={`p-5 ${className}`}>
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-1.5">
-          <span className="text-[2rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+          <span className="text-[2rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">
             {heatmap.currentStreak}
           </span>
-          <span className="text-[12.5px] font-semibold text-muted-foreground">
+          <span className="text-[13px] font-medium text-muted-foreground">
             day streak
           </span>
         </div>

@@ -75,11 +75,11 @@ export default function TrainingLoadChart({
       <div className="mt-2.5 flex items-end justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-1.5">
-            <span className="text-[2rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
+            <span className="text-[2rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">
               {headline}
             </span>
             {unitLabel && (
-              <span className="text-[13px] font-semibold text-muted-foreground">{unitLabel}</span>
+              <span className="text-[13px] font-medium text-muted-foreground">{unitLabel}</span>
             )}
           </div>
           <p className="mt-1.5 text-[12px] text-muted-foreground tabular-nums">
@@ -111,7 +111,7 @@ export default function TrainingLoadChart({
                   haptic('selection');
                   setMetric(tab.id);
                 }}
-                className={`min-h-[30px] whitespace-nowrap rounded-[9px] px-3 text-[11.5px] font-bold transition-colors ${
+                className={`min-h-[32px] whitespace-nowrap rounded-lg px-3 text-[12px] font-medium transition-colors ${
                   on
                     ? 'bg-foreground text-background'
                     : 'text-muted-foreground hover:text-foreground'
@@ -125,8 +125,8 @@ export default function TrainingLoadChart({
       </div>
 
       {/* Bar chart viewport with average guide line */}
-      <div className="relative mt-5 h-[132px] w-full pt-4">
-        <div className="pointer-events-none absolute inset-x-0 bottom-[26px] top-4 flex flex-col justify-between" aria-hidden="true">
+      <div className="relative mt-5 h-[136px] w-full pt-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[24px] top-4 flex flex-col justify-between" aria-hidden="true">
           <span className="block border-t border-dashed border-border/50" />
           <span className="block border-t border-dashed border-border/35" />
           <span className="block border-t border-border/70" />
@@ -135,11 +135,11 @@ export default function TrainingLoadChart({
         {avgPct != null && (
           <div
             className="pointer-events-none absolute inset-x-0 flex items-center"
-            style={{ bottom: `calc(26px + (100% - 42px) * ${avgPct / 100})` }}
+            style={{ bottom: `calc(24px + (100% - 40px) * ${avgPct / 100})` }}
             aria-hidden="true"
           >
             <span className="block flex-1 border-t border-dashed" style={{ borderColor: 'color-mix(in srgb, var(--brand) 48%, transparent)' }} />
-            <span className="ml-1.5 text-[9.5px] font-semibold tabular-nums text-muted-foreground">
+            <span className="ml-1.5 text-[11px] font-medium tabular-nums text-muted-foreground">
               avg {metric === 'sets' ? Math.round(avgValue) : `${Math.round(avgValue)}m`}
             </span>
           </div>
@@ -163,14 +163,14 @@ export default function TrainingLoadChart({
               >
                 <span className="flex w-full flex-1 flex-col items-center justify-end gap-1">
                   <span
-                    className={`text-[10px] font-bold tabular-nums leading-none transition-colors ${
+                    className={`text-[11px] font-medium tabular-nums leading-none transition-colors ${
                       isSelected ? 'text-foreground' : 'text-muted-foreground'
                     }`}
                   >
                     {labelVal}
                   </span>
                   <span
-                    className="w-full max-w-[26px] rounded-t-md rounded-b-[3px] transition-[height,background-color] duration-200"
+                    className="w-full max-w-[24px] rounded-t-md rounded-b-[4px] transition-colors duration-200"
                     style={{
                       height: item.value > 0 ? `${heightPct}%` : '4px',
                       background: isSelected
@@ -182,7 +182,7 @@ export default function TrainingLoadChart({
                   />
                 </span>
                 <span
-                  className={`text-[10.5px] font-semibold tabular-nums leading-none ${
+                  className={`text-[11px] font-medium tabular-nums leading-none ${
                     isSelected ? 'text-foreground' : 'text-muted-foreground'
                   }`}
                 >
@@ -206,7 +206,7 @@ export default function TrainingLoadChart({
             <span
               key={group.week}
               style={{ gridColumn: `span ${group.span} / span ${group.span}` }}
-              className={`min-w-0 border-t border-border pt-1.5 text-[9.5px] font-medium capitalize text-muted-foreground ${
+              className={`min-w-0 border-t border-border pt-1.5 text-[11px] font-medium capitalize text-muted-foreground ${
                 group.span > 1 ? 'truncate' : 'overflow-visible whitespace-nowrap'
               }`}
               title={group.phase}

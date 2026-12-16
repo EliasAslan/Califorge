@@ -46,8 +46,8 @@ export default function History() {
   return (
     <div className="apex-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-8 animate-stagger">
       <header className="pb-4">
-        <h1 className="text-[1.9rem] font-extrabold leading-[1.08] tracking-[-0.03em]">History</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">Your logged sessions and workout notes.</p>
+        <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">History</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Your logged sessions and workout notes</p>
       </header>
 
       {/* tabs */}
@@ -132,37 +132,37 @@ function TabBtn({ active, onClick, icon: Icon, label, count }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`apex-press flex-1 h-10 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+      className={`apex-press flex-1 h-10 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
         active
-          ? 'bg-[var(--brand)] text-[var(--accent-ink)] shadow-sm'
+          ? 'bg-[var(--brand)] text-[var(--accent-ink)]'
           : 'text-muted-foreground hover:text-foreground'
       }`}
     >
-      <Icon size={15} /> {label} <span className={`text-xs tnum ${active ? 'opacity-80' : 'opacity-65'}`}>{count}</span>
+      <Icon size={16} strokeWidth={1.5} /> {label} <span className={`text-xs tnum ${active ? 'opacity-80' : 'opacity-65'}`}>{count}</span>
     </button>
   );
 }
 
 function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, secondaryLabel }) {
   return (
-    <div className="surface rounded-[22px] p-6 text-center animate-fade-in-up">
-      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-        <Icon size={20} strokeWidth={1.9} />
+    <div className="surface rounded-2xl p-6 text-center animate-fade-in-up">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+        <Icon size={18} strokeWidth={1.5} />
       </div>
-      <p className="text-base font-bold tracking-tight">{title}</p>
+      <p className="text-base font-semibold">{title}</p>
       <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-muted-foreground">{text}</p>
-      <div className="mt-5 flex items-center justify-center gap-2.5">
+      <div className="mt-5 flex items-center justify-center gap-3">
         <Link
           to={primaryTo}
-          className="apex-press inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--accent-ink)] shadow-sm"
+          className="apex-press inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--accent-ink)]"
         >
-          <HomeIcon size={14} /> {primaryLabel}
+          <HomeIcon size={16} strokeWidth={1.5} /> {primaryLabel}
         </Link>
         <Link
           to={secondaryTo}
-          className="surface-subtle apex-press inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-foreground"
+          className="surface-subtle apex-press inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-medium text-foreground"
         >
-          <CalendarDays size={14} /> {secondaryLabel}
+          <CalendarDays size={16} strokeWidth={1.5} /> {secondaryLabel}
         </Link>
       </div>
     </div>
@@ -182,22 +182,25 @@ function SessionRow({ session, onOpen }) {
       onClick={onOpen}
       className="surface apex-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
     >
-      <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${accent}1f` }}>
-        <Dumbbell size={17} style={{ color: accent }} />
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+        <Dumbbell size={16} strokeWidth={1.5} />
       </span>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold truncate">{session.workoutName}</p>
-        <p className="text-xs text-muted-foreground mt-0.5">
+        <div className="flex items-center gap-2">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} aria-hidden="true" />
+          <p className="truncate text-sm font-medium">{session.workoutName}</p>
+        </div>
+        <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
           {formatDate(session.date)} · {sets} sets{dur ? ` · ${dur}` : ''}{session.timeBudgetMin ? ` · ${session.timeBudgetMin} min planned` : (session.mode && session.mode !== 'full' ? ` · ${cap(session.mode)}` : '')}
         </p>
         {note && (
           <div className="flex items-center gap-1.5 mt-1 min-w-0">
-            <StickyNote size={11} className="shrink-0 text-muted-foreground" />
+            <StickyNote size={12} strokeWidth={1.5} className="shrink-0 text-muted-foreground" />
             <span className="text-xs text-muted-foreground truncate">{note}</span>
           </div>
         )}
       </div>
-      <ChevronRight size={15} className="text-muted-foreground shrink-0" />
+      <ChevronRight size={16} strokeWidth={1.5} className="text-muted-foreground shrink-0" />
     </button>
   );
 }
@@ -210,16 +213,17 @@ function CommentRow({ comment, onOpen }) {
       onClick={onOpen}
       className="surface apex-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
     >
-      <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5" style={{ background: `${accent}1f` }}>
-        <StickyNote size={17} style={{ color: accent }} />
+      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
+        <StickyNote size={16} strokeWidth={1.5} />
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground/90 line-clamp-3">{comment.text}</p>
-        <p className="text-xs text-muted-foreground mt-1.5">
-          {comment.exerciseName ? `${comment.exerciseName} · ` : ''}{comment.workoutName} · {formatDate(comment.date)}
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} aria-hidden="true" />
+          <span className="truncate">{comment.exerciseName ? `${comment.exerciseName} · ` : ''}{comment.workoutName} · {formatDate(comment.date)}</span>
         </p>
       </div>
-      <ChevronRight size={15} className="text-muted-foreground shrink-0 mt-1.5" />
+      <ChevronRight size={16} strokeWidth={1.5} className="text-muted-foreground shrink-0 mt-1.5" />
     </button>
   );
 }

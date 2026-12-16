@@ -15,7 +15,7 @@ export default function Widget({ label, meta, onClick, className = '', children 
     >
       <div className="flex w-full items-center justify-between gap-2">
         <span className="apex-label truncate">{label}</span>
-        {meta ?? (interactive && <ChevronRight size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />)}
+        {meta ?? (interactive && <ChevronRight size={16} strokeWidth={1.5} className="shrink-0 text-muted-foreground" aria-hidden="true" />)}
       </div>
       {children}
     </Tag>
@@ -26,9 +26,9 @@ export default function Widget({ label, meta, onClick, className = '', children 
 export function WidgetStat({ value, unit, sub, size = 'lg' }) {
   return (
     <div className="min-w-0">
-      <p className={`font-extrabold leading-none tracking-[-0.04em] tabular-nums ${size === 'lg' ? 'text-[2rem]' : 'text-[1.45rem]'}`}>
+      <p className={`font-semibold leading-none tracking-[-0.03em] tabular-nums ${size === 'lg' ? 'text-[2rem]' : 'text-[1.45rem]'}`}>
         {value}
-        {unit && <span className="ml-1 text-[13px] font-semibold tracking-normal text-muted-foreground">{unit}</span>}
+        {unit && <span className="ml-1 text-[13px] font-medium tracking-normal text-muted-foreground">{unit}</span>}
       </p>
       {sub && <p className="mt-1.5 truncate text-[12px] text-muted-foreground">{sub}</p>}
     </div>
@@ -61,7 +61,7 @@ export function WeekBars({ values, currentWeek, onWeekClick, format = (value) =>
                 }}
               />
             </span>
-            <span className={`text-[10px] font-semibold tabular-nums ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>{item.week}</span>
+            <span className={`text-[11px] font-medium tabular-nums ${isCurrent ? 'text-foreground' : 'text-muted-foreground'}`}>{item.week}</span>
           </Tag>
         );
       })}
