@@ -11,7 +11,7 @@ globalThis.localStorage = {
   removeItem: (key) => storage.delete(key),
 };
 
-// Simulate a browser where IndexedDB exists but opening it fails. APEX must
+// Simulate a browser where IndexedDB exists but opening it fails. Califorge must
 // surface the failure rather than silently reading an unrelated fallback store.
 globalThis.indexedDB = {
   open() {

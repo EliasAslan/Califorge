@@ -8,6 +8,6 @@
   "background_color": "#141413",
   "theme_color": "#141413",
   "icons": [
-    { "src": "/apex-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/califorge-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }

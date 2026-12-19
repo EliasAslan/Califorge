@@ -84,6 +84,9 @@ export default function WorkoutSession() {
   const [layoutBeforeReorder, setLayoutBeforeReorder] = useState(null);
   const [lastUndo, setLastUndo] = useState(null);
   const lastUndoRef = useRef(null);
+  const sessionRef = useRef(null);
+  const cancelledRef = useRef(false);
+  const advancingRef = useRef(false);
   const overviewRestFiredRef = useRef(false);
   const overviewRestSecondRef = useRef(null);
   const [, setIncrementTick] = useState(0);
@@ -113,7 +116,7 @@ export default function WorkoutSession() {
   useEffect(() => {
     const stored = loadActiveSession();
     if (!stored) {
-      navigate('/');
+      navigate('/', { replace: true });
       return;
     }
     // don't count time the app was closed as active training
@@ -142,8 +145,10 @@ export default function WorkoutSession() {
     setLoaded(true);
   }, [navigate]);
 
+  sessionRef.current = session;
+
   useEffect(() => {
-    if (session) saveActiveSession(session);
+    if (session && !cancelledRef.current) saveActiveSession(session);
   }, [session]);
 
   // Keep the display awake only while this workout screen is mounted.
@@ -186,7 +191,7 @@ export default function WorkoutSession() {
     const id = setInterval(() => {
       setNow(Date.now());
       setSession((prev) => {
-        if (!prev || prev.paused || !prev.resumeAt || !prev.lastActivityAt) return prev;
+        if (cancelledRef.current || !prev || prev.paused || !prev.resumeAt || !prev.lastActivityAt) return prev;
         if (Date.now() - prev.lastActivityAt > STALE_MS) {
           const next = structuredClone(prev);
           pauseSessionTimers(next, prev.lastActivityAt);
@@ -203,7 +208,7 @@ export default function WorkoutSession() {
   useEffect(() => {
     const markSeen = () => {
       if (document.visibilityState !== 'hidden') return;
-      setSession((prev) => (prev && !prev.paused ? { ...prev, lastSeenAt: Date.now() } : prev));
+      setSession((prev) => (cancelledRef.current || !prev || prev.paused ? prev : { ...prev, lastSeenAt: Date.now() }));
     };
     document.addEventListener('visibilitychange', markSeen);
     return () => document.removeEventListener('visibilitychange', markSeen);
@@ -832,25 +837,39 @@ export default function WorkoutSession() {
     });
   };
 
-  const advance = (markPatch, cursor = session.cursor) => {
-    const next = structuredClone(session);
+  const advance = (markPatch, cursor = sessionRef.current?.cursor) => {
+    if (advancingRef.current || cancelledRef.current) return;
+    const current = sessionRef.current;
+    if (!current || !cursor) return;
+    const activeExercise = current.exercises?.[cursor.exerciseIndex];
+    const activeTargetSet = activeExercise?.sets?.[cursor.setIndex];
+    if (!activeExercise || !activeTargetSet) return;
+
+    advancingRef.current = true;
+    // Release the double-tap guard on the next tick so normal logging stays responsive.
+    window.setTimeout(() => { advancingRef.current = false; }, 120);
+
+    const next = structuredClone(current);
+    const exercise = next.exercises[cursor.exerciseIndex];
+    const targetSet = exercise.sets[cursor.setIndex];
+
     next.lastActivityAt = Date.now();
     next.cursor = { exerciseIndex: cursor.exerciseIndex, setIndex: cursor.setIndex };
-    const exercise = next.exercises[cursor.exerciseIndex];
-    const previousSet = structuredClone(exercise.sets[cursor.setIndex]);
-    Object.assign(exercise.sets[cursor.setIndex], markPatch);
-    const carriedProgression = exercise.sets[cursor.setIndex].progression || null;
+    const previousSet = structuredClone(targetSet);
+    Object.assign(targetSet, markPatch);
+    const carriedProgression = targetSet.progression || null;
 
     const upcoming = findNextOpenCursor(next.exercises, cursor);
 
     if (!upcoming) {
-      clearLastUndo();
       next.finishedAt = Date.now();
       stopExerciseClock(next, cursor.exerciseIndex);
       if (next.resumeAt && !next.paused) {
         next.activeMs = getSessionElapsedMs(next);
         next.resumeAt = null;
       }
+      sessionRef.current = next;
+      clearLastUndo();
       clearWarmupProgress();
       saveActiveSession(next);
       setSession(next);
@@ -862,34 +881,30 @@ export default function WorkoutSession() {
     // one-tap suggestion for the next set. The athlete still confirms it.
     if (upcoming.exerciseIndex === cursor.exerciseIndex) {
       const nextSet = next.exercises[upcoming.exerciseIndex].sets[upcoming.setIndex];
-      const justLoggedSet = next.exercises[cursor.exerciseIndex].sets[cursor.setIndex];
       if (carriedProgression && !nextSet.progression) nextSet.progression = carriedProgression;
-      if (justLoggedSet.actualReps != null && nextSet.actualReps == null) {
-        nextSet.suggestedReps = justLoggedSet.actualReps;
+      if (targetSet.actualReps != null && nextSet.actualReps == null) {
+        nextSet.suggestedReps = targetSet.actualReps;
       }
     }
 
-    const justFinished = next.exercises[cursor.exerciseIndex];
     const useRest = !markPatch.skipped
-      && Boolean(justFinished.restSec)
-      && justFinished.type !== 'skill'
-      && justFinished.type !== 'prehab';
+      && Boolean(exercise.restSec)
+      && exercise.type !== 'skill'
+      && exercise.type !== 'prehab';
 
-    const snapshot = {
+    const undoSnapshot = {
       id: Date.now(),
       exerciseIndex: cursor.exerciseIndex,
       setIndex: cursor.setIndex,
-      exerciseName: justFinished.name,
+      exerciseName: exercise.name,
       previousSet,
       previousCursor: { exerciseIndex: cursor.exerciseIndex, setIndex: cursor.setIndex },
       wasSkipped: Boolean(markPatch.skipped),
     };
-    lastUndoRef.current = snapshot;
-    setLastUndo(snapshot);
 
     if (useRest) {
       next.phase = 'rest';
-      next.restEndsAt = Date.now() + justFinished.restSec * 1000;
+      next.restEndsAt = Date.now() + exercise.restSec * 1000;
       next.pausedRestSec = null;
       next.pendingNext = upcoming;
     } else {
@@ -902,16 +917,20 @@ export default function WorkoutSession() {
       next.pausedRestSec = null;
       next.pendingNext = null;
     }
+
+    sessionRef.current = next;
     setSession(next);
+    lastUndoRef.current = undoSnapshot;
+    setLastUndo(undoSnapshot);
 
     // When Rest screen does not open (no rest timer, skipped set, or Overview mode),
     // surface a brief non-blocking Undo toast for instant mistake recovery.
     if (!useRest || layout === 'list') {
       toast({
         title: markPatch.skipped ? `Set ${cursor.setIndex + 1} skipped` : `Set ${cursor.setIndex + 1} logged`,
-        description: justFinished.name,
+        description: exercise.name,
         action: (
-          <ToastAction altText="Undo set" onClick={() => undoSetAction(snapshot)}>
+          <ToastAction altText="Undo set" onClick={() => undoSetAction(undoSnapshot)}>
             Undo
           </ToastAction>
         ),
@@ -1010,9 +1029,10 @@ export default function WorkoutSession() {
   };
 
   const cancelWorkout = () => {
+    cancelledRef.current = true;
     clearActiveSession();
     setConfirmMode(null);
-    withViewTransition(() => navigate('/'), 'console-out');
+    withViewTransition(() => navigate('/', { replace: true }), 'console-out');
   };
 
   const selectSetInList = (exerciseIndex, setIndex) => {
@@ -1196,7 +1216,7 @@ export default function WorkoutSession() {
         <p className="truncate text-[12px] font-semibold text-[var(--console-chalk)]">
           {session.workoutName}
         </p>
-        <p className="mt-0.5 text-[10px] font-medium tabular-nums text-[var(--console-steel)]">
+        <p className="mt-0.5 text-xs font-medium tabular-nums text-[var(--console-steel)]">
           {doneSets} of {totalSets} sets
           {session.mode !== 'full' && MODES[session.mode]?.label ? ` (${MODES[session.mode].label})` : ''}
         </p>
@@ -1262,7 +1282,7 @@ export default function WorkoutSession() {
                     <Weight size={14} /> Set added weight
                   </button>
                 )}
-                <p className="mt-1 border-t border-[var(--console-line)] px-3 pb-1 pt-2 text-[10px] font-semibold text-[var(--console-steel)]">
+                <p className="mt-1 border-t border-[var(--console-line)] px-3 pb-1 pt-2 text-xs font-semibold text-[var(--console-steel)]">
                   Manage
                 </p>
                 <button
@@ -1935,7 +1955,7 @@ export default function WorkoutSession() {
                     disabled={paused}
                     onClick={() => applyCoach(targetCursor.exerciseIndex, rec)}
                     aria-label="Apply the coach's adjustments to the remaining sets"
-                    className="apex-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--console-chalk)] disabled:opacity-40"
+                    className="cf-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--console-chalk)] disabled:opacity-40"
                   >
                     Apply
                   </button>
@@ -1945,7 +1965,7 @@ export default function WorkoutSession() {
                     type="button"
                     disabled={paused}
                     onClick={() => switchExercise(rec.nextExerciseId || rec.prevExerciseId)}
-                    className="apex-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--console-chalk)] disabled:opacity-40"
+                    className="cf-press shrink-0 rounded-lg border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--console-chalk)] disabled:opacity-40"
                   >
                     Switch
                   </button>

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 // Rule-based coach checks: runs the pure lib modules in Node, like the other verify scripts.
 const sourceRoot = path.resolve('src/lib');
-const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-coach-test-'));
+const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-coach-test-'));
 const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'trainingLogic.js', 'coach.js'];
 try {
   for (const file of modules) {

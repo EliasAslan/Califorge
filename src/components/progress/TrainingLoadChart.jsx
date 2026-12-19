@@ -60,7 +60,7 @@ export default function TrainingLoadChart({
   return (
     <section className={`surface flex w-full flex-col rounded-3xl p-5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <p className="apex-label">8-week training load</p>
+        <p className="cf-label">8-week training load</p>
         {onOpenDetail && (
           <button
             type="button"

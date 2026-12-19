@@ -44,7 +44,7 @@ export default function History() {
   });
 
   return (
-    <div className="apex-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-8 animate-stagger">
+    <div className="cf-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-8 animate-stagger">
       <header className="pb-4">
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">History</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">Your logged sessions and workout notes</p>
@@ -68,7 +68,7 @@ export default function History() {
             <button
               type="button"
               onClick={() => setShowIncomplete((v) => !v)}
-              className="surface-subtle apex-press flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-xs"
+              className="surface-subtle cf-press flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-xs"
             >
               <span className="text-muted-foreground">
                 {showIncomplete ? 'Showing' : 'Hiding'} {incompleteCount} incomplete {incompleteCount === 1 ? 'session' : 'sessions'}
@@ -132,7 +132,7 @@ function TabBtn({ active, onClick, icon: Icon, label, count }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`apex-press flex-1 h-10 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
+      className={`cf-press flex-1 h-10 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
         active
           ? 'bg-[var(--brand)] text-[var(--accent-ink)]'
           : 'text-muted-foreground hover:text-foreground'
@@ -154,13 +154,13 @@ function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, 
       <div className="mt-5 flex items-center justify-center gap-3">
         <Link
           to={primaryTo}
-          className="apex-press inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--accent-ink)]"
+          className="cf-press inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--accent-ink)]"
         >
           <HomeIcon size={16} strokeWidth={1.5} /> {primaryLabel}
         </Link>
         <Link
           to={secondaryTo}
-          className="surface-subtle apex-press inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-medium text-foreground"
+          className="surface-subtle cf-press inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-medium text-foreground"
         >
           <CalendarDays size={16} strokeWidth={1.5} /> {secondaryLabel}
         </Link>
@@ -180,7 +180,7 @@ function SessionRow({ session, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className="surface apex-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
+      className="surface cf-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
         <Dumbbell size={16} strokeWidth={1.5} />
@@ -211,7 +211,7 @@ function CommentRow({ comment, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className="surface apex-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
+      className="surface cf-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
     >
       <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
         <StickyNote size={16} strokeWidth={1.5} />

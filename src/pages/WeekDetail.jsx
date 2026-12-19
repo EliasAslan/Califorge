@@ -52,7 +52,7 @@ export default function WeekDetail() {
   const maxDaySets = Math.max(10, ...dayRows.map((d) => d.sets));
 
   return (
-    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
@@ -94,7 +94,7 @@ export default function WeekDetail() {
                 const pct = row.sets > 0 ? Math.max(14, Math.round((row.sets / maxDaySets) * 100)) : 0;
                 return (
                   <div key={row.index} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-                    <span className="text-[10px] font-bold tabular-nums text-muted-foreground">
+                    <span className="text-xs font-bold tabular-nums text-muted-foreground">
                       {row.sets > 0 ? row.sets : ''}
                     </span>
                     <span className="flex w-full flex-1 items-end justify-center">
@@ -148,7 +148,7 @@ export default function WeekDetail() {
                     <button
                       type="button"
                       onClick={() => navigate(`/history/${row.sessions[0].id}`)}
-                      className="apex-press inline-flex min-h-[40px] shrink-0 items-center gap-1 text-xs font-bold text-foreground"
+                      className="cf-press inline-flex min-h-[40px] shrink-0 items-center gap-1 text-xs font-bold text-foreground"
                     >
                       <span className="tabular-nums">{row.sets} sets</span>
                       <ChevronRight size={15} className="text-muted-foreground" />
@@ -205,7 +205,7 @@ export default function WeekDetail() {
                           <button
                             type="button"
                             onClick={() => navigate(`/history/${sess.id}`)}
-                            className="apex-press flex min-h-[40px] w-full items-center justify-between gap-2 text-left"
+                            className="cf-press flex min-h-[40px] w-full items-center justify-between gap-2 text-left"
                           >
                             <div className="min-w-0">
                               <p className="truncate text-[13.5px] font-semibold text-foreground">{sess.workoutName}</p>

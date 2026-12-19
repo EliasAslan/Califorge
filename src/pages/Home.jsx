@@ -213,10 +213,10 @@ export default function Home() {
   const activeTotal = active ? (active.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : 0;
 
   return (
-    <div className="apex-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       {/* Header */}
       <header>
-        <p className="apex-label">Today</p>
+        <p className="cf-label">Today</p>
         <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em] text-balance">
           {formatDate(now)}
         </h1>
@@ -249,7 +249,7 @@ export default function Home() {
           <Link
             to="/profile"
             onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
-            className="surface-subtle apex-press inline-flex min-h-[36px] shrink-0 items-center rounded-xl px-3 text-xs font-medium text-foreground"
+            className="surface-subtle cf-press inline-flex min-h-[36px] shrink-0 items-center rounded-xl px-3 text-xs font-medium text-foreground"
           >
             Review
           </Link>
@@ -272,7 +272,7 @@ export default function Home() {
       {mode === 'planned' && (
         <section aria-label="Today's session" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="apex-label">
+            <p className="cf-label">
               {isOptional ? 'Your pick for today' : `Today · ${recommendation?.scheduledDay || 'Planned'}`}
             </p>
             {isOptional ? (
@@ -306,7 +306,7 @@ export default function Home() {
                     type="button"
                     onClick={() => { haptic('selection'); setTimeBudget(minutes); }}
                     aria-pressed={selected}
-                    className={`apex-press h-10 rounded-xl text-[13px] font-semibold tabular-nums ${
+                    className={`cf-press h-10 rounded-xl text-[13px] font-semibold tabular-nums ${
                       selected ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -318,7 +318,7 @@ export default function Home() {
                 type="button"
                 onClick={() => { haptic('selection'); setTimeSheetOpen(true); }}
                 aria-pressed={!isPreset}
-                className={`apex-press h-10 rounded-xl px-1.5 text-[13px] font-semibold tabular-nums ${
+                className={`cf-press h-10 rounded-xl px-1.5 text-[13px] font-semibold tabular-nums ${
                   !isPreset ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -335,7 +335,7 @@ export default function Home() {
       {mode === 'active' && (
         <section aria-label="Session in progress" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="apex-label flex items-center gap-2">
+            <p className="cf-label flex items-center gap-2">
               <LiveDot paused={active.paused} />
               {active.paused ? 'Paused' : 'In progress'}
             </p>
@@ -362,7 +362,7 @@ export default function Home() {
 
       {mode === 'done' && (
         <section aria-label="Done for today" className="surface mt-6 rounded-3xl p-5">
-          <p className="apex-label flex items-center gap-2">
+          <p className="cf-label flex items-center gap-2">
             <span className="grid h-4 w-4 place-items-center rounded-full bg-[var(--success)] text-[var(--accent-ink)]"><Check size={10} strokeWidth={3.5} /></span>
             Done for today
           </p>
@@ -383,7 +383,7 @@ export default function Home() {
       {mode === 'rest' && (
         <section aria-label="Rest day" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="apex-label">Planned recovery</p>
+            <p className="cf-label">Planned recovery</p>
           </div>
           <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">Rest day</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -403,7 +403,7 @@ export default function Home() {
             type="button"
             onClick={() => setShowWorkoutOptions((v) => !v)}
             aria-expanded={showWorkoutOptions}
-            className="apex-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-secondary text-[14px] font-semibold text-foreground transition-colors hover:bg-secondary/80"
+            className="cf-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-secondary text-[14px] font-semibold text-foreground transition-colors hover:bg-secondary/80"
           >
             {showWorkoutOptions ? 'Hide workouts' : 'Train anyway'}
           </button>
@@ -413,7 +413,7 @@ export default function Home() {
       {mode === 'empty' && (
         <section aria-label="No workout scheduled" className="surface mt-6 rounded-3xl p-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="apex-label">Open day</p>
+            <p className="cf-label">Open day</p>
             <Link to="/plan" className="text-[12px] font-semibold text-muted-foreground hover:text-foreground">
               View plan <ArrowRight size={12} className="ml-0.5 inline" />
             </Link>
@@ -442,7 +442,7 @@ export default function Home() {
       {mode !== 'empty' && (
         <section aria-label="Today, step by step" className="mt-8">
           <div className="mb-4 flex items-baseline justify-between gap-2 px-0.5">
-            <h2 className="apex-label">{mode === 'rest' ? 'Recovery' : 'Today'}</h2>
+            <h2 className="cf-label">{mode === 'rest' ? 'Recovery' : 'Today'}</h2>
           </div>
           <ol className="relative">
             {mode === 'planned' && (
@@ -664,7 +664,7 @@ function WeekStrip({ days }) {
 function BigFigure({ label, value, unit, align = 'left' }) {
   return (
     <div className={align === 'right' ? 'text-right' : ''}>
-      <p className="apex-label">{label}</p>
+      <p className="cf-label">{label}</p>
       <p className="mt-1 text-[2rem] font-semibold leading-none tracking-[-0.03em] tabular-nums">
         {value}
         {unit && <span className="ml-1 text-[14px] font-medium tracking-normal text-muted-foreground">{unit}</span>}
@@ -953,7 +953,7 @@ function PrimaryButton({ onClick, disabled = false, children }) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="apex-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[15px] font-semibold text-[var(--brand-fg)] disabled:opacity-50"
+      className="cf-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[15px] font-semibold text-[var(--brand-fg)] disabled:opacity-50"
     >
       {children}
     </button>
@@ -970,7 +970,7 @@ function WorkoutOptions({ programWorkouts, customWorkouts, currentId, onChoose }
       </div>
       {customWorkouts.length > 0 && (
         <div>
-          <p className="apex-label mb-2 mt-1">Your workouts</p>
+          <p className="cf-label mb-2 mt-1">Your workouts</p>
           <div className="grid grid-cols-2 gap-2">
             {customWorkouts.filter((item) => item.id !== currentId).map((item) => (
               <OptionButton
@@ -989,7 +989,7 @@ function WorkoutOptions({ programWorkouts, customWorkouts, currentId, onChoose }
 
 function OptionButton({ title, subtitle, onClick }) {
   return (
-    <button type="button" onClick={onClick} className="surface-subtle apex-press rounded-2xl p-3 text-left">
+    <button type="button" onClick={onClick} className="surface-subtle cf-press rounded-2xl p-3 text-left">
       <span className="block truncate text-[13px] font-bold text-foreground">{title}</span>
       {subtitle && <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{subtitle}</span>}
     </button>

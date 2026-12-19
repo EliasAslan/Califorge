@@ -117,7 +117,7 @@ export default function WeightWheelSheet({ open, onOpenChange, value, unit = 'kg
         <span className="mt-[104px] text-xl font-bold text-[var(--console-steel)]">.</span>
         <WheelColumn label="Decimal" values={DECIMALS} value={decimal} initialValue={initialDecimal} onChange={setDecimal} open={open} />
       </div>
-      <p className="mt-3 text-center text-[10px] text-[var(--console-steel)]">Swipe each column separately · 0.1 {unit} steps</p>
+      <p className="mt-3 text-center text-xs text-[var(--console-steel)]">Swipe each column separately · 0.1 {unit} steps</p>
       {error && <p role="alert" className="mt-2 text-center text-[11px] text-[var(--console-oxide)]">{error}</p>}
     </ConsoleSheet>
   );

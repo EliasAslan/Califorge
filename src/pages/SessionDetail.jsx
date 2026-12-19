@@ -26,11 +26,11 @@ export default function SessionDetail() {
 
   if (!session) {
     return (
-      <div className="apex-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+      <div className="cf-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
         <button
           type="button"
           onClick={goBack}
-          className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+          className="cf-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
         >
           <ChevronLeft size={18} /> Back
         </button>
@@ -39,7 +39,7 @@ export default function SessionDetail() {
           <p className="mt-1 text-sm text-muted-foreground">This workout log may have been deleted or cleared.</p>
           <Link
             to="/history"
-            className="apex-press mt-4 inline-flex h-11 items-center rounded-xl bg-[var(--brand)] px-4 text-xs font-bold text-[var(--brand-fg)]"
+            className="cf-press mt-4 inline-flex h-11 items-center rounded-xl bg-[var(--brand)] px-4 text-xs font-bold text-[var(--brand-fg)]"
           >
             Open History
           </Link>
@@ -65,12 +65,12 @@ export default function SessionDetail() {
   };
 
   return (
-    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <div className="mb-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={goBack}
-          className="apex-press inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+          className="cf-press inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
         >
           <ChevronLeft size={18} /> Back
         </button>
@@ -79,7 +79,7 @@ export default function SessionDetail() {
           onClick={() => setConfirmDeleteOpen(true)}
           aria-label="Delete session"
           title="Delete session"
-          className="apex-press inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-destructive"
+          className="cf-press inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-destructive"
         >
           <Trash2 size={14} /> Delete
         </button>
@@ -103,7 +103,7 @@ export default function SessionDetail() {
       {/* workout note */}
       {note && (
         <div className="surface mt-5 rounded-2xl p-4">
-          <p className="apex-label mb-1.5 inline-flex items-center gap-1.5">
+          <p className="cf-label mb-1.5 inline-flex items-center gap-1.5">
             <StickyNote size={12} /> Session note
           </p>
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{note}</p>
@@ -111,7 +111,7 @@ export default function SessionDetail() {
       )}
 
       {/* exercises */}
-      <p className="apex-label mt-6 mb-2.5 px-0.5">Exercises</p>
+      <p className="cf-label mt-6 mb-2.5 px-0.5">Exercises</p>
       <div className="space-y-2">
         {(session.exercises || []).map((e, index) => {
           const results = (e.sets || []).filter((s) => s.completed && !s.skipped);
@@ -161,7 +161,7 @@ export default function SessionDetail() {
             <Link
               key={`${e.exerciseId}-${index}`}
               to={`/progress/exercise/${exDef.id}`}
-              className="surface apex-press block rounded-2xl p-3.5"
+              className="surface cf-press block rounded-2xl p-3.5"
             >
               {content}
             </Link>

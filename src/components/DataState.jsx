@@ -15,7 +15,7 @@ export function BackButton({ fallback = '/progress', label = 'Progress' }) {
     <button
       type="button"
       onClick={handleBack}
-      className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+      className="cf-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
     >
       <ChevronLeft size={18} aria-hidden="true" /> {label}
     </button>
@@ -50,7 +50,7 @@ export function DataErrorBanner({
             <button
               type="button"
               onClick={onRetry}
-              className="surface-subtle apex-press mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-foreground"
+              className="surface-subtle cf-press mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-foreground"
             >
               <RefreshCw size={13} aria-hidden="true" /> Try again
             </button>

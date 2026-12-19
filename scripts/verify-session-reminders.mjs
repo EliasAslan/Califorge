@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 // Same Node workaround as verify-training-logic.mjs: copy the pure modules to
 // a temp dir with explicit .mjs extensions so extensionless imports resolve.
 const sourceRoot = path.resolve('src/lib');
-const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-reminder-test-'));
+const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-reminder-test-'));
 const modules = [
   'storage.js',
   'appearance.js',
@@ -80,7 +80,7 @@ try {
   clearLocalData();
   assert.equal(loadLastReminderDay(), null, 'clearing local data also clears the reminder day marker');
 
-  console.log('APEX session reminder checks passed.');
+  console.log('Califorge session reminder checks passed.');
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });
 }

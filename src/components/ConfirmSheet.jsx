@@ -74,7 +74,7 @@ export default function ConfirmSheet({
             type="button"
             disabled={busy}
             onClick={() => onCancel?.()}
-            className={`apex-press inline-flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm transition-colors disabled:opacity-45 sm:w-auto sm:min-w-[104px] ${
+            className={`cf-press inline-flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm transition-colors disabled:opacity-45 sm:w-auto sm:min-w-[104px] ${
               primaryAction === 'cancel'
                 ? consoleTheme
                   ? 'bg-[var(--console-chalk)] font-bold text-[var(--console-bg)] hover:opacity-90'
@@ -90,7 +90,7 @@ export default function ConfirmSheet({
             type="button"
             disabled={busy}
             onClick={() => onConfirm?.()}
-            className={`apex-press inline-flex h-12 w-full items-center justify-center rounded-xl px-5 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-45 sm:w-auto sm:min-w-[128px] ${
+            className={`cf-press inline-flex h-12 w-full items-center justify-center rounded-xl px-5 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-45 sm:w-auto sm:min-w-[128px] ${
               destructive
                 ? 'bg-destructive text-destructive-foreground'
                 : primaryAction === 'cancel'

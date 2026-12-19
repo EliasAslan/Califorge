@@ -84,7 +84,7 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-[13px] font-semibold leading-none tabular-nums">{consistency.percent}%</span>
-            <span className="mt-0.5 text-[10px] font-medium text-muted-foreground">cycle</span>
+            <span className="mt-0.5 text-xs font-medium text-muted-foreground">cycle</span>
           </div>
         </div>
       </div>

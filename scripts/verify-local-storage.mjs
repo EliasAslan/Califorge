@@ -57,12 +57,24 @@ storage.restoreLocalState({
   settings: { athleteName: 'Restored athlete', activeProgram: 'skill' },
   programWeeks: { skill: 2 },
   programCycleStarts: { skill: '2026-10-01T00:00:00.000Z' },
-  activeSession: { id: 'restored-active', workoutName: 'Restored workout' },
+  activeSession: { id: 'restored-active', workoutName: 'Restored workout', exercises: [{ exerciseId: 'pushup', sets: [] }] },
 });
 assert.equal(storage.loadSettings().athleteName, 'Restored athlete');
 assert.equal(storage.loadCurrentWeek('skill'), 2);
 assert.equal(storage.loadCycleStartAt('skill'), '2026-10-01T00:00:00.000Z');
 assert.equal(storage.loadActiveSession().id, 'restored-active');
+
+// A corrupt activeSession inside a backup is dropped instead of breaking resume.
+storage.restoreLocalState({ activeSession: { id: 'broken-active' } });
+assert.equal(storage.loadActiveSession(), null);
+
+// An in-progress local session wins over a backup snapshot.
+const localDraft = { id: 'local-active', workoutName: 'Live workout', exercises: [{ exerciseId: 'pushup', sets: [] }] };
+storage.restoreLocalState(
+  { activeSession: { id: 'backup-active', workoutName: 'Old workout', exercises: [{ exerciseId: 'pushup', sets: [] }] } },
+  { localActiveSession: localDraft },
+);
+assert.equal(storage.loadActiveSession().id, 'local-active');
 
 // Merge-mode backup preserves existing local records while deduplicating matches.
 await db.replaceAllTrainingData({

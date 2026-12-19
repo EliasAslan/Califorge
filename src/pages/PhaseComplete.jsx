@@ -19,10 +19,11 @@ export default function PhaseComplete() {
 
   // confetti celebration on mount
   useEffect(() => {
-    const reduce = loadSettings().reduceMotion;
+    const systemReduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = loadSettings().reduceMotion || systemReduced;
     if (reduce) return undefined;
     const fire = (x, y) =>
-      confetti({ particleCount: 72, spread: 68, origin: { x, y }, colors: [accent, '#ffffff', '#94a3b8'] });
+      confetti({ particleCount: 72, spread: 68, origin: { x, y }, colors: [accent, '#ffffff', '#94a3b8'], disableForReducedMotion: true });
     fire(0.25, 0.6);
     const t1 = window.setTimeout(() => fire(0.75, 0.6), 180);
     const t2 = window.setTimeout(() => fire(0.5, 0.5), 360);
@@ -80,12 +81,12 @@ export default function PhaseComplete() {
   };
 
   return (
-    <div className="apex-page flex min-h-screen flex-col pt-[max(2rem,env(safe-area-inset-top))]">
+    <div className="cf-page flex min-h-screen flex-col pt-[max(2rem,env(safe-area-inset-top))]">
       <div className="mt-4 text-center">
         <div className="surface mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl animate-scale-in">
           <Trophy size={30} strokeWidth={2.2} className="text-foreground" />
         </div>
-        <p className="apex-label">{program.name} cycle</p>
+        <p className="cf-label">{program.name} cycle</p>
         <h1 className="mt-1 text-[1.95rem] font-extrabold leading-[1.08] tracking-[-0.03em] text-balance">
           Cycle complete
         </h1>
@@ -114,7 +115,7 @@ export default function PhaseComplete() {
 
       {/* notable improvements */}
       <section className="mt-6">
-        <p className="apex-label mb-2.5 px-0.5">Notable improvements</p>
+        <p className="cf-label mb-2.5 px-0.5">Notable improvements</p>
         {improvements.length === 0 ? (
           <p className="surface rounded-2xl p-4 text-sm text-muted-foreground">
             Not enough data to compare yet. Keep recording your sessions to build a clearer picture.
@@ -146,7 +147,7 @@ export default function PhaseComplete() {
 
       {/* reflection */}
       <section className="mt-6">
-        <label htmlFor="phase-reflection" className="apex-label mb-2 inline-flex items-center gap-1.5 px-0.5">
+        <label htmlFor="phase-reflection" className="cf-label mb-2 inline-flex items-center gap-1.5 px-0.5">
           <PenLine size={12} aria-hidden="true" /> Reflection
         </label>
         <textarea
@@ -163,7 +164,7 @@ export default function PhaseComplete() {
         <button
           type="button"
           onClick={startNextCycle}
-          className="apex-press flex h-13 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold"
+          className="cf-press flex h-13 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold"
           style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
           Start next cycle <ArrowRight size={17} />
@@ -171,7 +172,7 @@ export default function PhaseComplete() {
         <button
           type="button"
           onClick={switchPhase}
-          className="surface-subtle apex-press mt-2.5 h-11 w-full rounded-xl text-sm font-semibold text-foreground"
+          className="surface-subtle cf-press mt-2.5 h-11 w-full rounded-xl text-sm font-semibold text-foreground"
         >
           Switch program
         </button>

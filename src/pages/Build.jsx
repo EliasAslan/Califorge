@@ -81,7 +81,7 @@ export default function Build() {
   };
 
   return (
-    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
+    <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
       <BackButton fallback="/profile" label="Settings" />
 
       <header className="flex items-end justify-between gap-3 pb-5">
@@ -93,7 +93,7 @@ export default function Build() {
           type="button"
           onClick={() => setBuilding(true)}
           aria-label="New routine"
-          className="apex-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
+          className="cf-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
           style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
           <Plus size={16} /> New
@@ -103,7 +103,7 @@ export default function Build() {
       {custom.length > 0 && (
         <section className="mb-6" aria-labelledby="saved-workouts-heading">
           <div className="mb-2.5 flex items-center justify-between px-0.5">
-            <p id="saved-workouts-heading" className="apex-label">Saved routines</p>
+            <p id="saved-workouts-heading" className="cf-label">Saved routines</p>
             <span className="text-xs text-muted-foreground tabular-nums">{custom.length}</span>
           </div>
           <div className="space-y-2">
@@ -121,7 +121,7 @@ export default function Build() {
                 <button
                   type="button"
                   onClick={() => startCustom(workout)}
-                  className="apex-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
+                  className="cf-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap"
                   style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
                   aria-label={`Start ${workout.name}`}
                 >
@@ -130,7 +130,7 @@ export default function Build() {
                 <button
                   type="button"
                   onClick={() => setPendingDelete(workout)}
-                  className="apex-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground"
+                  className="cf-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground"
                   aria-label={`Delete ${workout.name}`}
                   title="Delete routine"
                 >
@@ -144,7 +144,7 @@ export default function Build() {
 
       <section aria-labelledby="exercise-library-heading">
         <div className="mb-2.5 flex items-center justify-between px-0.5">
-          <p id="exercise-library-heading" className="apex-label">Exercise library</p>
+          <p id="exercise-library-heading" className="cf-label">Exercise library</p>
           <span className="text-xs text-muted-foreground tabular-nums">{filtered.length} movements</span>
         </div>
         <div className="relative mb-3">
@@ -188,7 +188,7 @@ export default function Build() {
                 key={exercise.id}
                 type="button"
                 onClick={() => navigate(`/build/exercise/${exercise.id}`)}
-                className="surface apex-press flex w-full items-center gap-3 rounded-2xl p-3 text-left"
+                className="surface cf-press flex w-full items-center gap-3 rounded-2xl p-3 text-left"
               >
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-1">
                   <ExerciseVisual visualId={exercise.visualId} category={exercise.category} />
@@ -330,7 +330,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
       >
         <header className="flex items-center justify-between gap-3 px-4 sm:px-5 py-4 border-b border-border shrink-0">
           <div className="min-w-0">
-            <p className="apex-label">Custom session</p>
+            <p className="cf-label">Custom session</p>
             <h2 id="builder-title" className="text-lg font-bold tracking-tight mt-0.5">Build your workout</h2>
           </div>
           <button type="button" onClick={onClose} disabled={isPending} className="w-11 h-11 rounded-xl border border-border flex items-center justify-center shrink-0 disabled:opacity-40" aria-label="Close builder">
@@ -371,7 +371,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
                       </span>
                       <span className="flex-1 min-w-0">
                         <span className="block text-xs font-semibold truncate">{exercise.name}</span>
-                        <span className="block text-[10px] text-muted-foreground truncate">{exercise.variation}</span>
+                        <span className="block text-xs text-muted-foreground truncate">{exercise.variation}</span>
                       </span>
                       <div className="flex items-center gap-1">
                         <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Move ${exercise.name} up`} className="w-11 h-11 rounded-xl border border-border flex items-center justify-center disabled:opacity-25 shrink-0">
@@ -438,7 +438,7 @@ function Builder({ onClose, onSaved, equipment = [] }) {
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="block text-xs font-semibold truncate">{exercise.name}</span>
-                          <span className="block text-[10px] text-muted-foreground truncate mt-0.5">{exercise.variation} · {exercise.difficulty}</span>
+                          <span className="block text-xs text-muted-foreground truncate mt-0.5">{exercise.variation} · {exercise.difficulty}</span>
                         </span>
                         <span className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${isSelected ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground'}`}>
                           {isSelected ? <Check size={13} strokeWidth={2.5} /> : <Plus size={13} />}

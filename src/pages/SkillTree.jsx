@@ -16,7 +16,7 @@ export default function SkillTree() {
   const loggedCount = rows.filter((r) => r.achieved).length;
 
   return (
-    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
@@ -46,7 +46,7 @@ export default function SkillTree() {
               role="tab"
               aria-selected={selected}
               onClick={() => { haptic('selection'); setActiveTrackId(t.id); }}
-              className={`apex-press min-h-[40px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-colors ${
+              className={`cf-press min-h-[40px] shrink-0 whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition-colors ${
                 selected
                   ? 'bg-foreground text-background'
                   : 'surface text-muted-foreground hover:text-foreground'
@@ -66,7 +66,7 @@ export default function SkillTree() {
               <ExerciseVisual visualId={activeTrack.visualId} category={activeTrack.category} className="h-full w-full" />
             </span>
             <div>
-              <p className="apex-label">Progression ladder</p>
+              <p className="cf-label">Progression ladder</p>
               <h2 className="mt-0.5 text-lg font-extrabold tracking-tight">{activeTrack.name}</h2>
             </div>
           </div>
@@ -84,14 +84,14 @@ export default function SkillTree() {
               <li key={row.exerciseId}>
                 <Link
                   to={`/progress/exercise/${row.exerciseId}`}
-                  className="apex-press block py-3.5 transition-opacity hover:opacity-85"
+                  className="cf-press block py-3.5 transition-opacity hover:opacity-85"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-1">
                         <ExerciseVisual visualId={visualId} category={activeTrack.category} className="h-full w-full" />
                         <span
-                          className="absolute -left-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-md text-[10px] font-extrabold tabular-nums"
+                          className="absolute -left-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-md text-xs font-extrabold tabular-nums"
                           style={
                             row.achieved
                               ? { background: gradeColor, color: 'var(--accent-ink)' }
@@ -150,7 +150,7 @@ export default function SkillTree() {
               key={t.id}
               type="button"
               onClick={() => { haptic('selection'); setActiveTrackId(t.id); }}
-              className="surface apex-press block w-full rounded-3xl p-4 text-left transition-colors"
+              className="surface cf-press block w-full rounded-3xl p-4 text-left transition-colors"
               style={
                 t.id === activeTrackId
                   ? { borderColor: 'color-mix(in srgb, var(--brand) 60%, hsl(var(--border)))' }
@@ -201,7 +201,7 @@ export default function SkillTree() {
                           {achieved ? <Check size={14} strokeWidth={3} /> : isCurrent ? <span className="text-xs font-bold">{i + 1}</span> : <Lock size={11} />}
                         </div>
                         <span
-                          className="text-center text-[10px] font-semibold leading-tight"
+                          className="text-center text-xs font-semibold leading-tight"
                           style={{ color: isCurrent || achieved ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}
                         >
                           {lvl.label}

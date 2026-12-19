@@ -47,7 +47,7 @@ export default function Progress() {
   const focus = getWeeklyFocus(currentWeek, programId);
 
   return (
-    <div className="apex-page pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="pb-5">
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Progress</h1>
         <p className="mt-1 text-sm text-muted-foreground">{focus.focus}</p>
@@ -90,7 +90,7 @@ export default function Progress() {
 
         {/* Chapter 2: Body & Strength */}
         <section aria-label="Body and strength" className="space-y-3.5">
-          <h2 className="apex-label px-0.5">Body &amp; strength</h2>
+          <h2 className="cf-label px-0.5">Body &amp; strength</h2>
 
           <BalanceHealthWidget
             sessions={sessions}
@@ -106,7 +106,7 @@ export default function Progress() {
 
         {/* Chapter 3: Consistency & Body */}
         <section aria-label="Consistency and records" className="space-y-3.5">
-          <h2 className="apex-label px-0.5">Consistency &amp; records</h2>
+          <h2 className="cf-label px-0.5">Consistency &amp; records</h2>
 
           <AttendanceWidget
             sessions={sessions}

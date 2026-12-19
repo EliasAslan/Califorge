@@ -13,7 +13,7 @@ globalThis.localStorage = {
 };
 
 const sourceRoot = path.resolve('src/lib');
-const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-search-test-'));
+const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-search-test-'));
 try {
   for (const file of ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'exerciseSearch.js']) {
     let source = await fs.readFile(path.join(sourceRoot, file), 'utf8');

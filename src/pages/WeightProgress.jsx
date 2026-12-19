@@ -71,7 +71,7 @@ export default function WeightProgress() {
     .slice(0, 24);
 
   return (
-    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <BackButton fallback="/progress" label="Progress" />
 
       <header className="flex items-end justify-between gap-3">
@@ -84,7 +84,7 @@ export default function WeightProgress() {
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          className="apex-press inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-foreground px-3.5 text-xs font-bold text-background"
+          className="cf-press inline-flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-foreground px-3.5 text-xs font-bold text-background"
         >
           <Plus size={15} /> Log weight
         </button>
@@ -102,7 +102,7 @@ export default function WeightProgress() {
           <section className="surface mt-5 rounded-3xl p-5">
             <div className="flex items-baseline justify-between gap-3">
               <div>
-                <p className="apex-label">Latest weigh-in</p>
+                <p className="cf-label">Latest weigh-in</p>
                 <p className="mt-2 text-[2.4rem] font-extrabold leading-none tracking-[-0.04em] tabular-nums">
                   {allSeries.latest ? allSeries.latest.value.toFixed(1) : '—'}
                   <span className="ml-1.5 text-base font-semibold text-muted-foreground">{unit}</span>
@@ -137,7 +137,7 @@ export default function WeightProgress() {
           <section className="surface mt-3.5 rounded-3xl p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="apex-label">Trend curve</p>
+                <p className="cf-label">Trend curve</p>
                 <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                   {ranged.points.length} {ranged.points.length === 1 ? 'entry' : 'entries'} · solid line = 5-log average
                 </p>

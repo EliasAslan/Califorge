@@ -93,4 +93,4 @@ saveSettings({ ...loadSettings(), notifications: true });
 playNotificationSound();
 assert.equal(oscillatorCount, 8, 'notification sound uses the MP3 file, not oscillator tones');
 
-console.log('APEX workout feedback checks passed.');
+console.log('Califorge workout feedback checks passed.');

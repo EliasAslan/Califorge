@@ -53,15 +53,15 @@ const showOsNotification = async (title, body) => {
       if (registration?.showNotification) {
         await registration.showNotification(title, {
           body,
-          icon: '/apex-mark.svg',
-          badge: '/apex-mark.svg',
-          tag: 'apex-session-reminder',
+          icon: '/califorge-mark.svg',
+          badge: '/califorge-mark.svg',
+          tag: 'cf-session-reminder',
           data: { url: '/' },
         });
         return;
       }
     }
-    new Notification(title, { body, icon: '/apex-mark.svg', tag: 'apex-session-reminder' });
+    new Notification(title, { body, icon: '/califorge-mark.svg', tag: 'cf-session-reminder' });
   } catch {
     // Notifications are an enhancement; failure to show one stays silent.
   }

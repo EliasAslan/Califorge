@@ -13,7 +13,7 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     if (typeof console !== 'undefined' && console.error) {
-      console.error('APEX unexpected error:', error, info?.componentStack);
+      console.error('Califorge unexpected error:', error, info?.componentStack);
     }
   }
 
@@ -32,7 +32,7 @@ export default class ErrorBoundary extends React.Component {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background px-6 py-12 text-foreground">
         <div className="surface w-full max-w-[380px] rounded-3xl p-6 text-center">
-          <p className="apex-label">APEX</p>
+          <p className="cf-label">Califorge</p>
           <h1 className="mt-2 text-xl font-extrabold tracking-tight">Something went wrong</h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             An unexpected error interrupted this screen. Your saved workouts and settings are still safe on this device.
@@ -41,14 +41,14 @@ export default class ErrorBoundary extends React.Component {
             <button
               type="button"
               onClick={this.handleReload}
-              className="apex-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-foreground text-sm font-bold text-background"
+              className="cf-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-foreground text-sm font-bold text-background"
             >
               <RotateCcw size={15} /> Reload app
             </button>
             <button
               type="button"
               onClick={this.handleGoHome}
-              className="apex-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:text-foreground"
+              className="cf-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:text-foreground"
             >
               <Home size={15} /> Return to Today
             </button>

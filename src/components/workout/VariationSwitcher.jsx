@@ -45,13 +45,13 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
         type="button"
         onClick={() => onSwitch(item.exercise.id)}
         aria-label={`${label} variation: ${item.exercise.name}`}
-        className="apex-press group flex min-h-[52px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-2.5 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
+        className="cf-press group flex min-h-[52px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-2.5 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
       >
         {isEasier && <Icon size={13} className="shrink-0 text-[var(--console-steel)] transition-transform group-hover:translate-y-px" />}
         <span className="min-w-0 flex-1">
           <span className="block text-[11px] font-medium text-[var(--console-steel)]">{label}</span>
           <span className="mt-0.5 block truncate text-[12px] font-semibold text-[var(--console-chalk)]">{item.exercise.name}</span>
-          <span className="block truncate text-[10px] text-[var(--console-steel)] opacity-80">{item.equipmentHint}</span>
+          <span className="block truncate text-xs text-[var(--console-steel)] opacity-80">{item.equipmentHint}</span>
         </span>
         {!isEasier && <Icon size={13} className="shrink-0 text-[var(--console-steel)] transition-transform group-hover:-translate-y-px" />}
       </button>
@@ -78,7 +78,7 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
                   type="button"
                   onClick={() => !active && onSwitch(exercise.id)}
                   aria-pressed={active}
-                  className={`apex-press min-h-[40px] shrink-0 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
+                  className={`cf-press min-h-[40px] shrink-0 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold transition-colors ${
                     active
                       ? 'bg-[var(--console-chalk)] text-[var(--console-bg)]'
                       : 'border border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)] hover:border-[var(--console-line-strong)]'
@@ -107,7 +107,7 @@ export default function VariationSwitcher({ originalId, currentId, onSwitch, equ
                 type="button"
                 onClick={() => onSwitch(exercise.id)}
                 aria-label={`Swap to ${exercise.name} (${equipmentHint})`}
-                className="apex-press group flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-3 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
+                className="cf-press group flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl border border-[var(--console-line)] bg-[var(--console-surface)] px-3 py-2 text-left transition-colors hover:border-[var(--console-line-strong)] hover:bg-[var(--console-surface-2)]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12.5px] font-semibold text-[var(--console-chalk)]">

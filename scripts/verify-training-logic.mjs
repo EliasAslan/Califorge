@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 // Run the pure training-logic modules in Node by making their extensionless
 // relative imports explicit. This avoids needing a browser or remote account.
 const sourceRoot = path.resolve('src/lib');
-const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-training-test-'));
+const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-training-test-'));
 const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'exerciseSearch.js', 'trainingLogic.js', 'routines.js'];
 try {
   for (const file of modules) {
@@ -743,7 +743,7 @@ try {
     'Ring Dips must surface Archer Push-Ups as a same-difficulty floor alternative',
   );
 
-  console.log('APEX training logic checks passed.');
+  console.log('Califorge training logic checks passed.');
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });
 }

@@ -20,7 +20,7 @@ export default function SkillsWidget({
   return (
     <section className={`surface w-full rounded-3xl p-5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="apex-label">Skill tracks</span>
+        <span className="cf-label">Skill tracks</span>
         {openAll && (
           <button
             type="button"
@@ -55,7 +55,7 @@ export default function SkillsWidget({
               key={track.id}
               type="button"
               onClick={handleCardClick}
-              className="surface-subtle apex-press flex w-[144px] shrink-0 flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-foreground/[0.04]"
+              className="surface-subtle cf-press flex w-[144px] shrink-0 flex-col justify-between rounded-2xl p-3 text-left transition-colors hover:bg-foreground/[0.04]"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">

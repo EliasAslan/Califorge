@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
-// APEX Continuous Anatomical Silhouette Engine
+// Califorge Continuous Anatomical Silhouette Engine
 // ─────────────────────────────────────────────────────────────────────────────
 // Clean two-layer solid athletic silhouettes with real-time 2-bone inverse
 // kinematics (IK) and constant-length limb interpolation:
@@ -2580,7 +2580,7 @@ export default function ExerciseVisual({
       style={{ color: silhouetteColor }}
     >
       {canBreathe ? (
-        <g className="apex-pose-breathe" style={{ transformOrigin: breatheOrigin }}>
+        <g className="cf-pose-breathe" style={{ transformOrigin: breatheOrigin }}>
           {pose(accentColor, 1)}
         </g>
       ) : (

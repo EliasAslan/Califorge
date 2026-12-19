@@ -6,7 +6,7 @@
 // near-white background. Text on any accent fill is always dark ink.
 
 export const ACCENTS = {
-  blue:   { key: 'blue',   label: 'Butter',   color: '#F2F0A8', light: '#E3D45C', fg: '#141413' },
+  blue:   { key: 'blue',   label: 'Butter',   color: '#F2F0A8', light: '#D4BF37', fg: '#141413' },
   green:  { key: 'green',  label: 'Mint',     color: '#BFE6DD', light: '#7CC7B6', fg: '#141413' },
   violet: { key: 'violet', label: 'Lavender', color: '#D5C8EB', light: '#B4A0E0', fg: '#141413' },
   orange: { key: 'orange', label: 'Ochre',    color: '#EBD3A2', light: '#DDB062', fg: '#141413' },

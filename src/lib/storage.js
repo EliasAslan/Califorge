@@ -299,15 +299,54 @@ export const clearLocalData = () => {
   remove('programCycleStarts');
   remove('lastReminderDay');
   remove('equipmentNudgeDismissed');
+  remove('timeBudget');
+  remove('exerciseIncrements');
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
 };
+
+// Raw copy of every Califorge localStorage key, used to roll back a restore
+// that fails half-way through.
+export const snapshotLocalState = () => {
+  const snapshot = {};
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(PREFIX)) snapshot[key] = localStorage.getItem(key);
+    }
+  } catch { /* storage unavailable */ }
+  return snapshot;
+};
+export const rollbackLocalState = (snapshot = {}) => {
+  try {
+    const current = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(PREFIX)) current.push(key);
+    }
+    current.forEach((key) => localStorage.removeItem(key));
+    Object.entries(snapshot).forEach(([key, value]) => localStorage.setItem(key, value));
+  } catch { /* best effort */ }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
+  notifySessionChanged();
+};
+
+// An in-progress workout must at least have exercises and a cursor we can resume from.
+export const isValidActiveSession = (session) => Boolean(
+  session && typeof session === 'object'
+  && Array.isArray(session.exercises) && session.exercises.length > 0
+  && session.exercises.every((ex) => ex && typeof ex === 'object' && Array.isArray(ex.sets))
+  && (session.cursor == null || (typeof session.cursor === 'object' && Number.isInteger(session.cursor.exerciseIndex ?? 0))),
+);
+
 // Restore only known local preference keys from a user-selected backup.
-export const restoreLocalState = (backup = {}) => {
+// A workout in progress on this device always wins over one inside the backup.
+export const restoreLocalState = (backup = {}, { localActiveSession = null } = {}) => {
   if (backup.settings && typeof backup.settings === 'object') saveSettings({ ...DEFAULT_SETTINGS, ...backup.settings });
   if (backup.programWeeks && typeof backup.programWeeks === 'object') saveProgramWeeks(backup.programWeeks);
   else if (Number.isFinite(Number(backup.currentWeek))) saveCurrentWeek(Number(backup.currentWeek), backup.settings?.activeProgram || 'skill');
   if (backup.programCycleStarts && typeof backup.programCycleStarts === 'object') saveProgramCycleStarts(backup.programCycleStarts);
-  if (backup.activeSession && typeof backup.activeSession === 'object') saveActiveSession(backup.activeSession);
+  if (isValidActiveSession(localActiveSession)) saveActiveSession(localActiveSession);
+  else if (isValidActiveSession(backup.activeSession)) saveActiveSession(backup.activeSession);
   else clearActiveSession();
 };
 

@@ -44,7 +44,7 @@ for (const file of files) {
   assert.equal(forbidden.test(text), false, `Platform dependency remains in ${path.relative(root, file)}`);
 }
 
-console.log('APEX standalone dependency checks passed.');
+console.log('Califorge standalone dependency checks passed.');
 
 async function exists(file) {
   try { await fs.access(file); return true; } catch { return false; }

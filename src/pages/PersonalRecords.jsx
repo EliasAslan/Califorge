@@ -36,7 +36,7 @@ export default function PersonalRecords() {
   const featured = records[0] || null;
 
   return (
-    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <BackButton fallback="/progress" label="Progress" />
 
       <header className="flex items-end justify-between gap-3">
@@ -48,7 +48,7 @@ export default function PersonalRecords() {
         </div>
         <Link
           to="/progress/skills"
-          className="surface apex-press inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-foreground"
+          className="surface cf-press inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-foreground"
         >
           <Trophy size={13} style={{ color: 'var(--brand)' }} aria-hidden="true" />
           Skill tracks
@@ -72,7 +72,7 @@ export default function PersonalRecords() {
           </p>
           <Link
             to="/"
-            className="apex-press mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-foreground px-5 text-xs font-bold text-background"
+            className="cf-press mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-foreground px-5 text-xs font-bold text-background"
           >
             Go to Today
           </Link>
@@ -83,13 +83,13 @@ export default function PersonalRecords() {
           {featured && (
             <Link
               to={`/progress/exercise/${featured.exerciseId}`}
-              className="surface apex-press mt-5 flex items-center gap-4 rounded-3xl p-5"
+              className="surface cf-press mt-5 flex items-center gap-4 rounded-3xl p-5"
             >
               <div className="grid h-20 w-20 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-2">
                 <ExerciseVisual visualId={featured.visualId} category={featured.category} className="h-full w-full" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="apex-label">Latest record</p>
+                <p className="cf-label">Latest record</p>
                 <p className="mt-1 truncate text-lg font-extrabold tracking-tight text-foreground">{featured.name}</p>
                 <p className="mt-1 text-[1.45rem] font-extrabold leading-none tabular-nums" style={{ color: 'var(--brand)' }}>
                   {featured.record.label}
@@ -135,7 +135,7 @@ export default function PersonalRecords() {
                 <Link
                   key={pr.exerciseId}
                   to={`/progress/exercise/${pr.exerciseId}`}
-                  className="apex-press flex min-h-[64px] items-center gap-3 py-3"
+                  className="cf-press flex min-h-[64px] items-center gap-3 py-3"
                 >
                   <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-border/70 bg-background/60 p-1">
                     <ExerciseVisual visualId={pr.visualId} category={pr.category} className="h-full w-full" />

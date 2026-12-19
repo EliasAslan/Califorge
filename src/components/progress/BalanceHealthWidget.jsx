@@ -57,7 +57,7 @@ export default function BalanceHealthWidget({ sessions, onOpenDetail, onClick, c
   return (
     <section className={`surface w-full rounded-3xl p-5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="apex-label">Muscle heatmap · 14d</span>
+        <span className="cf-label">Muscle heatmap · 14d</span>
         <div className="flex items-center gap-3">
           <span
             className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-bold"

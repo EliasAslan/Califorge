@@ -22,6 +22,7 @@ import PersonalRecords from '@/pages/PersonalRecords';
 import Plan from '@/pages/Plan';
 import Build from '@/pages/Build';
 import Profile from '@/pages/Profile';
+import VersionHistory from '@/pages/VersionHistory';
 import ExerciseDetail from '@/pages/ExerciseDetail';
 import WorkoutSession from '@/pages/WorkoutSession';
 import WorkoutSummary from '@/pages/WorkoutSummary';
@@ -46,7 +47,11 @@ function MotionPreferenceSync() {
 // settings change; the reminder itself is capped at once per calendar day.
 function SessionReminderSync() {
   useEffect(() => {
-    const check = () => { maybeFireSessionReminder().catch(() => {}); };
+    const check = () => {
+      maybeFireSessionReminder().catch((error) => {
+        console.warn('Califorge reminder check failed.', error);
+      });
+    };
     check();
     const id = setInterval(check, 30_000);
     const handleVisibility = () => { if (document.visibilityState === 'visible') check(); };
@@ -97,6 +102,7 @@ function AppRoutes() {
         <Route path="/build/exercise/:id" element={<ExerciseDetail />} />
         <Route path="/exercise/:id" element={<ExerciseDetail />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/profile/updates" element={<VersionHistory />} />
         <Route path="/workout" element={<WorkoutSession />} />
         <Route path="/summary" element={<WorkoutSummary />} />
         <Route path="/phase-complete" element={<PhaseComplete />} />

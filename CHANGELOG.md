@@ -4,6 +4,16 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.6.1
+
+_19.12.2026_
+
+- **Überall Califorge:** Restliche `APEX`-Namen, Icons, CSS-Klassen und Meldungen auf Califorge umgestellt; bestehende Daten im Browser bleiben erhalten.
+- **Sicherere Backups & Zurücksetzen:** Datums-, ID- und Satz-Prüfung vor dem Import, ältere Backups ohne Routinen funktionieren wieder, ungültige Daten stürzen beim Zusammenführen nicht ab. Löschen läuft in einer Transaktion; fehlgeschlagene Wiederherstellungen rollen lokale Einstellungen zurück; ein laufendes Training bleibt erhalten.
+- **Training & Datum korrigiert:** Schutz gegen Doppeltipps und verlorene Sätze über eine synchrone Ref; abgebrochene Trainings schreiben sich nicht mehr zurück; gespeicherte Einheiten zählen zum Starttag.
+- **Besseres Feedback & Barrierefreiheit:** Fehlermeldungen beim Speichern, Bestätigung vor dem Ersetzen aller Daten, Hinweis bei neuer Trainingswoche, kontrastreicheres Gelb im hellen Design, sichtbare Fokus-Rahmen, größere Beschriftungen (12 px statt 10 px), Pfeiltasten-Navigation und `prefers-reduced-motion` für Konfetti.
+- **Versionsverlauf in den Einstellungen:** Neue Seite „Version history“ mit allen bisherigen Updates und Filter nach Major, Features und Fixes.
+
 ## 2.6.0
 
 _16.12.2026_

@@ -10,6 +10,7 @@ import {
 import {
   loadSettings, saveSettings, loadActiveSession, loadAllProgramWeeks,
   loadProgramCycleStarts, restoreLocalState, mergeLocalState, clearLocalData,
+  snapshotLocalState, rollbackLocalState,
 } from '@/lib/storage';
 import {
   COUNTDOWN_SOUNDS, HAPTIC_INTENSITIES, previewHaptic,
@@ -20,16 +21,16 @@ import { PROGRAM_LIST } from '@/lib/programData';
 import { ACCENT_LIST, applyAppearance } from '@/lib/appearance';
 import {
   useSessions, useCustomWorkouts, useBodyweightEntries,
-  useDeleteAllSessions, useDeleteAllCustomWorkouts,
 } from '@/hooks/useTrainingData';
 import {
   listCustomWorkouts, listSessions, listBodyweightEntries,
-  replaceAllTrainingData, mergeTrainingData, deleteAllBodyweightEntries,
+  replaceAllTrainingData, mergeTrainingData, clearAllTrainingData,
 } from '@/lib/localDatabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
 import ConfirmSheet from '@/components/ConfirmSheet';
 import BackupSheet from '@/components/BackupSheet';
+import { CURRENT_VERSION } from '@/lib/changelog';
 
 const EQUIPMENT_OPTIONS = ['Parallettes', 'Rings', 'Pull-up bar', 'Door / doorframe', 'Towel', 'Resistance bands', 'Dumbbells', 'Backpack', 'Weight belt', 'Wall', 'Bench / stable chair', 'Step / box'];
 
@@ -51,8 +52,6 @@ export default function Profile() {
   const { data: sessions = [] } = useSessions();
   const { data: customWorkouts = [] } = useCustomWorkouts();
   const { data: bodyweightEntries = [] } = useBodyweightEntries();
-  const { mutateAsync: deleteAllSessions } = useDeleteAllSessions();
-  const { mutateAsync: deleteAllCustomWorkouts } = useDeleteAllCustomWorkouts();
 
   const update = (patchOrFn) => {
     setSettings((prev) => {
@@ -77,7 +76,7 @@ export default function Profile() {
       return;
     }
     if (permission === 'unsupported') {
-      toast({ title: 'Notifications not supported', description: 'This browser cannot show notifications. The in-app sound still works while APEX is open.', variant: 'destructive' });
+      toast({ title: 'Notifications not supported', description: 'This browser cannot show notifications. The in-app sound still works while Califorge is open.', variant: 'destructive' });
     } else {
       toast({ title: 'Notifications blocked', description: 'Allow notifications in your browser settings, then turn reminders on again.', variant: 'destructive' });
     }
@@ -216,15 +215,22 @@ export default function Profile() {
             : 'All records from that backup were already in this browser.',
         });
       } else {
+        const localSnapshot = snapshotLocalState();
+        const localActiveSession = loadActiveSession();
         await replaceAllTrainingData(backup);
-        clearLocalData();
-        restoreLocalState(backup);
+        try {
+          clearLocalData();
+          restoreLocalState(backup, { localActiveSession });
+        } catch (localError) {
+          rollbackLocalState(localSnapshot);
+          throw new Error(`History was restored, but preferences could not be: ${localError?.message || 'browser storage is unavailable.'}`);
+        }
         await queryClient.invalidateQueries();
         const restored = loadSettings();
         setSettings(restored);
         applyAppearance(restored);
         setBackupSheetMode(null);
-        toast({ title: 'Backup restored', description: 'Your local APEX data has been replaced with the backup snapshot.' });
+        toast({ title: 'Backup restored', description: 'Your local Califorge data has been replaced with the backup snapshot.' });
       }
     } catch (error) {
       toast({ title: 'Restore failed', description: error.message || 'Could not restore this backup.', variant: 'destructive' });
@@ -236,14 +242,14 @@ export default function Profile() {
   const doClear = async () => {
     setClearing(true);
     try {
-      await Promise.all([deleteAllSessions(), deleteAllCustomWorkouts(), deleteAllBodyweightEntries()]);
+      await clearAllTrainingData();
       clearLocalData();
       const reset = loadSettings();
       setSettings(reset);
       applyAppearance(reset);
       await queryClient.invalidateQueries();
       setConfirmClearOpen(false);
-      toast({ title: 'Local data cleared', description: 'Your APEX training history and preferences were removed.' });
+      toast({ title: 'Local data cleared', description: 'Your Califorge training history and preferences were removed.' });
     } catch (error) {
       toast({ title: 'Could not clear data', description: error.message || 'Please try again.', variant: 'destructive' });
     } finally {
@@ -255,23 +261,23 @@ export default function Profile() {
   const visualMode = settings.workoutVisualMode || 'badge';
 
   return (
-    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
+    <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
       <header className="pb-6">
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Settings</h1>
       </header>
 
       <Group label="Profile">
-        <label className="apex-row">
-          <span className="apex-row-label">Name</span>
+        <label className="cf-row">
+          <span className="cf-row-label">Name</span>
           <input
             value={settings.athleteName}
             onChange={(event) => update({ athleteName: event.target.value })}
             placeholder="Your name"
-            className="apex-row-input" style={{ width: '10rem' }}
+            className="cf-row-input" style={{ width: '10rem' }}
           />
         </label>
-        <div className="apex-row">
-          <label htmlFor="bodyweight" className="apex-row-label">Bodyweight</label>
+        <div className="cf-row">
+          <label htmlFor="bodyweight" className="cf-row-label">Bodyweight</label>
           <input
             id="bodyweight"
             type="number"
@@ -280,7 +286,7 @@ export default function Profile() {
             inputMode="decimal"
             value={settings.bodyweight}
             onChange={(event) => update({ bodyweight: event.target.value === '' ? '' : Number(event.target.value) })}
-            className="apex-row-input tnum" style={{ width: '4rem' }}
+            className="cf-row-input tnum" style={{ width: '4rem' }}
           />
           <Segment
             label="Weight unit"
@@ -295,27 +301,27 @@ export default function Profile() {
         {PROGRAM_LIST.map((program) => {
           const selected = settings.activeProgram === program.id;
           return (
-            <button key={program.id} type="button" onClick={() => selectProgram(program.id)} aria-pressed={selected} className="apex-row">
-              <span className="apex-row-label">
+            <button key={program.id} type="button" onClick={() => selectProgram(program.id)} aria-pressed={selected} className="cf-row">
+              <span className="cf-row-label">
                 {program.name}
-                <span className="apex-row-hint">{program.blurb}</span>
+                <span className="cf-row-hint">{program.blurb}</span>
               </span>
               <Check size={17} strokeWidth={2.5} className={selected ? 'text-[var(--brand)]' : 'invisible'} aria-hidden="true" />
             </button>
           );
         })}
-        <button type="button" onClick={() => navigate('/plan')} className="apex-row">
-          <span className="apex-row-label">Weekly schedule</span>
+        <button type="button" onClick={() => navigate('/plan')} className="cf-row">
+          <span className="cf-row-label">Weekly schedule</span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
       </Group>
 
       <Group label="Equipment" footer="Movements you can't do with this setup are swapped or skipped.">
-        <div className="apex-row-block flex flex-wrap gap-2">
+        <div className="cf-row-block flex flex-wrap gap-2">
           {EQUIPMENT_OPTIONS.map((item) => {
             const selected = (settings.equipment || []).includes(item);
             return (
-              <button key={item} type="button" onClick={() => toggleEquipment(item)} aria-pressed={selected} className="apex-chip apex-press">
+              <button key={item} type="button" onClick={() => toggleEquipment(item)} aria-pressed={selected} className="cf-chip cf-press">
                 {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{item}
               </button>
             );
@@ -327,21 +333,21 @@ export default function Profile() {
         <ToggleRow label="Session reminders" value={settings.notifications} onChange={toggleNotifications} />
         {settings.notifications && (
           <>
-            <label className="apex-row">
-              <span className="apex-row-label">Time</span>
+            <label className="cf-row">
+              <span className="cf-row-label">Time</span>
               <input
                 type="time"
                 value={settings.reminderTime || '08:00'}
                 onChange={(event) => update({ reminderTime: event.target.value || '08:00' })}
                 aria-label="Reminder time"
-                className="apex-row-input tnum"
+                className="cf-row-input tnum"
               />
             </label>
-            <button type="button" onClick={sendTestReminder} className="apex-row">
-              <span className="apex-row-label">
+            <button type="button" onClick={sendTestReminder} className="cf-row">
+              <span className="cf-row-label">
                 Send a test reminder
                 {getNotificationPermission() !== 'granted' && (
-                  <span className="apex-row-hint">System notifications are off; you'll only hear the sound while APEX is open.</span>
+                  <span className="cf-row-hint">System notifications are off; you'll only hear the sound while Califorge is open.</span>
                 )}
               </span>
               <Bell size={15} className="text-muted-foreground" aria-hidden="true" />
@@ -352,8 +358,8 @@ export default function Profile() {
 
       <Group label="Workout feedback" footer="Warm acoustic chimes & tactile clicks. Choosing a countdown plays a short preview.">
         <ToggleRow label="Rest timer sound" value={settings.restSound} onChange={(value) => update({ restSound: value })} />
-        <div className="apex-row">
-          <span className="apex-row-label">Countdown</span>
+        <div className="cf-row">
+          <span className="cf-row-label">Countdown</span>
           <Segment
             label="Rest countdown sound"
             value={selectedSound}
@@ -371,8 +377,8 @@ export default function Profile() {
           }}
         />
         <ToggleRow label="Haptics" value={settings.interfaceHaptics} onChange={(value) => { update({ interfaceHaptics: value }); if (value) previewHaptic(settings.hapticIntensity || 'medium', 'selection'); }} />
-        <div className="apex-row">
-          <span className="apex-row-label">Vibration strength</span>
+        <div className="cf-row">
+          <span className="cf-row-label">Vibration strength</span>
           <Segment
             label="Vibration strength"
             value={settings.interfaceHaptics ? (settings.hapticIntensity || 'medium') : 'off'}
@@ -389,8 +395,8 @@ export default function Profile() {
       </Group>
 
       <Group label="Appearance">
-        <div className="apex-row">
-          <span className="apex-row-label">Theme</span>
+        <div className="cf-row">
+          <span className="cf-row-label">Theme</span>
           <Segment
             label="Theme"
             value={settings.theme}
@@ -398,8 +404,8 @@ export default function Profile() {
             onChange={(theme) => update({ theme })}
           />
         </div>
-        <div className="apex-row">
-          <span className="apex-row-label">Accent</span>
+        <div className="cf-row">
+          <span className="cf-row-label">Accent</span>
           <div className="flex items-center gap-2" role="group" aria-label="Accent colour">
             {ACCENT_LIST.map((accent) => {
               const selected = settings.accent === accent.key;
@@ -411,7 +417,7 @@ export default function Profile() {
                   aria-pressed={selected}
                   title={accent.label}
                   onClick={() => update({ accent: accent.key })}
-                  className="apex-press grid h-7 w-7 place-items-center rounded-full"
+                  className="cf-press grid h-7 w-7 place-items-center rounded-full"
                   style={{
                     background: accent.color,
                     boxShadow: selected ? '0 0 0 2px hsl(var(--card)), 0 0 0 3.5px hsl(var(--foreground) / 0.7)' : 'none',
@@ -421,8 +427,8 @@ export default function Profile() {
             })}
           </div>
         </div>
-        <div className="apex-row">
-          <span className="apex-row-label">Exercise art</span>
+        <div className="cf-row">
+          <span className="cf-row-label">Exercise art</span>
           <Segment
             label="Workout illustration style"
             value={visualMode}
@@ -434,38 +440,45 @@ export default function Profile() {
       </Group>
 
       <Group label="Tools">
-        <button type="button" onClick={() => navigate('/build')} className="apex-row">
-          <span className="apex-row-label">Routine builder</span>
+        <button type="button" onClick={() => navigate('/build')} className="cf-row">
+          <span className="cf-row-label">Routine builder</span>
+          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => navigate('/profile/updates')} className="cf-row">
+          <span className="cf-row-label">
+            Version history
+            <span className="cf-row-hint tnum">What changed in v{CURRENT_VERSION} and earlier</span>
+          </span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
       </Group>
 
       <Group label="Data" footer="Everything lives in this browser. Export a file or copy JSON before switching devices or clearing site data.">
-        <button type="button" onClick={() => setBackupSheetMode('export')} className="apex-row">
-          <span className="apex-row-label">
+        <button type="button" onClick={() => setBackupSheetMode('export')} className="cf-row">
+          <span className="cf-row-label">
             Export backup
-            <span className="apex-row-hint tnum">
+            <span className="cf-row-hint tnum">
               {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'} · {customWorkouts.length} {customWorkouts.length === 1 ? 'routine' : 'routines'} · {formatLastBackup(settings.lastBackupAt)}
             </span>
           </span>
           <Download size={15} className="text-muted-foreground" aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => setBackupSheetMode('restore')} className="apex-row">
-          <span className="apex-row-label">
+        <button type="button" onClick={() => setBackupSheetMode('restore')} className="cf-row">
+          <span className="cf-row-label">
             Restore backup
-            <span className="apex-row-hint">JSON file or pasted backup · Merge or Replace</span>
+            <span className="cf-row-hint">JSON file or pasted backup · Merge or Replace</span>
           </span>
           <Upload size={15} className="text-muted-foreground" aria-hidden="true" />
         </button>
       </Group>
 
       <Group>
-        <button type="button" onClick={() => setConfirmClearOpen(true)} disabled={clearing} className="apex-row is-danger disabled:opacity-50">
-          <span className="apex-row-label">{clearing ? 'Clearing data…' : 'Clear all local data'}</span>
+        <button type="button" onClick={() => setConfirmClearOpen(true)} disabled={clearing} className="cf-row is-danger disabled:opacity-50">
+          <span className="cf-row-label">{clearing ? 'Clearing data…' : 'Clear all local data'}</span>
         </button>
       </Group>
 
-      <p className="mt-2 text-center text-[11px] text-muted-foreground/70">APEX · Personal Calisthenics · Offline-first</p>
+      <p className="mt-2 text-center text-xs text-muted-foreground/70">Califorge v{CURRENT_VERSION} · Personal Calisthenics · Offline-first</p>
 
       <BackupSheet
         mode={backupSheetMode}
@@ -498,17 +511,17 @@ export default function Profile() {
 
 function Group({ label, footer, children }) {
   return (
-    <section className="apex-group">
-      {label && <h2 className="apex-group-label">{label}</h2>}
-      <div className="apex-group-card">{children}</div>
-      {footer && <p className="apex-group-footer">{footer}</p>}
+    <section className="cf-group">
+      {label && <h2 className="cf-group-label">{label}</h2>}
+      <div className="cf-group-card">{children}</div>
+      {footer && <p className="cf-group-footer">{footer}</p>}
     </section>
   );
 }
 
 function Segment({ label, value, options, onChange }) {
   return (
-    <div className="apex-segment" role="group" aria-label={label}>
+    <div className="cf-segment" role="group" aria-label={label}>
       {options.map((option) => (
         <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
           {option.label}
@@ -525,10 +538,10 @@ function ToggleRow({ label, value, onChange }) {
       role="switch"
       aria-checked={!!value}
       onClick={() => onChange(!value)}
-      className="apex-row"
+      className="cf-row"
     >
-      <span className="apex-row-label">{label}</span>
-      <span className={`apex-switch ${value ? 'is-on' : ''}`} aria-hidden="true"><span /></span>
+      <span className="cf-row-label">{label}</span>
+      <span className={`cf-switch ${value ? 'is-on' : ''}`} aria-hidden="true"><span /></span>
     </button>
   );
 }

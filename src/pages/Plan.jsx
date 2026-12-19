@@ -86,16 +86,16 @@ export default function Plan() {
   const todayIdx = DOW_TO_SCHED[new Date().getDay()];
 
   return (
-    <div className="apex-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="pb-5">
-        <p className="apex-label">Training plan</p>
+        <p className="cf-label">Training plan</p>
         <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">{getActiveProgram().name}</h1>
       </header>
 
       <section aria-label="Choose training week" className="surface rounded-3xl p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="apex-label">Week {week} of 8</p>
+            <p className="cf-label">Week {week} of 8</p>
             <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em]">{phase.label}</h2>
           </div>
           {(isDeloadWeek(week) || isTestWeek(week)) && (
@@ -121,7 +121,7 @@ export default function Plan() {
                 onClick={() => selectWeek(w)}
                 aria-pressed={selected}
                 aria-label={`Week ${w}: ${wm.phase}`}
-                className={`apex-press flex h-12 flex-col items-center justify-center rounded-xl text-[15px] font-semibold tabular-nums ${
+                className={`cf-press flex h-12 flex-col items-center justify-center rounded-xl text-[15px] font-semibold tabular-nums ${
                   selected
                     ? 'text-[var(--accent-ink)]'
                     : past
@@ -148,7 +148,7 @@ export default function Plan() {
       </section>
 
       <section className="mt-8">
-        <h2 className="apex-label mb-4 px-0.5">This week · {availableMinutes} min sessions</h2>
+        <h2 className="cf-label mb-4 px-0.5">This week · {availableMinutes} min sessions</h2>
         <div className="space-y-2">
           {getSchedule().map((d, i) => {
             const isToday = i === todayIdx;
@@ -263,7 +263,7 @@ export default function Plan() {
                     <button
                       type="button"
                       onClick={() => startWorkout(d.workoutId)}
-                      className="apex-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] text-sm font-bold text-[var(--brand-fg)]"
+                      className="cf-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] text-sm font-bold text-[var(--brand-fg)]"
                     >
                       <Play size={14} fill="currentColor" />
                       {active ? (isActiveWorkout ? 'Resume workout' : 'Resume current workout') : `Start ${workout.name} · ${availableMinutes} min`}

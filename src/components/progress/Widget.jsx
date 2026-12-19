@@ -11,10 +11,10 @@ export default function Widget({ label, meta, onClick, className = '', children 
     <Tag
       type={interactive ? 'button' : undefined}
       onClick={onClick}
-      className={`surface flex h-full min-h-[168px] w-full min-w-0 flex-col overflow-hidden rounded-3xl p-4 text-left ${interactive ? 'apex-press' : ''} ${className}`}
+      className={`surface flex h-full min-h-[168px] w-full min-w-0 flex-col overflow-hidden rounded-3xl p-4 text-left ${interactive ? 'cf-press' : ''} ${className}`}
     >
       <div className="flex w-full items-center justify-between gap-2">
-        <span className="apex-label truncate">{label}</span>
+        <span className="cf-label truncate">{label}</span>
         {meta ?? (interactive && <ChevronRight size={16} strokeWidth={1.5} className="shrink-0 text-muted-foreground" aria-hidden="true" />)}
       </div>
       {children}

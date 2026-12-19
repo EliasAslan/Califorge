@@ -148,7 +148,7 @@ export default function CoachCueSheet({
                   <button
                     type="button"
                     onClick={() => onApplyCoach(rec)}
-                    className="apex-press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--console-chalk)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--console-bg)]"
+                    className="cf-press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--console-chalk)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--console-bg)]"
                   >
                     <Check size={13} />
                     Apply to remaining sets
@@ -161,7 +161,7 @@ export default function CoachCueSheet({
                       onSwitchExercise(recommendedSwap.id);
                       onOpenChange(false);
                     }}
-                    className="apex-press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--console-chalk)]"
+                    className="cf-press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--console-line-strong)] bg-[var(--console-surface-2)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--console-chalk)]"
                   >
                     <ArrowLeftRight size={13} />
                     Switch to {recommendedSwap.name}

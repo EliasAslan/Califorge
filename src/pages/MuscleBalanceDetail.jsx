@@ -84,7 +84,7 @@ export default function MuscleBalanceDetail() {
   ).slice(0, 6);
 
   return (
-    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
@@ -105,7 +105,7 @@ export default function MuscleBalanceDetail() {
       {/* Hero Anatomical Heatmap + 14-Day Ratio */}
       <section className="surface mt-5 rounded-3xl p-5">
         <div className="flex items-center justify-between gap-2">
-          <p className="apex-label">14-day muscle heatmap</p>
+          <p className="cf-label">14-day muscle heatmap</p>
           <span
             className="inline-flex items-center gap-1.5 text-xs font-bold"
             style={{ color: `var(${statusMeta.colorVar})` }}
@@ -361,7 +361,7 @@ export default function MuscleBalanceDetail() {
       {/* Logged Tendon Signals */}
       {insights.tendonSignals.length > 0 && (
         <section className="surface mt-3.5 rounded-2xl p-4">
-          <p className="apex-label mb-2.5">Logged tendon signals · 14d</p>
+          <p className="cf-label mb-2.5">Logged tendon signals · 14d</p>
           <div className="divide-y divide-border/60">
             {insights.tendonSignals.map((sig) => (
               <div key={sig.id} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
@@ -379,7 +379,7 @@ export default function MuscleBalanceDetail() {
       {/* Cycle Totals */}
       <section className="surface mt-4 rounded-3xl p-5">
         <div className="flex items-baseline justify-between gap-2">
-          <p className="apex-label">Cycle totals</p>
+          <p className="cf-label">Cycle totals</p>
           <p className="text-xs font-medium text-muted-foreground tabular-nums">{cycleTotal} total sets</p>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'califorge-shell-v2';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/apex-mark.svg', '/sounds/notification.mp3', '/sounds/race-start-beeps.mp3'];
+const CACHE_NAME = 'califorge-shell-v3';
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/califorge-mark.svg', '/sounds/notification.mp3', '/sounds/race-start-beeps.mp3'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

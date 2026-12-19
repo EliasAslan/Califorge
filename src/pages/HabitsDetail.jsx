@@ -18,7 +18,7 @@ export default function HabitsDetail() {
   const offset = circ * (1 - Math.max(0, Math.min(100, c.percent)) / 100);
 
   return (
-    <div className="apex-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
@@ -84,7 +84,7 @@ export default function HabitsDetail() {
       {/* 16-week Training Intensity Calendar */}
       <section className="surface mt-3.5 rounded-3xl p-5">
         <div className="mb-3.5 flex items-baseline justify-between gap-2">
-          <p className="apex-label">16-week intensity calendar</p>
+          <p className="cf-label">16-week intensity calendar</p>
           <span className="text-xs font-medium text-muted-foreground tabular-nums">
             {heatmap.totalSessions} total {heatmap.totalSessions === 1 ? 'session' : 'sessions'}
           </span>

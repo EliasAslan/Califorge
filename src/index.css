@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── APEX tokens ────────────────────────────────────────────────────────────
+/* ── Califorge tokens ────────────────────────────────────────────────────────────
    One accent (--brand, user-selectable) carries every primary action and
    selected state. --success marks completed work. --data-alt is a second
    series color for charts only. Everything else is neutral surface + type. */
@@ -112,6 +112,11 @@
   ::selection {
     background: color-mix(in srgb, var(--brand) 30%, transparent);
   }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--brand) 85%, hsl(var(--foreground)));
+    outline-offset: 2px;
+  }
 }
 
 @layer utilities {
@@ -194,7 +199,7 @@ html.theme-light .dock-chrome {
 }
 
 /* Section label: small, calm, readable. */
-.apex-label {
+.cf-label {
   color: hsl(var(--muted-foreground));
   font-size: 12px;
   font-weight: 500;
@@ -219,7 +224,7 @@ html.theme-light .dock-chrome {
 }
 .animate-scale-in { animation: scale-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-.apex-page {
+.cf-page {
   width: 100%;
   max-width: 620px;
   margin-inline: auto;
@@ -1443,35 +1448,35 @@ html[data-reduce-motion='true'] *::after {
 
 
 /* ── Settings controls ──────────────────────────────────────────────────── */
-.apex-page { padding-inline: max(20px, env(safe-area-inset-left)); }
+.cf-page { padding-inline: max(20px, env(safe-area-inset-left)); }
 @media (min-width: 640px) {
-  .apex-page { padding-inline: 20px; }
+  .cf-page { padding-inline: 20px; }
 }
 /* Settings: grouped list. A small label, then one card of hairline-separated
    rows; controls sit on the right. Color only marks what is switched on. */
-.apex-group { margin-bottom: 28px; }
-.apex-group-label { margin: 0 4px 8px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 600; }
-.apex-group-card { overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 20px; background: hsl(var(--card)); }
-.apex-group-footer { margin: 8px 4px 0; color: hsl(var(--muted-foreground)); font-size: 11.5px; line-height: 1.5; }
-.apex-row { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 12px; padding: 10px 16px; text-align: left; -webkit-tap-highlight-color: transparent; }
-.apex-row + .apex-row, .apex-row + .apex-row-block, .apex-row-block + .apex-row, .apex-row-block + .apex-row-block { border-top: 1px solid hsl(var(--border) / 0.7); }
-.apex-row-block { padding: 14px 16px; }
-button.apex-row:active { background: hsl(var(--foreground) / 0.03); }
-.apex-row-label { min-width: 0; flex: 1 1 auto; font-size: 14px; font-weight: 600; }
-.apex-row-hint { display: block; margin-top: 2px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 500; line-height: 1.4; }
-.apex-row-input { width: 7rem; min-width: 0; flex: 0 1 auto; border: 0; outline: 0; background: transparent; color: hsl(var(--foreground)); font-size: 14px; font-weight: 600; text-align: right; }
-.apex-row-input::placeholder { color: hsl(var(--muted-foreground)); }
-.apex-row.is-danger { color: hsl(var(--destructive)); }
-.apex-segment { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 2px; border-radius: 10px; background: hsl(var(--secondary)); }
-.apex-segment button { min-width: 44px; height: 30px; padding: 0 11px; border-radius: 8px; color: hsl(var(--muted-foreground)); font-size: 12.5px; font-weight: 600; }
-.apex-segment button[aria-pressed="true"] { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 1px 2px hsl(0 0% 0% / 0.25); }
-html.theme-light .apex-segment button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 2px hsl(60 3% 10% / 0.12); }
-.apex-switch { display: flex; width: 44px; height: 26px; flex: 0 0 auto; align-items: center; padding: 3px; border-radius: 999px; background: hsl(var(--secondary)); transition: background 150ms ease; }
-.apex-switch span { width: 20px; height: 20px; border-radius: 50%; background: hsl(var(--muted-foreground)); transition: transform 150ms ease, background 150ms ease; }
-.apex-switch.is-on { background: var(--brand); }
-.apex-switch.is-on span { transform: translateX(18px); background: var(--brand-fg); }
-.apex-chip { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 0 12px; border: 1px solid hsl(var(--border)); border-radius: 999px; color: hsl(var(--muted-foreground)); font-size: 12.5px; font-weight: 500; transition: border-color 150ms ease, color 150ms ease; }
-.apex-chip[aria-pressed="true"] { border-color: hsl(var(--foreground) / 0.55); color: hsl(var(--foreground)); font-weight: 600; }
+.cf-group { margin-bottom: 28px; }
+.cf-group-label { margin: 0 4px 8px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 600; }
+.cf-group-card { overflow: hidden; border: 1px solid hsl(var(--border)); border-radius: 20px; background: hsl(var(--card)); }
+.cf-group-footer { margin: 8px 4px 0; color: hsl(var(--muted-foreground)); font-size: 11.5px; line-height: 1.5; }
+.cf-row { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 12px; padding: 10px 16px; text-align: left; -webkit-tap-highlight-color: transparent; }
+.cf-row + .cf-row, .cf-row + .cf-row-block, .cf-row-block + .cf-row, .cf-row-block + .cf-row-block { border-top: 1px solid hsl(var(--border) / 0.7); }
+.cf-row-block { padding: 14px 16px; }
+button.cf-row:active { background: hsl(var(--foreground) / 0.03); }
+.cf-row-label { min-width: 0; flex: 1 1 auto; font-size: 14px; font-weight: 600; }
+.cf-row-hint { display: block; margin-top: 2px; color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 500; line-height: 1.4; }
+.cf-row-input { width: 7rem; min-width: 0; flex: 0 1 auto; border: 0; outline: 0; background: transparent; color: hsl(var(--foreground)); font-size: 14px; font-weight: 600; text-align: right; }
+.cf-row-input::placeholder { color: hsl(var(--muted-foreground)); }
+.cf-row.is-danger { color: hsl(var(--destructive)); }
+.cf-segment { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 2px; border-radius: 10px; background: hsl(var(--secondary)); }
+.cf-segment button { min-width: 44px; height: 30px; padding: 0 11px; border-radius: 8px; color: hsl(var(--muted-foreground)); font-size: 12.5px; font-weight: 600; }
+.cf-segment button[aria-pressed="true"] { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 1px 2px hsl(0 0% 0% / 0.25); }
+html.theme-light .cf-segment button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 2px hsl(60 3% 10% / 0.12); }
+.cf-switch { display: flex; width: 44px; height: 26px; flex: 0 0 auto; align-items: center; padding: 3px; border-radius: 999px; background: hsl(var(--secondary)); transition: background 150ms ease; }
+.cf-switch span { width: 20px; height: 20px; border-radius: 50%; background: hsl(var(--muted-foreground)); transition: transform 150ms ease, background 150ms ease; }
+.cf-switch.is-on { background: var(--brand); }
+.cf-switch.is-on span { transform: translateX(18px); background: var(--brand-fg); }
+.cf-chip { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; padding: 0 12px; border: 1px solid hsl(var(--border)); border-radius: 999px; color: hsl(var(--muted-foreground)); font-size: 12.5px; font-weight: 500; transition: border-color 150ms ease, color 150ms ease; }
+.cf-chip[aria-pressed="true"] { border-color: hsl(var(--foreground) / 0.55); color: hsl(var(--foreground)); font-weight: 600; }
 
 /* Console touch sizing. */
 .console-icon-button { width: 44px; height: 44px; }
@@ -1499,11 +1504,11 @@ html.theme-light .apex-segment button[aria-pressed="true"] { background: #fff; b
 }
 .animate-drawer { animation: drawer-reveal 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 
-.apex-press {
+.cf-press {
   transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, background-color 180ms ease, border-color 180ms ease;
   -webkit-tap-highlight-color: transparent;
 }
-.apex-press:active { transform: scale(0.965); }
+.cf-press:active { transform: scale(0.965); }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-stagger > *,
@@ -1514,7 +1519,7 @@ html.theme-light .apex-segment button[aria-pressed="true"] { background: #fff; b
     animation: none !important;
   }
   .surface,
-  .apex-press {
+  .cf-press {
     transition: none !important;
   }
 }
@@ -1548,7 +1553,7 @@ html.theme-light {
 }
 
 /* ── Calm Isometric Hold Breathing ────────────────────────────────────────── */
-@keyframes apex-pose-breathe {
+@keyframes cf-pose-breathe {
   0%, 100% {
     transform: scale(1, 1);
   }
@@ -1556,15 +1561,15 @@ html.theme-light {
     transform: scale(1.005, 1.013);
   }
 }
-.apex-pose-breathe {
+.cf-pose-breathe {
   animation: none;
 }
-html[data-reduce-motion='true'] .apex-pose-breathe {
+html[data-reduce-motion='true'] .cf-pose-breathe {
   animation: none !important;
   transform: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .apex-pose-breathe {
+  .cf-pose-breathe {
     animation: none !important;
     transform: none !important;
   }

@@ -57,7 +57,7 @@ assert.doesNotMatch(tailwindConfig, /module\.exports|require\(/,
 const vercel = JSON.parse(await read('vercel.json'));
 assert.ok(vercel.rewrites?.some((rule) => rule.destination === '/index.html'),
   'Vercel must serve index.html for client-side routes.');
-for (const asset of ['public/sw.js', 'public/manifest.webmanifest', 'public/apex-mark.svg']) {
+for (const asset of ['public/sw.js', 'public/manifest.webmanifest', 'public/califorge-mark.svg']) {
   assert.equal(await exists(asset), true, `${asset} is required for the standalone PWA.`);
 }
 
@@ -65,7 +65,7 @@ for (const asset of ['public/sw.js', 'public/manifest.webmanifest', 'public/apex
 const packageJson = JSON.parse(await read('package.json'));
 assert.equal(packageJson.engines?.node, '>=22.12.0 <23', 'Pin builds to supported Node 22 versions.');
 
-console.log(`APEX build preflight passed (${sourceFiles.length} source files; all local imports resolved).`);
+console.log(`Califorge build preflight passed (${sourceFiles.length} source files; all local imports resolved).`);
 
 async function walk(directory, files) {
   for (const entry of await fs.readdir(directory, { withFileTypes: true })) {

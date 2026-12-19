@@ -128,11 +128,11 @@ export default function MuscleBodyMap({
   const canSelectZone = typeof onSelectZone === 'function';
   const interactive = canSelectMuscle || canSelectZone;
 
-  const bodyGradId = `apex-bm-body-${uid}`;
-  const sheenGradId = `apex-bm-sheen-${uid}`;
-  const shadowGradId = `apex-bm-shd-${uid}`;
-  const frontClipId = `apex-bm-front-${uid}`;
-  const backClipId = `apex-bm-back-${uid}`;
+  const bodyGradId = `cf-bm-body-${uid}`;
+  const sheenGradId = `cf-bm-sheen-${uid}`;
+  const shadowGradId = `cf-bm-shd-${uid}`;
+  const frontClipId = `cf-bm-front-${uid}`;
+  const backClipId = `cf-bm-back-${uid}`;
 
   const getMuscleHeat = (muscleId) => {
     if (muscles && muscles[muscleId]) {

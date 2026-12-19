@@ -8,13 +8,17 @@ function parseBackupJson(raw) {
   if (!text) return { backup: null, error: null };
   try {
     const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sessions) || !Array.isArray(parsed.customWorkouts)) {
-      return { backup: null, error: 'Not a valid Califorge backup (missing sessions or routines).' };
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.sessions)) {
+      return { backup: null, error: 'Not a valid Califorge backup (missing workout sessions).' };
+    }
+    if (parsed.customWorkouts != null && !Array.isArray(parsed.customWorkouts)) {
+      return { backup: null, error: 'Backup routine list is malformed.' };
     }
     if (parsed.bodyweightEntries != null && !Array.isArray(parsed.bodyweightEntries)) {
       return { backup: null, error: 'Backup weigh-in list is malformed.' };
     }
-    return { backup: parsed, error: null };
+    // Older backups may not include routines or weigh-ins; treat them as empty.
+    return { backup: { ...parsed, customWorkouts: parsed.customWorkouts || [], bodyweightEntries: parsed.bodyweightEntries || [] }, error: null };
   } catch {
     return { backup: null, error: 'Could not parse JSON. Check that the entire backup was copied.' };
   }
@@ -49,6 +53,13 @@ export default function BackupSheet({
   const [fileError, setFileError] = useState('');
   const [restoreMode, setRestoreMode] = useState('merge');
   const [copied, setCopied] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const copiedTimerRef = useRef(null);
+  const errorId = useId();
+
+  useEffect(() => () => window.clearTimeout(copiedTimerRef.current), []);
+  // Any change to the backup or mode re-arms the destructive confirmation.
+  useEffect(() => { setConfirmReplace(false); }, [restoreMode, pastedText, fileBackup]);
 
   const open = mode === 'export' || mode === 'restore';
   useDialogFocusTrap(open, dialogRef);
@@ -109,7 +120,8 @@ export default function BackupSheet({
     const ok = await onCopyJson?.();
     if (ok) {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -145,7 +157,7 @@ export default function BackupSheet({
             disabled={busy}
             onClick={() => onClose?.()}
             aria-label="Close"
-            className="apex-press flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground disabled:opacity-45"
+            className="cf-press flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:text-foreground disabled:opacity-45"
           >
             <X size={16} />
           </button>
@@ -168,7 +180,7 @@ export default function BackupSheet({
                 type="button"
                 disabled={busy}
                 onClick={onDownloadFile}
-                className="apex-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-fg)] disabled:opacity-45"
+                className="cf-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-bold text-[var(--brand-fg)] disabled:opacity-45"
               >
                 <Download size={16} aria-hidden="true" />
                 {busy ? 'Preparing backup…' : 'Download JSON file'}
@@ -177,7 +189,7 @@ export default function BackupSheet({
                 type="button"
                 disabled={busy}
                 onClick={handleCopy}
-                className="apex-press flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-45"
+                className="cf-press flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-45"
               >
                 {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
                 {copied ? 'Copied backup JSON' : 'Copy backup JSON'}
@@ -199,18 +211,20 @@ export default function BackupSheet({
                 type="button"
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
-                className="apex-press flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-45"
+                className="cf-press flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/50 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-45"
               >
                 <FileUp size={16} aria-hidden="true" />
                 {loadedFileName ? `Loaded: ${loadedFileName}` : 'Choose JSON backup file'}
               </button>
 
               <div>
-                <label htmlFor="apex-backup-paste" className="mb-1.5 block text-[11px] font-semibold text-muted-foreground">
+                <label htmlFor="cf-backup-paste" className="mb-1.5 block text-xs font-semibold text-muted-foreground">
                   Or paste backup JSON
                 </label>
                 <textarea
-                  id="apex-backup-paste"
+                  id="cf-backup-paste"
+                  aria-invalid={Boolean(activeError)}
+                  aria-describedby={activeError ? errorId : undefined}
                   rows={4}
                   value={pastedText}
                   onChange={(e) => {
@@ -226,7 +240,7 @@ export default function BackupSheet({
             </div>
 
             {activeError && (
-              <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+              <p id={errorId} role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
                 {activeError}
               </p>
             )}
@@ -246,13 +260,26 @@ export default function BackupSheet({
                 </div>
 
                 {/* Merge vs Replace mode */}
-                <div className="space-y-1.5" role="radiogroup" aria-label="Restore mode">
+                <div
+                  className="space-y-1.5"
+                  role="radiogroup"
+                  aria-label="Restore mode"
+                  onKeyDown={(event) => {
+                    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = restoreMode === 'merge' ? 'replace' : 'merge';
+                    setRestoreMode(next);
+                    event.currentTarget.querySelector(`[data-mode="${next}"]`)?.focus();
+                  }}
+                >
                   <button
                     type="button"
                     role="radio"
+                    data-mode="merge"
+                    tabIndex={restoreMode === 'merge' ? 0 : -1}
                     aria-checked={restoreMode === 'merge'}
                     onClick={() => setRestoreMode('merge')}
-                    className={`apex-press flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                    className={`cf-press flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
                       restoreMode === 'merge'
                         ? 'border-[var(--brand)] bg-card'
                         : 'border-border bg-card/50 hover:bg-card'
@@ -270,9 +297,11 @@ export default function BackupSheet({
                   <button
                     type="button"
                     role="radio"
+                    data-mode="replace"
+                    tabIndex={restoreMode === 'replace' ? 0 : -1}
                     aria-checked={restoreMode === 'replace'}
                     onClick={() => setRestoreMode('replace')}
-                    className={`apex-press flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                    className={`cf-press flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
                       restoreMode === 'replace'
                         ? 'border-destructive bg-card'
                         : 'border-border bg-card/50 hover:bg-card'
@@ -288,11 +317,26 @@ export default function BackupSheet({
                   </button>
                 </div>
 
+                {restoreMode === 'replace' && confirmReplace && (
+                  <div role="alert" className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-xs leading-snug text-foreground">
+                    <p className="font-bold text-destructive">This can't be undone.</p>
+                    <p className="mt-1 text-muted-foreground">
+                      Your {counts.sessions} {counts.sessions === 1 ? 'session' : 'sessions'}, {counts.customWorkouts} {counts.customWorkouts === 1 ? 'routine' : 'routines'} and {counts.bodyweightEntries ?? 0} weigh-ins on this device will be deleted and replaced. A workout in progress is kept.
+                    </p>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => onRestoreBackup?.(activeBackup, restoreMode)}
-                  className={`apex-press flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-45 ${
+                  onClick={() => {
+                    if (restoreMode === 'replace' && !confirmReplace) {
+                      setConfirmReplace(true);
+                      return;
+                    }
+                    onRestoreBackup?.(activeBackup, restoreMode);
+                  }}
+                  className={`cf-press flex h-12 w-full items-center justify-center rounded-xl px-4 text-sm font-bold transition-opacity hover:opacity-90 disabled:opacity-45 ${
                     restoreMode === 'replace'
                       ? 'bg-destructive text-destructive-foreground'
                       : 'bg-[var(--brand)] text-[var(--brand-fg)]'
@@ -302,7 +346,9 @@ export default function BackupSheet({
                     ? 'Restoring…'
                     : restoreMode === 'merge'
                       ? 'Merge backup'
-                      : 'Replace all local data'}
+                      : confirmReplace
+                        ? 'Yes, delete and replace my data'
+                        : 'Replace all local data'}
                 </button>
               </div>
             )}

@@ -1,7 +1,9 @@
-// Independent local data store for APEX.
+// Independent local data store for Califorge.
 // Workout history and saved routines live in IndexedDB; localStorage is a
 // compatibility fallback for browsers where IndexedDB is unavailable.
 
+// Legacy storage identifiers from before the Califorge rename. They are never
+// shown to users; keeping them preserves existing on-device training history.
 const DB_NAME = 'apex-personal-training';
 const DB_VERSION = 2;
 const STORES = Object.freeze({ sessions: 'sessions', customWorkouts: 'customWorkouts', bodyweightEntries: 'bodyweightEntries' });
@@ -220,6 +222,7 @@ export async function createBodyweightEntry(data) {
   if (!Number.isFinite(weightKg) || weightKg <= 0) throw new Error('Enter a valid bodyweight.');
   const date = data.date || new Date().toISOString();
   const localDate = new Date(date);
+  if (Number.isNaN(localDate.getTime())) throw new Error('Enter a valid date for this weigh-in.');
   const dayKey = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(2, '0')}-${String(localDate.getDate()).padStart(2, '0')}`;
   return putRecord(STORES.bodyweightEntries, {
     ...data,
@@ -260,13 +263,27 @@ export async function deleteAllCustomWorkouts() {
   return clearStore(STORES.customWorkouts);
 }
 
-function validateBackupPayload({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
+const isValidOptionalDate = (value) => value == null || value === '' || !Number.isNaN(new Date(value).getTime());
+
+function validateBackupPayload({ sessions, customWorkouts, bodyweightEntries } = {}) {
+  // Older or partial backups may omit (or null out) a collection; treat that as empty.
+  sessions = sessions ?? [];
+  customWorkouts = customWorkouts ?? [];
+  bodyweightEntries = bodyweightEntries ?? [];
   if (!Array.isArray(sessions) || !Array.isArray(customWorkouts)) {
     throw new Error('Backup file has an invalid data structure.');
   }
   // Validate before changing any store so malformed files cannot partially mutate data.
-  if (sessions.some((row) => !row || typeof row !== 'object' || !Array.isArray(row.exercises))) {
+  const isValidSession = (row) => row && typeof row === 'object'
+    && Array.isArray(row.exercises)
+    && row.exercises.every((ex) => ex && typeof ex === 'object' && (ex.sets == null || Array.isArray(ex.sets)))
+    && isValidOptionalDate(row.date)
+    && (row.id == null || typeof row.id === 'string' || typeof row.id === 'number');
+  if (!sessions.every(isValidSession)) {
     throw new Error('Backup contains an invalid workout session.');
+  }
+  if (bodyweightEntries.some((row) => row && !isValidOptionalDate(row.date))) {
+    throw new Error('Backup contains a weigh-in with an invalid date.');
   }
   if (customWorkouts.some((row) => !row || typeof row !== 'object' || !Array.isArray(row.exercises))) {
     throw new Error('Backup contains an invalid custom workout.');
@@ -274,6 +291,7 @@ function validateBackupPayload({ sessions = [], customWorkouts = [], bodyweightE
   if (!Array.isArray(bodyweightEntries) || bodyweightEntries.some((row) => !row || typeof row !== 'object' || !Number.isFinite(Number(row.weightKg)) || Number(row.weightKg) <= 0)) {
     throw new Error('Backup contains an invalid bodyweight entry.');
   }
+  return { sessions, customWorkouts, bodyweightEntries };
 }
 
 const completedSetCount = (session) =>
@@ -283,7 +301,8 @@ const completedSetCount = (session) =>
   );
 
 const sessionSignature = (session) => {
-  const iso = session?.date ? new Date(session.date).toISOString().slice(0, 16) : '';
+  const time = session?.date ? new Date(session.date).getTime() : NaN;
+  const iso = Number.isFinite(time) ? new Date(time).toISOString().slice(0, 16) : '';
   const name = String(session?.workoutId || session?.workoutName || '').trim().toLowerCase();
   return `${iso}|${name}`;
 };
@@ -295,13 +314,19 @@ const bodyweightDayKey = (entry) => {
   return `weight_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export async function replaceAllTrainingData({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
-  validateBackupPayload({ sessions, customWorkouts, bodyweightEntries });
+export async function replaceAllTrainingData(payload = {}) {
+  const { sessions, customWorkouts, bodyweightEntries } = validateBackupPayload(payload);
   await replaceAllStores({ sessions, customWorkouts, bodyweightEntries });
 }
 
-export async function mergeTrainingData({ sessions = [], customWorkouts = [], bodyweightEntries = [] } = {}) {
-  validateBackupPayload({ sessions, customWorkouts, bodyweightEntries });
+// Deletes every training record in one transaction, so a failure can't leave
+// history half-deleted.
+export async function clearAllTrainingData() {
+  await replaceAllStores({ sessions: [], customWorkouts: [], bodyweightEntries: [] });
+}
+
+export async function mergeTrainingData(payload = {}) {
+  const { sessions, customWorkouts, bodyweightEntries } = validateBackupPayload(payload);
   const [existingSessions, existingWorkouts, existingWeighIns] = await Promise.all([
     readAll(STORES.sessions),
     readAll(STORES.customWorkouts),
@@ -395,10 +420,6 @@ export async function mergeTrainingData({ sessions = [], customWorkouts = [], bo
     totalWorkouts: mergedWorkouts.length,
     totalWeighIns: mergedWeighIns.length,
   };
-}
-
-export async function clearAllTrainingData() {
-  await Promise.all([deleteAllSessions(), deleteAllCustomWorkouts(), deleteAllBodyweightEntries()]);
 }
 
 export const LOCAL_DATA_INFO = Object.freeze({

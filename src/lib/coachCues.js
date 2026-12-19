@@ -1,4 +1,4 @@
-// Structured coaching cues for every exercise in APEX.
+// Structured coaching cues for every exercise in Califorge.
 // Powers the unified Coach & Form sheet and Exercise Detail with clear,
 // step-by-step "How to do it" instructions, common faults to avoid,
 // breathing/tempo guidance, and CNS demand tier.

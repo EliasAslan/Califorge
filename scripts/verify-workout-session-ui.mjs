@@ -53,7 +53,7 @@ assert.deepEqual(storage.loadWarmupProgress('push_a'), [], 'Finishing a workout 
 
 // 2. Pure training-logic validation checks
 const sourceRoot = path.resolve('src/lib');
-const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'apex-training-ui-test-'));
+const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-training-ui-test-'));
 try {
   const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'trainingLogic.js'];
   for (const file of modules) {

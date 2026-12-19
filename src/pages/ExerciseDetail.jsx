@@ -50,7 +50,7 @@ export default function ExerciseDetail() {
   const ex = getExercise(id);
   if (!ex) {
     return (
-      <div className="apex-page px-5 pt-10">
+      <div className="cf-page px-5 pt-10">
         <button type="button" onClick={goBack} className="text-sm font-semibold text-muted-foreground hover:text-foreground">← Back</button>
         <p className="mt-6 text-muted-foreground">Exercise not found.</p>
       </div>
@@ -76,11 +76,11 @@ export default function ExerciseDetail() {
   const coachRec = getRepRecommendation(ex.id, sessions);
 
   return (
-    <div className="apex-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
+    <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
       <button
         type="button"
         onClick={goBack}
-        className="apex-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="cf-press mb-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ChevronLeft size={18} /> Back
       </button>
@@ -94,7 +94,7 @@ export default function ExerciseDetail() {
           <h1 className="mt-0.5 text-xl font-semibold leading-tight tracking-[-0.02em]">{ex.name}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{ex.variation}</p>
           {hasPoseMotion(ex.visualId) && (
-            <div className="apex-segment mt-2.5" role="group" aria-label="Movement phase">
+            <div className="cf-segment mt-2.5" role="group" aria-label="Movement phase">
               {[
                 { id: 'auto', label: 'Play' },
                 { id: 'start', label: 'Start' },
@@ -124,7 +124,7 @@ export default function ExerciseDetail() {
                 key={sib.id}
                 to={`${routePrefix}/${sib.id}`}
                 replace
-                className={`apex-press inline-flex min-h-[38px] shrink-0 items-center rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                className={`cf-press inline-flex min-h-[38px] shrink-0 items-center rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[var(--brand)] text-[var(--brand-fg)]'
                     : 'surface-subtle text-muted-foreground hover:text-foreground'
@@ -265,7 +265,7 @@ export default function ExerciseDetail() {
                 key={alt.id}
                 to={`${routePrefix}/${alt.id}`}
                 replace
-                className="surface-subtle apex-press flex min-h-[48px] items-center justify-between gap-3 rounded-xl px-3 py-2 transition-colors hover:border-foreground/20"
+                className="surface-subtle cf-press flex min-h-[48px] items-center justify-between gap-3 rounded-xl px-3 py-2 transition-colors hover:border-foreground/20"
               >
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-foreground">{alt.name}</p>
@@ -292,7 +292,7 @@ export default function ExerciseDetail() {
               <Link
                 key={s.id}
                 to={`/history/${s.id}`}
-                className="surface-subtle apex-press block rounded-2xl p-3.5 transition-colors hover:border-foreground/20"
+                className="surface-subtle cf-press block rounded-2xl p-3.5 transition-colors hover:border-foreground/20"
               >
                 <div className="flex items-center gap-3">
                   <p className="w-16 shrink-0 text-xs text-muted-foreground">{formatDate(s.date)}</p>
@@ -353,7 +353,7 @@ function EnjoymentRating({ exId }) {
             onClick={() => tap(n)}
             aria-label={`Rate enjoyment ${n} out of 5`}
             aria-pressed={n === val}
-            className="apex-press flex h-11 w-11 items-center justify-center rounded-xl"
+            className="cf-press flex h-11 w-11 items-center justify-center rounded-xl"
           >
             <Heart
               size={20}

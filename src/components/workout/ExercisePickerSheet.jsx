@@ -40,7 +40,7 @@ function PickerRow({ exercise, badge, disabled, selected, swap, onPick }) {
         </span>
       </span>
       {badge ? (
-        <span className="shrink-0 text-[10px] font-semibold text-[var(--console-steel)]">{badge}</span>
+        <span className="shrink-0 text-xs font-semibold text-[var(--console-steel)]">{badge}</span>
       ) : (
         <span className={`console-picker-add ${selected ? 'is-selected' : ''}`} aria-hidden="true">
           {selected ? <Check size={13} strokeWidth={2.6} /> : swap ? <ArrowLeftRight size={12} /> : <Plus size={13} />}

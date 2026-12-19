@@ -7,7 +7,8 @@ import {
   collectExerciseSetTags, getBalanceInsights, buildFinisherExerciseEntry,
   formatLoad, getWeightUnit,
 } from '@/lib/trainingLogic';
-import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings } from '@/lib/storage';
+import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings, getSessionElapsedMs } from '@/lib/storage';
+import { toast } from '@/components/ui/use-toast';
 import { useSessions, useCreateSession, useBodyweightEntries, useCreateBodyweightEntry } from '@/hooks/useTrainingData';
 import useConsoleChrome from '@/hooks/useConsoleChrome';
 import ExerciseVisual from '@/components/ExerciseVisual';
@@ -122,10 +123,14 @@ export default function WorkoutSummary() {
     (total, exercise) => total + (exercise.sets || []).filter((set) => set.completed && !set.skipped).length,
     0,
   );
+  // Wall-clock fallback would count paused/away time; use the shared clock instead.
   const activeMs =
     session.activeMs != null
       ? session.activeMs
-      : (session.finishedAt || Date.now()) - (session.startedAt || Date.now());
+      : getSessionElapsedMs(session, session.finishedAt || Date.now());
+  // A workout belongs to the day it was trained, not the day Save was pressed.
+  const trainedAt = session.startedAt || session.finishedAt || Date.now();
+  const trainedDayLabel = new Date(trainedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   const latestWeight = bodyweightEntries[bodyweightEntries.length - 1];
   const fallbackWeight = Number(settings.bodyweight) || (weightUnit === 'lb' ? 154 : 70);
   const currentWeight = latestWeight
@@ -133,32 +138,40 @@ export default function WorkoutSummary() {
     : fallbackWeight;
   const saveBodyweight = async (value) => {
     const weightKg = weightUnit === 'lb' ? value / 2.2046226218 : value;
-    await createBodyweightEntry({ weightKg, date: new Date().toISOString(), source: 'workout' });
-    saveSettings({ ...loadSettings(), bodyweight: Number(value.toFixed(1)) });
-    setWeightLogged(true);
+    try {
+      await createBodyweightEntry({ weightKg, date: new Date().toISOString(), source: 'workout' });
+      saveSettings({ ...loadSettings(), bodyweight: Number(value.toFixed(1)) });
+      setWeightLogged(true);
+    } catch (error) {
+      toast({ title: 'Weight not saved', description: error?.message || 'Please try again.', variant: 'destructive' });
+    }
   };
 
-  const returnToWorkoutToAdd = () => {
+  // Reopen this finished session in the workout console, optionally adding a new exercise.
+  const reopenSession = (extraEntry = null) => {
+    const now = Date.now();
     const next = structuredClone(session);
     next.finishedAt = null;
     next.paused = false;
-    next.resumeAt = Date.now();
-    next.lastActivityAt = Date.now();
+    next.resumeAt = now;
+    next.lastActivityAt = now;
     next.phase = 'work';
     next.restEndsAt = null;
     next.pausedRestSec = null;
     next.pendingNext = null;
+    if (extraEntry) next.exercises.push(extraEntry);
     if (next.exercises.length) {
       const lastIndex = next.exercises.length - 1;
-      next.cursor = {
-        exerciseIndex: lastIndex,
-        setIndex: Math.max(0, next.exercises[lastIndex].sets.length - 1),
-      };
-      next.exercises[lastIndex].timingStartedAt = null;
+      next.cursor = extraEntry
+        ? { exerciseIndex: lastIndex, setIndex: 0 }
+        : { exerciseIndex: lastIndex, setIndex: Math.max(0, next.exercises[lastIndex].sets.length - 1) };
+      next.exercises[lastIndex].timingStartedAt = extraEntry ? now : null;
     }
     saveActiveSession(next);
     withViewTransition(() => navigate('/workout'), 'console-out');
   };
+
+  const returnToWorkoutToAdd = () => reopenSession();
 
   const alreadyCompletedFinisher = exercises.some(
     (entry) => entry.isFinisher && (entry.sets || []).some((s) => s.completed && !s.skipped),
@@ -171,21 +184,7 @@ export default function WorkoutSummary() {
     if (!finisherSuggestion?.exercise) return;
     const entry = buildFinisherExerciseEntry(finisherSuggestion.exercise);
     if (!entry) return;
-    const next = structuredClone(session);
-    next.finishedAt = null;
-    next.paused = false;
-    next.resumeAt = Date.now();
-    next.lastActivityAt = Date.now();
-    next.phase = 'work';
-    next.restEndsAt = null;
-    next.pausedRestSec = null;
-    next.pendingNext = null;
-    next.exercises.push(entry);
-    const finisherIdx = next.exercises.length - 1;
-    next.cursor = { exerciseIndex: finisherIdx, setIndex: 0 };
-    next.exercises[finisherIdx].timingStartedAt = Date.now();
-    saveActiveSession(next);
-    withViewTransition(() => navigate('/workout'), 'console-out');
+    reopenSession(entry);
   };
 
   const athleteLine = describeAthlete(debrief.athlete);
@@ -201,7 +200,7 @@ export default function WorkoutSummary() {
     setErr('');
     const payload = {
       id: session.id || undefined,
-      date: new Date().toISOString(),
+      date: new Date(trainedAt).toISOString(),
       workoutId: session.workoutId,
       workoutName: session.workoutName,
       workoutCategory: session.workoutCategory,
@@ -229,7 +228,10 @@ export default function WorkoutSummary() {
       if (session.week === 8 && getPhaseCompletion(allSessions, 8, programId)?.complete) {
         withViewTransition(() => navigate('/phase-complete'), 'console-out');
       } else {
-        maybeAdvanceWeek(allSessions, programId);
+        const progress = maybeAdvanceWeek(allSessions, programId);
+        if (progress?.advanced) {
+          toast({ title: `Week ${progress.week} unlocked`, description: `You completed all ${progress.requiredWorkouts} workouts for week ${progress.week - 1}. Nice work.` });
+        }
         withViewTransition(() => navigate('/'), 'console-out');
       }
     } catch (error) {
@@ -266,7 +268,7 @@ export default function WorkoutSummary() {
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-[var(--console-steel)]">Bodyweight</p>
-                <p className="mt-0.5 text-[10px] text-[var(--console-steel)]">{weightLogged ? 'Logged for today' : 'Optional · helps track changes over time'}</p>
+                <p className="mt-0.5 text-xs text-[var(--console-steel)]">{weightLogged ? 'Logged for today' : 'Optional · helps track changes over time'}</p>
               </div>
               <button type="button" onClick={() => setWeightSheetOpen(true)} className="shrink-0 rounded-lg border border-[var(--console-line)] px-3 py-2 text-[11px] font-semibold text-[var(--console-chalk)]">
                 {weightLogged ? 'Update' : '+ Log weight'}
@@ -337,7 +339,7 @@ export default function WorkoutSummary() {
                       </h2>
                       {progression.status === 'earned' && (
                         <span
-                          className="shrink-0 text-[10px] font-semibold"
+                          className="shrink-0 text-xs font-semibold"
                           style={{ color: accent }}
                         >
                           Progress earned
@@ -440,6 +442,9 @@ export default function WorkoutSummary() {
           )}
 
           <div className="mt-8">
+            <p className="mb-2.5 text-center text-[12px] text-[var(--console-steel)]">
+              Saves to {trainedDayLabel}
+            </p>
             <button
               type="button"
               onClick={handleSave}
