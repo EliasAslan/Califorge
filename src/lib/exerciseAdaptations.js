@@ -481,6 +481,7 @@ const EQUIPMENT_REQUIREMENTS = {
   pl_adv_tuck: { any: ['Parallettes'] },
   pl_straddle: { any: ['Parallettes'] },
   pl_full: { any: ['Parallettes'] },
+  hspu_pike: { any: ['Bench / stable chair', 'Step / box'] },
   hspu_wall_back: { all: ['Wall'] },
   hspu_wall_chest: { any: ['Wall', 'Parallettes'] },
   deficit_pushup: { any: ['Parallettes'] },
@@ -498,6 +499,8 @@ const EQUIPMENT_REQUIREMENTS = {
   explosive_pullup: { all: ['Pull-up bar'] },
   weighted_pullup: { all: ['Pull-up bar'], any: ['Weight belt', 'Backpack'] },
   bodyweight_pullup: { all: ['Pull-up bar'] },
+  door_pullup: { all: ['Door / doorframe'] },
+  door_row: { all: ['Door / doorframe', 'Towel'] },
   towel_pullup: { all: ['Pull-up bar'] },
   scap_pullup: { all: ['Pull-up bar'] },
   skin_the_cat: { any: ['Rings', 'Pull-up bar'] },
@@ -521,6 +524,7 @@ const EQUIPMENT_REQUIREMENTS = {
   hanging_knee_raise: { all: ['Pull-up bar'] },
   hanging_leg_raise: { all: ['Pull-up bar'] },
   wall_slide: { all: ['Wall'] },
+  shoulder_dislocates: { any: ['Resistance bands', 'Towel'] },
 };
 
 const EQUIPMENT_ALIASES = {

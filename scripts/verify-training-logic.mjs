@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 // relative imports explicit. This avoids needing a browser or remote account.
 const sourceRoot = path.resolve('src/lib');
 const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'cf-training-test-'));
-const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'exerciseSearch.js', 'trainingLogic.js', 'routines.js'];
+const modules = ['storage.js', 'appearance.js', 'exerciseAdaptations.js', 'programData.js', 'coachCues.js', 'exerciseSearch.js', 'trainingLogic.js', 'routines.js', 'skills.js'];
 try {
   for (const file of modules) {
     let source = await fs.readFile(path.join(sourceRoot, file), 'utf8');
@@ -38,6 +38,7 @@ try {
   const adaptations = await import(pathToFileURL(path.join(tempRoot, 'exerciseAdaptations.mjs')));
   const search = await import(pathToFileURL(path.join(tempRoot, 'exerciseSearch.mjs')));
   const coachCues = await import(pathToFileURL(path.join(tempRoot, 'coachCues.mjs')));
+  const skills = await import(pathToFileURL(path.join(tempRoot, 'skills.mjs')));
   const completedSession = (workoutId, week = 1, date = '2026-10-01T12:00:00.000Z') => ({
     workoutId,
     workoutName: programs.getWorkout(workoutId)?.name || workoutId,
@@ -742,6 +743,121 @@ try {
     ringDipAlts.sameDifficulty.some((item) => item.exercise.id === 'archer_pushup'),
     'Ring Dips must surface Archer Push-Ups as a same-difficulty floor alternative',
   );
+
+  // ── Milestone 1: Catalog integrity & alias normalization regressions ──
+  assert.equal(adaptations.isExerciseEquipmentAvailable('hspu_pike', ['Floor']), false, 'hspu_pike requires bench or step');
+  assert.equal(adaptations.isExerciseEquipmentAvailable('hspu_pike', ['Bench / stable chair']), true);
+  assert.equal(adaptations.isExerciseEquipmentAvailable('hspu_pike', ['Step / box']), true);
+  assert.equal(adaptations.isExerciseEquipmentAvailable('door_pullup', ['Floor']), false, 'door_pullup requires door/doorframe');
+  assert.equal(adaptations.isExerciseEquipmentAvailable('door_pullup', ['Door / doorframe']), true);
+  assert.equal(adaptations.isExerciseEquipmentAvailable('door_row', ['Door / doorframe']), false, 'door_row requires door and towel');
+  assert.equal(adaptations.isExerciseEquipmentAvailable('door_row', ['Door / doorframe', 'Towel']), true);
+  assert.equal(adaptations.isExerciseEquipmentAvailable('shoulder_dislocates', ['Floor']), false, 'shoulder_dislocates requires band or towel');
+  assert.equal(adaptations.isExerciseEquipmentAvailable('shoulder_dislocates', ['Towel']), true);
+  assert.deepEqual(programs.getExercise('pl_tuck')?.equipment, ['Parallettes'], 'pl_tuck metadata must match EQUIPMENT_REQUIREMENTS');
+
+  const lowerTrapLoad = logic.getMuscleZoneLoad([{
+    date: recent(1),
+    exercises: [{ exerciseId: 'scap_pullup', sets: [{ completed: true, skipped: false, actualReps: 10 }] }],
+  }]);
+  assert.ok((lowerTrapLoad.muscles?.upper_back?.effectiveSets ?? 0) > 0, '"Lower traps" tag must credit upper_back');
+
+  // Verify user program registry resolves custom programs without overwriting built-ins
+  programs.registerUserPrograms([{
+    id: 'prog_test_custom',
+    name: 'Test Custom',
+    blurb: 'Custom',
+    durationWeeks: 6,
+    schedule: [{ day: 'Monday', short: 'MON', workoutId: 'custom_w1' }],
+    weeks: [{ week: 1, phase: 'accumulation', note: 'W1' }],
+    workouts: { custom_w1: { id: 'custom_w1', name: 'Custom Push', category: 'push', exercises: ['pushup'] } },
+  }]);
+  assert.equal(programs.getProgramById('prog_test_custom')?.name, 'Test Custom');
+  assert.equal(programs.getWorkout('custom_w1')?.name, 'Custom Push');
+  programs.registerUserPrograms([]);
+
+  const upperBackLoad = logic.getMuscleZoneLoad([{
+    date: recent(1),
+    exercises: [{
+      exerciseId: 'door_pullup',
+      sets: [1, 2, 3].map(() => ({ completed: true, skipped: false, actualReps: 6 })),
+    }],
+  }]);
+  const upperBackZone = upperBackLoad.muscles?.upper_back;
+  assert.ok((upperBackZone?.effectiveSets ?? 0) > 0, '"Upper back" tag must credit non-zero effective sets');
+  const ankleLoad = logic.getMuscleZoneLoad([{
+    date: recent(1),
+    exercises: [{
+      exerciseId: 'cossack_squat',
+      sets: [1, 2, 3].map(() => ({ completed: true, skipped: false, actualReps: 8 })),
+    }],
+  }]);
+  assert.ok((ankleLoad.muscles?.calves?.effectiveSets ?? 0) > 0, '"Ankles" tag must credit non-zero calves effective sets');
+
+  const skillAliasSessions = [
+    {
+      id: 'alias_hs',
+      date: recent(1),
+      exercises: [{ exerciseId: 'lc_handstand', sets: [{ completed: true, skipped: false, actualSec: 25 }] }],
+    },
+    {
+      id: 'legacy_fl_tuck',
+      date: recent(2),
+      exercises: [{ exerciseId: 'pa_fl_hold', sets: [{ completed: true, skipped: false, progression: 'Tuck', actualSec: 12 }] }],
+    },
+    {
+      id: 'legacy_pl_alias',
+      date: recent(3),
+      exercises: [{ exerciseId: 'pb_planche', sets: [{ completed: true, skipped: false, progression: 'Advanced Tuck', actualSec: 8 }] }],
+    },
+  ];
+  const skillTracks = skills.getSkillTracksStatus(skillAliasSessions);
+  const hsTrack = skillTracks.find((t) => t.id === 'handstand');
+  const flTrack = skillTracks.find((t) => t.id === 'front_lever');
+  const plTrack = skillTracks.find((t) => t.id === 'planche');
+  const hsFreeIdx = hsTrack.levels.findIndex((l) => l.exerciseId === 'hs_freestanding');
+  const flTuckIdx = flTrack.levels.findIndex((l) => l.exerciseId === 'fl_tuck');
+  const flStraddleIdx = flTrack.levels.findIndex((l) => l.exerciseId === 'fl_straddle');
+  const plTuckIdx = plTrack.levels.findIndex((l) => l.exerciseId === 'pl_tuck');
+  assert.equal(hsTrack.status.details[hsFreeIdx].bestValue, 25, 'skills.js must normalize non-legacy aliases like lc_handstand');
+  assert.equal(flTrack.status.details[flTuckIdx].bestValue, 12, 'skills.js must keep legacy Tuck progression matched');
+  assert.equal(flTrack.status.details[flStraddleIdx].bestValue, 0, 'skills.js must not leak legacy Tuck pa_fl_hold logs into fl_straddle');
+  assert.equal(plTrack.status.details[plTuckIdx].bestValue, 0, 'skills.js must not leak pb_planche Advanced Tuck into pl_tuck');
+
+  // Verify explicit programId forwarding works without throwing or altering skill/hyp weeks.
+  assert.equal(logic.isDeloadWeek(4, 'skill'), true);
+  assert.equal(logic.isDeloadWeek(4, 'hypertrophy'), true);
+  assert.equal(logic.isDeloadWeek(3, 'skill'), false);
+
+  // ── Milestone 2: CatalogProvider boundary checks ──
+  const catalogSrc = (await fs.readFile(path.resolve('src/domain/catalogProvider.js'), 'utf8'))
+    .replaceAll("'../lib/programData'", "'./programData.mjs'")
+    .replaceAll("'../lib/exerciseAdaptations'", "'./exerciseAdaptations.mjs'");
+  await fs.writeFile(path.join(tempRoot, 'catalogProvider.mjs'), catalogSrc);
+  const { createCatalogProvider, defaultCatalogProvider } = await import(pathToFileURL(path.join(tempRoot, 'catalogProvider.mjs')));
+
+  assert.equal(defaultCatalogProvider.resolveAlias('lc_handstand'), 'hs_freestanding');
+  assert.equal(defaultCatalogProvider.getExercise('lc_handstand')?.id, 'hs_freestanding');
+  assert.equal(defaultCatalogProvider.getExercise(''), null);
+  assert.equal(defaultCatalogProvider.listExercises().length, programs.LIBRARY_EXERCISES.length);
+  assert.equal(defaultCatalogProvider.listExercises(null).length, programs.LIBRARY_EXERCISES.length, 'listExercises(null) must not throw');
+  const altsCopy = defaultCatalogProvider.getAlternativeIds('bodyweight_pullup');
+  altsCopy.push('mutated_id');
+  assert.equal(defaultCatalogProvider.getAlternativeIds('bodyweight_pullup').includes('mutated_id'), false, 'getAlternativeIds must return a defensive copy');
+  const floorOnlyPull = defaultCatalogProvider.listExercises({ category: 'pull', equipment: ['Floor'] });
+  assert.ok(floorOnlyPull.every((ex) => ex.category === 'pull' && adaptations.isExerciseEquipmentAvailable(ex.id, ['Floor'])));
+  assert.equal(defaultCatalogProvider.isEquipmentAvailable('door_pullup', ['Floor']), false);
+  assert.equal(defaultCatalogProvider.isEquipmentAvailable('door_pullup', ['Door / doorframe']), true);
+  assert.ok(defaultCatalogProvider.getAlternativeIds('bodyweight_pullup').includes('door_pullup'));
+  assert.ok(defaultCatalogProvider.listExercises({ progressionGroup: 'front_lever' }).length >= 4);
+
+  const mockCatalog = createCatalogProvider({
+    getExercise: (id) => (id === 'custom_ex' ? { id: 'custom_ex', name: 'Custom', category: 'push', type: 'reps' } : null),
+    listExercises: () => [{ id: 'custom_ex', name: 'Custom', category: 'push', type: 'reps' }],
+    resolveAlias: (id) => (id === 'old_custom' ? 'custom_ex' : id),
+  });
+  assert.equal(mockCatalog.getExercise('old_custom')?.id, 'custom_ex');
+  assert.equal(mockCatalog.listExercises({ category: 'pull' }).length, 0);
 
   console.log('Califorge training logic checks passed.');
 } finally {

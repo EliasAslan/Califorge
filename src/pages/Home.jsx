@@ -4,17 +4,23 @@ import { haptic, triggerFeedback } from '@/lib/workoutFeedback';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Flag, Play, Shuffle, SlidersHorizontal, X } from 'lucide-react';
 import { getActiveProgram, getActiveProgramId, getExercise, getWorkout, getProgramWorkouts, getSchedule, RECOVERY } from '@/lib/programData';
 import { routineMinutes, getWarmupPlan, getCooldownItems, planSessionForTimeBudget } from '@/lib/routines';
-import { getPhaseForWeek, buildSession, buildCustomSession, isSameDay, formatDuration, formatTarget, getProgramSessions, getPlanLedWorkoutRecommendation, estimateRemainingSessionSeconds } from '@/lib/trainingLogic';
+import { getPhaseForWeek, getProgramDurationWeeks, buildSession, buildCustomSession, isSameDay, formatDuration, formatTarget, getProgramSessions, getPlanLedWorkoutRecommendation, estimateRemainingSessionSeconds } from '@/lib/trainingLogic';
 import {
   loadCurrentWeek, loadActiveSession, saveActiveSession, clearActiveSession, getEnjoyment, loadSettings,
-  loadWarmupProgress, saveWarmupProgress, loadTimeBudget, saveTimeBudget, clampTimeBudget, TIME_PRESETS,
-  hasDismissedEquipmentNudge, dismissEquipmentNudge,
+  loadWarmupProgress, saveWarmupProgress, loadEffectiveTimeBudget, saveTodayTimeOverride, clampTimeBudget, TIME_PRESETS,
+  hasDismissedEquipmentNudge, dismissEquipmentNudge, loadAllProgramWeeks, loadProgramCycleStarts,
 } from '@/lib/storage';
+import { getMeta, putMeta, getAthleteProfile, putAthleteProfile } from '@/lib/localDatabase';
+import { evaluateReleaseOnboarding, buildAcknowledgedReleaseState } from '@/domain/releases';
+import { normalizeAthleteProfile, sanitizeAthleteGoals } from '@/domain/athleteProfile';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
+import { useWeeklyProgression } from '@/hooks/useWeeklyProgression';
 import { withViewTransition } from '@/lib/viewTransition';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import WheelSheet from '@/components/workout/WheelSheet';
 import ConfirmSheet from '@/components/ConfirmSheet';
+import WeeklyReviewSheet from '@/components/WeeklyReviewSheet';
+import ReleaseIntroSheet from '@/components/ReleaseIntroSheet';
 import RoutineChecklist, { routineItemKey } from '@/components/RoutineChecklist';
 import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
@@ -33,9 +39,13 @@ export default function Home() {
   const now = useNow();
   const [week, setWeek] = useState(1);
   const [active, setActive] = useState(null);
-  const [timeBudget, setTimeBudgetState] = useState(loadTimeBudget);
+  const [timeBudget, setTimeBudgetState] = useState(loadEffectiveTimeBudget);
   const [timeSheetOpen, setTimeSheetOpen] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const [releaseState, setReleaseState] = useState(null);
+  const [releaseOnboarding, setReleaseOnboarding] = useState(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
   const [workoutOverride, setWorkoutOverride] = useState(null);
   const [customWorkoutOverride, setCustomWorkoutOverride] = useState(null);
   const [showWorkoutOptions, setShowWorkoutOptions] = useState(false);
@@ -52,6 +62,9 @@ export default function Home() {
   const { data: customWorkouts = [] } = useCustomWorkouts();
 
   const programId = getActiveProgramId();
+  const totalWeeks = getProgramDurationWeeks(programId);
+  const weekly = useWeeklyProgression(programId);
+  const hasPendingReview = !active && weekly.review?.status === 'pending' && Boolean(weekly.weekInstance);
   useEffect(() => {
     const syncState = () => {
       const pid = getActiveProgramId();
@@ -71,7 +84,66 @@ export default function Home() {
   const setTimeBudget = (minutes) => {
     const next = clampTimeBudget(minutes);
     setTimeBudgetState(next);
-    saveTimeBudget(next);
+    saveTodayTimeOverride(next);
+  };
+
+  useEffect(() => {
+    if (sessionsLoading || sessionsError) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const storedState = await getMeta('release_state');
+        if (cancelled) return;
+        const currentSettings = loadSettings();
+        const hasHistory = sessions.length > 0 || customWorkouts.length > 0;
+        const hasExistingProfile = Boolean(
+          (currentSettings.athleteName && currentSettings.athleteName !== 'Athlete')
+          || currentSettings.lastBackupAt
+          || Object.keys(loadAllProgramWeeks() || {}).length > 0
+          || Object.keys(loadProgramCycleStarts() || {}).length > 0
+          || Object.keys(currentSettings.coachRest || {}).length > 0,
+        );
+        const decision = evaluateReleaseOnboarding({
+          releaseState: storedState,
+          hasHistory,
+          hasExistingProfile,
+          hasActiveSession: Boolean(active),
+          displayName: currentSettings.athleteName,
+          counts: { sessions: sessions.length, customWorkouts: customWorkouts.length },
+        });
+        setReleaseState(storedState);
+        setReleaseOnboarding(decision.mode === 'none' ? null : decision);
+      } catch { /* keep Home resilient */ }
+    })();
+    return () => { cancelled = true; };
+  }, [active, customWorkouts.length, sessions.length, sessionsError, sessionsLoading]);
+
+  const acknowledgeRelease = async ({ action, primaryGoals = null, navigateTo = null }) => {
+    if (!releaseOnboarding) return;
+    setReleaseBusy(true);
+    try {
+      const nowIso = new Date().toISOString();
+      if (Array.isArray(primaryGoals) && primaryGoals.length > 0) {
+        const existingProfile = normalizeAthleteProfile(await getAthleteProfile('default'));
+        await putAthleteProfile({
+          ...existingProfile,
+          goals: sanitizeAthleteGoals({ primary: primaryGoals, secondary: existingProfile.goals.secondary }),
+          updatedAt: nowIso,
+        });
+      }
+      const nextState = buildAcknowledgedReleaseState({
+        previous: releaseState,
+        cohort: releaseOnboarding.cohort,
+        action,
+        nowIso,
+      });
+      await putMeta(nextState);
+      setReleaseState(nextState);
+      setReleaseOnboarding(null);
+      if (navigateTo) navigate(navigateTo);
+    } finally {
+      setReleaseBusy(false);
+    }
   };
 
   const program = getActiveProgram();
@@ -223,13 +295,38 @@ export default function Home() {
         <Link to="/plan" className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
           <span className="font-medium text-foreground">{program.name}</span>
           <span aria-hidden="true">·</span>
-          <span>Week {week} of 8</span>
+          <span>Week {week} of {totalWeeks}</span>
           <span aria-hidden="true">·</span>
           <span>{phase.label}</span>
         </Link>
       </header>
 
       <WeekStrip days={weekDays} />
+
+      {hasPendingReview && (
+        <section
+          aria-label="Weekly review ready"
+          className="surface mt-5 flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-foreground">
+              Week {weekly.weekInstance.weekNumber} ready to review
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+              {weekly.review.summary.completedSlotIds.length} of {weekly.weekInstance.slots.length} planned sessions completed
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReviewSheetOpen(true)}
+            className="cf-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold"
+            style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
+          >
+            <span>Review</span>
+            <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        </section>
+      )}
 
       {sessionsError && (
         <DataErrorBanner error={sessionsErrObj} onRetry={refetchSessions} className="mt-5" />
@@ -629,6 +726,31 @@ export default function Home() {
         destructive
         onCancel={() => setConfirmDiscardOpen(false)}
         onConfirm={confirmDiscardActive}
+      />
+      <WeeklyReviewSheet
+        open={reviewSheetOpen && hasPendingReview && !releaseOnboarding}
+        weekInstance={weekly.weekInstance}
+        review={weekly.review}
+        program={weekly.program}
+        busy={weekly.busy}
+        onClose={() => setReviewSheetOpen(false)}
+        onResolve={async (decision) => {
+          const res = await weekly.resolveReview(decision);
+          if (res.applied) {
+            setReviewSheetOpen(false);
+            if (res.isCycleComplete) {
+              withViewTransition(() => navigate('/phase-complete'), 'console-out');
+            }
+          }
+        }}
+      />
+      <ReleaseIntroSheet
+        open={Boolean(releaseOnboarding) && !active}
+        onboarding={releaseOnboarding}
+        busy={releaseBusy}
+        onCompleteWelcome={({ action, primaryGoals }) => acknowledgeRelease({ action, primaryGoals })}
+        onAcknowledgeUpgrade={(action) => acknowledgeRelease({ action })}
+        onOpenChangelog={() => acknowledgeRelease({ action: 'dismissed', navigateTo: '/profile/updates' })}
       />
     </div>
   );

@@ -12,6 +12,7 @@ import SkillsWidget from '@/components/progress/SkillsWidget';
 import PRsWidget from '@/components/progress/PRsWidget';
 import AttendanceWidget from '@/components/progress/AttendanceWidget';
 import WeightWidget from '@/components/progress/WeightWidget';
+import EpistemicInsightsCard from '@/components/progress/EpistemicInsightsCard';
 
 // Calm, spacious single-column Progress hub:
 // - Full-width modules for rich visuals (hero cycle, 8-week load, interactive body map,
@@ -126,6 +127,13 @@ export default function Progress() {
             />
           </div>
         </section>
+
+        {/* Chapter 4: Evidence-Gated Training Insights */}
+        <EpistemicInsightsCard
+          sessions={sessions}
+          bodyweightEntries={bodyweightEntries}
+          onSelectExercise={(exerciseId) => navigate(`/progress/exercise/${exerciseId}`)}
+        />
       </div>
       )}
     </div>

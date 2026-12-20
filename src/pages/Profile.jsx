@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -23,13 +23,20 @@ import {
   useSessions, useCustomWorkouts, useBodyweightEntries,
 } from '@/hooks/useTrainingData';
 import {
-  listCustomWorkouts, listSessions, listBodyweightEntries,
+  exportAllTrainingData,
   replaceAllTrainingData, mergeTrainingData, clearAllTrainingData,
+  getAthleteProfile, putAthleteProfile, putProgram, putProgramVersion,
 } from '@/lib/localDatabase';
+import { runV3Migrations } from '@/storage/migrations';
+import {
+  GOAL_OPTIONS, JOINT_RESTRICTION_OPTIONS, MAX_PRIMARY_GOALS, MAX_SECONDARY_GOALS,
+  normalizeAthleteProfile, sanitizeAthleteGoals, sanitizeAthleteRestrictions,
+} from '@/domain/athleteProfile';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/use-toast';
 import ConfirmSheet from '@/components/ConfirmSheet';
 import BackupSheet from '@/components/BackupSheet';
+import AiExportImportSheet from '@/components/AiExportImportSheet';
 import { CURRENT_VERSION } from '@/lib/changelog';
 
 const EQUIPMENT_OPTIONS = ['Parallettes', 'Rings', 'Pull-up bar', 'Door / doorframe', 'Towel', 'Resistance bands', 'Dumbbells', 'Backpack', 'Weight belt', 'Wall', 'Bench / stable chair', 'Step / box'];
@@ -47,7 +54,57 @@ export default function Profile() {
   const [clearing, setClearing] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupSheetMode, setBackupSheetMode] = useState(null); // 'export' | 'restore' | null
+  const [aiSheetOpen, setAiSheetOpen] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [athleteProfile, setAthleteProfile] = useState(() => normalizeAthleteProfile(null));
+
+  useEffect(() => {
+    let cancelled = false;
+    getAthleteProfile('default').then((stored) => {
+      if (!cancelled && stored) setAthleteProfile(normalizeAthleteProfile(stored));
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const updateProfile = async (patch) => {
+    const next = normalizeAthleteProfile({
+      ...athleteProfile,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    });
+    setAthleteProfile(next);
+    try {
+      await putAthleteProfile(next);
+    } catch { /* non-fatal */ }
+  };
+
+  const toggleGoal = (tier, goalId) => {
+    const current = athleteProfile.goals;
+    const list = current[tier] || [];
+    const nextTier = list.includes(goalId)
+      ? list.filter((id) => id !== goalId)
+      : [...list, goalId];
+    updateProfile({
+      goals: sanitizeAthleteGoals({
+        ...current,
+        [tier]: nextTier,
+      }),
+    });
+  };
+
+  const toggleAvoidJoint = (jointId) => {
+    const current = athleteProfile.restrictions.avoidJoints || [];
+    const nextJoints = current.includes(jointId)
+      ? current.filter((id) => id !== jointId)
+      : [...current, jointId];
+    updateProfile({
+      restrictions: sanitizeAthleteRestrictions({
+        ...athleteProfile.restrictions,
+        avoidJoints: nextJoints,
+      }),
+    });
+  };
   const queryClient = useQueryClient();
   const { data: sessions = [] } = useSessions();
   const { data: customWorkouts = [] } = useCustomWorkouts();
@@ -121,18 +178,11 @@ export default function Profile() {
   };
 
   const buildBackupPayload = async () => {
-    const [allSessions, allWorkouts, allWeighIns] = await Promise.all([
-      listSessions(),
-      listCustomWorkouts(),
-      listBodyweightEntries(),
-    ]);
+    const trainingData = await exportAllTrainingData();
     const exportedAt = new Date().toISOString();
     return {
       app: 'Califorge',
-      formatVersion: 4,
-      sessions: allSessions,
-      customWorkouts: allWorkouts,
-      bodyweightEntries: allWeighIns,
+      ...trainingData,
       settings: loadSettings(),
       programWeeks: loadAllProgramWeeks(),
       programCycleStarts: loadProgramCycleStarts(),
@@ -203,6 +253,7 @@ export default function Profile() {
       if (mode === 'merge') {
         const result = await mergeTrainingData(backup);
         mergeLocalState(backup);
+        await runV3Migrations({ resetState: Number(backup.formatVersion || 0) < 5 });
         await queryClient.invalidateQueries();
         const refreshed = loadSettings();
         setSettings(refreshed);
@@ -217,14 +268,17 @@ export default function Profile() {
       } else {
         const localSnapshot = snapshotLocalState();
         const localActiveSession = loadActiveSession();
+        const dbSnapshot = await exportAllTrainingData();
         await replaceAllTrainingData(backup);
         try {
           clearLocalData();
           restoreLocalState(backup, { localActiveSession });
         } catch (localError) {
           rollbackLocalState(localSnapshot);
-          throw new Error(`History was restored, but preferences could not be: ${localError?.message || 'browser storage is unavailable.'}`);
+          try { await replaceAllTrainingData(dbSnapshot); } catch { /* best effort */ }
+          throw new Error(`Restore cancelled because preferences could not be saved: ${localError?.message || 'browser storage is unavailable.'}`);
         }
+        await runV3Migrations({ resetState: Number(backup.formatVersion || 0) < 5 || !Array.isArray(backup.enrollments) || backup.enrollments.length === 0 });
         await queryClient.invalidateQueries();
         const restored = loadSettings();
         setSettings(restored);
@@ -326,6 +380,72 @@ export default function Profile() {
               </button>
             );
           })}
+        </div>
+      </Group>
+
+      <Group label="Training focus" footer="Optional. Leave empty to train with built-in programs directly.">
+        <div className="cf-row-block space-y-3">
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Primary goals (up to {MAX_PRIMARY_GOALS})</p>
+            <div className="flex flex-wrap gap-2">
+              {GOAL_OPTIONS.map((goal) => {
+                const selected = athleteProfile.goals.primary.includes(goal.id);
+                const maxed = !selected && athleteProfile.goals.primary.length >= MAX_PRIMARY_GOALS;
+                return (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    disabled={maxed}
+                    onClick={() => toggleGoal('primary', goal.id)}
+                    aria-pressed={selected}
+                    className="cf-chip cf-press disabled:opacity-40"
+                  >
+                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{goal.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Secondary goals (up to {MAX_SECONDARY_GOALS})</p>
+            <div className="flex flex-wrap gap-2">
+              {GOAL_OPTIONS.filter((g) => !athleteProfile.goals.primary.includes(g.id)).map((goal) => {
+                const selected = athleteProfile.goals.secondary.includes(goal.id);
+                const maxed = !selected && athleteProfile.goals.secondary.length >= MAX_SECONDARY_GOALS;
+                return (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    disabled={maxed}
+                    onClick={() => toggleGoal('secondary', goal.id)}
+                    aria-pressed={selected}
+                    className="cf-chip cf-press disabled:opacity-40"
+                  >
+                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{goal.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Joint restrictions to avoid</p>
+            <div className="flex flex-wrap gap-2">
+              {JOINT_RESTRICTION_OPTIONS.map((joint) => {
+                const selected = athleteProfile.restrictions.avoidJoints.includes(joint.id);
+                return (
+                  <button
+                    key={joint.id}
+                    type="button"
+                    onClick={() => toggleAvoidJoint(joint.id)}
+                    aria-pressed={selected}
+                    className="cf-chip cf-press"
+                  >
+                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{joint.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </Group>
 
@@ -470,6 +590,13 @@ export default function Profile() {
           </span>
           <Upload size={15} className="text-muted-foreground" aria-hidden="true" />
         </button>
+        <button type="button" onClick={() => setAiSheetOpen(true)} className="cf-row">
+          <span className="cf-row-label">
+            External AI export and import
+            <span className="cf-row-hint">Copy redacted context prompt or import program JSON</span>
+          </span>
+          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
+        </button>
       </Group>
 
       <Group>
@@ -504,6 +631,32 @@ export default function Profile() {
         busy={clearing}
         onCancel={() => setConfirmClearOpen(false)}
         onConfirm={doClear}
+      />
+
+      <AiExportImportSheet
+        open={aiSheetOpen}
+        athleteProfile={athleteProfile}
+        settings={settings}
+        sessions={sessions}
+        bodyweightEntries={bodyweightEntries}
+        busy={aiBusy}
+        onClose={() => setAiSheetOpen(false)}
+        onSaveDraftProgram={async ({ program, versionRecord }) => {
+          setAiBusy(true);
+          try {
+            await putProgram(program);
+            await putProgramVersion(versionRecord);
+            setAiSheetOpen(false);
+            toast({
+              title: 'Draft program saved',
+              description: `${program.name} (${program.durationWeeks} weeks) saved locally without altering your active program.`,
+            });
+          } catch (error) {
+            toast({ title: 'Could not save draft', description: error?.message || 'Try again.', variant: 'destructive' });
+          } finally {
+            setAiBusy(false);
+          }
+        }}
       />
     </div>
   );

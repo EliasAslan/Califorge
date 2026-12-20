@@ -9,6 +9,9 @@ import PageNotFound from '@/lib/PageNotFound';
 import { queryClientInstance } from '@/lib/query-client';
 import { loadSettings } from '@/lib/storage';
 import { maybeFireSessionReminder } from '@/lib/sessionReminders';
+import { runV3Migrations } from '@/storage/migrations';
+import { listPrograms } from '@/lib/localDatabase';
+import { registerUserPrograms } from '@/lib/programData';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import Home from '@/pages/Home';
 import Progress from '@/pages/Progress';
@@ -62,6 +65,24 @@ function SessionReminderSync() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('califorge:settings-changed', check);
     };
+  }, []);
+  return null;
+}
+
+function MigrationSync() {
+  useEffect(() => {
+    runV3Migrations()
+      .then(() => listPrograms())
+      .then((savedPrograms) => {
+        registerUserPrograms(savedPrograms);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('califorge:migrations-complete'));
+          window.dispatchEvent(new Event('califorge:settings-changed'));
+        }
+      })
+      .catch((error) => {
+        console.warn('Califorge v3 migration failed.', error);
+      });
   }, []);
   return null;
 }
@@ -120,6 +141,7 @@ export default function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClientInstance}>
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <MigrationSync />
           <MotionPreferenceSync />
           <SessionReminderSync />
           <StorageWarningSync />

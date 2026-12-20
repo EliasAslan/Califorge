@@ -74,7 +74,7 @@ const restGaps = (entry, ex) => {
 };
 
 // ── What the coach knows about one exercise ─────────────────────────────────
-export const profileExercise = (exerciseId, sessions = [], { now = Date.now(), settings = null } = {}) => {
+export const profileExercise = (exerciseId, sessions = [], { now = Date.now(), settings = null, phase = null } = {}) => {
   const id = normalizeExerciseId(exerciseId);
   const ex = getExercise(id);
   if (!ex) return null;
@@ -137,12 +137,17 @@ export const profileExercise = (exerciseId, sessions = [], { now = Date.now(), s
   const dropoff = drops.length ? mean(drops) : null;
 
   // Effort gap: positive means sets run harder than the plan asks for.
+  // When an executable PhaseDefinition is provided, its targetRirRange calibrates the target.
   const loggedRpe = mean(recent.flatMap((h) => h.rpe));
   const loggedRir = mean(recent.flatMap((h) => h.rir));
+  const phaseRirRange = Array.isArray(phase?.prescriptionRules?.targetRirRange)
+    ? phase.prescriptionRules.targetRirRange
+    : null;
   const targetRpe = parseEffort(ex.rpe);
-  const targetRir = parseEffort(ex.rir);
+  const targetRir = phaseRirRange ? mean(phaseRirRange) : parseEffort(ex.rir);
   let effortGap = null;
-  if (loggedRpe != null && targetRpe != null) effortGap = loggedRpe - targetRpe;
+  if (loggedRir != null && targetRir != null && phaseRirRange) effortGap = targetRir - loggedRir;
+  else if (loggedRpe != null && targetRpe != null) effortGap = loggedRpe - targetRpe;
   else if (loggedRir != null && targetRir != null) effortGap = targetRir - loggedRir;
 
   const tendonSince = now - 14 * DAY_MS;

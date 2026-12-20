@@ -1,0 +1,10 @@
+# Califorge Implementation Progress
+
+- **Milestones 1–9 complete (including full M9 UI integration & browser validation)**; Milestone 10 intentionally NOT started.
+- Added runtime user-program registry (`registerUserPrograms`, `getProgramById`) in `src/lib/programData.js` synced on boot in `src/App.jsx`, enabling cloned, imported, and personalized programs across all screens without duplicate state.
+- Built `src/components/ProgramAdapterSheet.jsx` (*Personalize*) and `src/components/ProgramManagerSheet.jsx` (*Programs*) wired into `src/pages/Plan.jsx` for draft preview/save, origin badges, safe enrollment switching, and copy-on-write `v1 → v2` editing.
+- Integrated `analyzeExerciseEpistemicProgress()` and `analyzeBodyweightTrend()` into `src/pages/ExerciseDetail.jsx` and `src/components/progress/EpistemicInsightsCard.jsx` (`src/pages/Progress.jsx`) with explicit Observed / Baseline / Assessment / Recommendation separation.
+- Completed evidence-based catalog cleanup: added `shoulder_dislocates` equipment rule + 4 muscle mappings (`Inner chest`, `Lower traps`, `Grip`, `Adductors`), leaving 6 floor-compatible exercises and `Thoracic spine` intentionally unmapped.
+- **Browser QA caught & fixed**: `ReferenceError: useEffect is not defined` crash on `/profile` (`src/pages/Profile.jsx`) and mobile header truncation on `/plan`; re-ran live browser tests (desktop 1280×800 & mobile 390×844) with 0 console errors.
+- **Verification**: `npm run typecheck:domain`, `npm test` (15/15 suites, 95 source files), `npm run lint`, `npm run typecheck`, `npm run build`, and live browser tests (onboarding, personalize/manage/edit, baseline & seeded progress insights, weekly review, External AI export/import, v4 restore) all pass.
+- **Limitations**: Direct browser IDB `v2 → v3` upgrade from a pre-seeded v2 DB could not be injected in the sandboxed browser (`page.evaluate` blocked; covered by Node mock + live v3 DB & v4 restore); legacy plateau banners outside `Training insights` still use older stall logic.

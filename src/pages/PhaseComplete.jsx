@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import { Trophy, Clock, Dumbbell, Flame, TrendingUp, ArrowRight, PenLine } from 'lucide-react';
 import { getActiveProgram, accentColor } from '@/lib/programData';
 import {
-  getCurrentCycleSessions, getCycleConsistency, getProgramImprovements, formatDuration,
+  getCurrentCycleSessions, getCycleConsistency, getProgramImprovements, formatDuration, getProgramDurationWeeks,
 } from '@/lib/trainingLogic';
 import { startNewCycle, loadSettings, saveSettings } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
@@ -15,6 +15,7 @@ export default function PhaseComplete() {
   const { data: sessions = [] } = useSessions();
   const [reflection, setReflection] = useState('');
   const program = getActiveProgram();
+  const totalWeeks = getProgramDurationWeeks(program.id);
   const accent = accentColor();
 
   // confetti celebration on mount
@@ -45,9 +46,9 @@ export default function PhaseComplete() {
       0,
     );
     const durationSec = programSessions.reduce((n, s) => n + (s.durationSec || 0), 0);
-    const consistency = getCycleConsistency(programSessions, 8, program.id);
+    const consistency = getCycleConsistency(programSessions, totalWeeks, program.id);
     return { workouts, totalSets, durationSec, consistency };
-  }, [programSessions, program.id]);
+  }, [programSessions, program.id, totalWeeks]);
 
   const improvements = useMemo(
     () => getProgramImprovements(sessions, program.id),
@@ -91,7 +92,7 @@ export default function PhaseComplete() {
           Cycle complete
         </h1>
         <p className="mx-auto mt-2 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
-          Your 8-week training block is done. Here is what you built.
+          Your {totalWeeks}-week training block is done. Here is what you built.
         </p>
       </div>
 

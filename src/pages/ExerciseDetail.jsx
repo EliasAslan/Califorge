@@ -11,7 +11,8 @@ import {
 } from '@/lib/trainingLogic';
 import { getStructuredCoachCue } from '@/lib/coachCues';
 import { getEnjoymentFor, setEnjoymentFor } from '@/lib/storage';
-import { useSessions } from '@/hooks/useTrainingData';
+import { useSessions, useBodyweightEntries } from '@/hooks/useTrainingData';
+import { analyzeExerciseEpistemicProgress } from '@/engine/progressAnalytics';
 import ExerciseVisual, { hasPoseMotion } from '@/components/ExerciseVisual';
 import ProgressSparkline from '@/components/ProgressSparkline';
 
@@ -27,6 +28,7 @@ export default function ExerciseDetail() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { data: sessions = [] } = useSessions();
+  const { data: bodyweightEntries = [] } = useBodyweightEntries();
   const [phaseMode, setPhaseMode] = useState('auto');
 
   const routePrefix = pathname.startsWith('/build/')
@@ -74,6 +76,11 @@ export default function ExerciseDetail() {
   const coachCue = getStructuredCoachCue(ex);
   const coachSteps = coachCue.steps || coachCue.setup || [];
   const coachRec = getRepRecommendation(ex.id, sessions);
+  const epistemic = analyzeExerciseEpistemicProgress({
+    exerciseId: ex.id,
+    sessions,
+    bodyweightEntries,
+  });
 
   return (
     <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
@@ -173,6 +180,38 @@ export default function ExerciseDetail() {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{prog.message}</p>
         {ex.progression && <p className="mt-2 text-xs text-muted-foreground/80">Path: {ex.progression}</p>}
+      </div>
+
+      {/* Epistemic insight (Observed -> Hypothesis -> Recommendation) */}
+      <div className="surface mt-3 rounded-2xl p-4" aria-label="Exercise insight">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-foreground">Training insight</p>
+          <span className="rounded-md border border-border bg-secondary/60 px-2 py-0.5 text-[11px] font-medium tabular-nums text-foreground/90">
+            {epistemic.trend.label}
+          </span>
+        </div>
+        <dl className="mt-3 space-y-2.5 text-xs leading-relaxed">
+          <div className="flex flex-col gap-0.5">
+            <dt className="font-medium text-muted-foreground">Observed (35 days)</dt>
+            <dd className="tabular-nums text-foreground">
+              {epistemic.observed.sessionCount} comparable {epistemic.observed.sessionCount === 1 ? 'session' : 'sessions'}
+              {epistemic.observed.medianGapDays != null ? ` · median ${epistemic.observed.medianGapDays}d gap` : ''}
+              {epistemic.observed.recentTendonTags.length > 0 ? ` · tags: ${epistemic.observed.recentTendonTags.join(', ')}` : ''}
+            </dd>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <dt className="font-medium text-muted-foreground">
+              {epistemic.trend.status === 'insufficient_data' ? 'Baseline status' : 'Assessment'}
+            </dt>
+            <dd className="text-foreground/90">{epistemic.hypothesis.summary}</dd>
+          </div>
+          {(epistemic.trend.status !== 'insufficient_data' || epistemic.observed.recentTendonTags.length > 0) && (
+            <div className="rounded-xl border border-border/70 bg-secondary/35 px-3 py-2.5">
+              <dt className="font-medium text-muted-foreground">Recommendation</dt>
+              <dd className="mt-0.5 font-medium text-foreground">{epistemic.recommendation.text}</dd>
+            </div>
+          )}
+        </dl>
       </div>
 
       {/* Progress over time */}

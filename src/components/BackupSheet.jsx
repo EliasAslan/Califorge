@@ -17,8 +17,22 @@ function parseBackupJson(raw) {
     if (parsed.bodyweightEntries != null && !Array.isArray(parsed.bodyweightEntries)) {
       return { backup: null, error: 'Backup weigh-in list is malformed.' };
     }
-    // Older backups may not include routines or weigh-ins; treat them as empty.
-    return { backup: { ...parsed, customWorkouts: parsed.customWorkouts || [], bodyweightEntries: parsed.bodyweightEntries || [] }, error: null };
+    const optionalArrays = ['programs', 'programVersions', 'enrollments', 'weekInstances', 'weeklyReviews'];
+    if (optionalArrays.some((key) => parsed[key] != null && !Array.isArray(parsed[key]))) {
+      return { backup: null, error: 'Backup program or progression records are malformed.' };
+    }
+    if (parsed.athleteProfile != null && (typeof parsed.athleteProfile !== 'object' || Array.isArray(parsed.athleteProfile))) {
+      return { backup: null, error: 'Backup athlete profile is malformed.' };
+    }
+    // Older backups (v1-v4) may omit routines, weigh-ins, or v3 stores; default cleanly.
+    return {
+      backup: {
+        ...parsed,
+        customWorkouts: parsed.customWorkouts || [],
+        bodyweightEntries: parsed.bodyweightEntries || [],
+      },
+      error: null,
+    };
   } catch {
     return { backup: null, error: 'Could not parse JSON. Check that the entire backup was copied.' };
   }
@@ -129,7 +143,7 @@ export default function BackupSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[110] flex items-end justify-center bg-background/75 p-0 backdrop-blur-sm animate-fade-in sm:items-center sm:p-4"
+      className="cf-scrim fixed inset-0 z-[110] flex items-end justify-center p-0 animate-fade-in sm:items-center sm:p-4"
       onClick={() => { if (!busy) onClose?.(); }}
     >
       <section
@@ -137,7 +151,7 @@ export default function BackupSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-[460px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] border border-border bg-card px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-scale-in sm:rounded-[24px] sm:p-5"
+        className="cf-sheet w-full max-w-[460px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-scale-in sm:rounded-[24px] sm:p-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden="true" />

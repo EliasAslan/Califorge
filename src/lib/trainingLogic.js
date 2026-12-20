@@ -595,11 +595,11 @@ const resolveForEquipment = (originalId, equipment) => {
   return null;
 };
 
-const makeExerciseCandidate = (originalId, priority, enjoyment, equipment, mode, week, sessions = [], timeBudgetMin = Infinity) => {
+const makeExerciseCandidate = (originalId, priority, enjoyment, equipment, mode, week, sessions = [], timeBudgetMin = Infinity, programId = undefined) => {
   const resolved = resolveForEquipment(originalId, equipment);
   if (!resolved) return null;
   const exercise = getExercise(resolved.id);
-  const deload = isDeloadWeek(week);
+  const deload = isDeloadWeek(week, programId);
   const sets = modeSetCount(exercise, mode, deload);
   return {
     ...resolved,
@@ -617,9 +617,9 @@ const candidateOrder = (a, b) =>
 
 // Resolve a saved custom sequence against the current equipment inventory
 // without applying a time limit or inflating its set count.
-export const getEquipmentCompatibleExercisePlan = (exerciseIds, equipment, mode = 'full', week = 1) => {
+export const getEquipmentCompatibleExercisePlan = (exerciseIds, equipment, mode = 'full', week = 1, programId = undefined) => {
   const used = new Set();
-  const deload = isDeloadWeek(week);
+  const deload = isDeloadWeek(week, programId);
   return (Array.isArray(exerciseIds) ? exerciseIds : [])
     .map((originalId) => resolveForEquipment(originalId, equipment))
     .filter((resolved) => {
@@ -638,12 +638,12 @@ export const getEquipmentCompatibleExercisePlan = (exerciseIds, equipment, mode 
 
 const candidateToPlanItem = ({ id, originalId, sets }) => ({ id, originalId, sets });
 
-export const estimateExercisePlanDuration = (exercisePlan, week, timeBudgetMin = Infinity, sessions = []) => {
+export const estimateExercisePlanDuration = (exercisePlan, week, timeBudgetMin = Infinity, sessions = [], programId = undefined) => {
   const plan = Array.isArray(exercisePlan) ? exercisePlan : [];
   const seconds = plan.reduce((total, item) => {
     const id = typeof item === 'string' ? item : item.id;
     const exercise = getExercise(id);
-    const sets = typeof item === 'string' ? modeSetCount(exercise, 'full', isDeloadWeek(week)) : (item.sets || modeSetCount(exercise, 'full', isDeloadWeek(week)));
+    const sets = typeof item === 'string' ? modeSetCount(exercise, 'full', isDeloadWeek(week, programId)) : (item.sets || modeSetCount(exercise, 'full', isDeloadWeek(week, programId)));
     return total + estimateExerciseSeconds(exercise, sets, timeBudgetMin, sessions);
   }, 0);
   return Math.round(seconds / 60);
@@ -673,6 +673,7 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
     week,
     sessions,
     budget,
+    context.programId,
   )).filter(Boolean).sort(candidateOrder);
   const usedExerciseIds = new Set();
   const candidates = resolvedCandidates.filter((candidate) => {
@@ -787,12 +788,12 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
 export const getExercisesForTimeBudget = (workout, week, minutes, context = {}) =>
   planWorkoutForTimeBudget(workout, week, minutes, context).exerciseIds;
 
-export const estimateExercisesDuration = (exerciseIds, week, minutes) => {
+export const estimateExercisesDuration = (exerciseIds, week, minutes, programId = undefined) => {
   const mode = getModeForTimeBudget(minutes);
   const budget = Math.max(10, Math.min(120, Number(minutes) || 30));
   const total = (exerciseIds || []).reduce((sum, id) => {
     const exercise = getExercise(id);
-    return sum + estimateExerciseSeconds(exercise, modeSetCount(exercise, mode, isDeloadWeek(week)), budget);
+    return sum + estimateExerciseSeconds(exercise, modeSetCount(exercise, mode, isDeloadWeek(week, programId)), budget);
   }, 0);
   return Math.round(total / 60);
 };
@@ -1712,6 +1713,11 @@ export const getProgramSessions = (sessions, programId) => {
 // A cycle week should require exposure to most of the program, not perfect
 // attendance. Requiring 60% of distinct planned workouts keeps variety while
 // avoiding the old all-or-nothing rule that could stall a user after one miss.
+export const getProgramDurationWeeks = (programId) => {
+  const weeks = getWeeks(programId);
+  return Array.isArray(weeks) && weeks.length > 0 ? weeks.length : 8;
+};
+
 // A workout needs at least two completed working sets to count as program exposure;
 // shorter skill-only practice still counts in daily activity, just not phase credit.
 export const getRequiredWorkoutsPerWeek = (programId) => {
@@ -1737,24 +1743,26 @@ export const getCurrentCycleSessions = (sessions, programId) => {
   // If an older install has reset the selector to Week 1 but has not
   // logged a new Week 1 session yet, do not display the previous Week 8 as
   // though it belongs to the new cycle.
-  if (loadCurrentWeek(programId) === 1) {
-    let lastWeekEight = -1;
+  const totalWeeks = getProgramDurationWeeks(programId);
+  if (loadCurrentWeek(programId, totalWeeks) === 1) {
+    let lastFinalWeek = -1;
     for (let index = 0; index < programSessions.length; index += 1) {
-      if (Number(programSessions[index].week) === 8) lastWeekEight = index;
+      if (Number(programSessions[index].week) === totalWeeks) lastFinalWeek = index;
     }
-    const hasWeekOneAfterReset = lastWeekEight >= 0
-      && programSessions.slice(lastWeekEight + 1).some((session) => Number(session.week) === 1);
-    if (lastWeekEight >= 0 && !hasWeekOneAfterReset) return [];
+    const hasWeekOneAfterReset = lastFinalWeek >= 0
+      && programSessions.slice(lastFinalWeek + 1).some((session) => Number(session.week) === 1);
+    if (lastFinalWeek >= 0 && !hasWeekOneAfterReset) return [];
   }
 
   // Older installs may have workout history from a previous cycle but no
   // saved cycle-start timestamp. Detect the latest week-number reset (e.g.
-  // Week 8 -> Week 1) so old cycle data cannot leak into the new overview.
+  // final week -> Week 1) so old cycle data cannot leak into the new overview.
+  const resetFloor = Math.max(2, totalWeeks - 1);
   let latestCycleStart = 0;
   for (let index = 1; index < programSessions.length; index += 1) {
     const previousWeek = Number(programSessions[index - 1].week);
     const nextWeek = Number(programSessions[index].week);
-    if (Number.isFinite(previousWeek) && Number.isFinite(nextWeek) && previousWeek >= 7 && nextWeek === 1) {
+    if (Number.isFinite(previousWeek) && Number.isFinite(nextWeek) && previousWeek >= resetFloor && nextWeek === 1) {
       latestCycleStart = index;
     }
   }
@@ -1785,9 +1793,10 @@ const hasProgramPatternCoverage = (completedWorkoutIds, programId) => {
 // Week 8 is considered complete once the athlete has trained a broad enough
 // sample of the program. Repeating one workout cannot satisfy the requirement.
 export const getPhaseCompletion = (sessions, currentWeek, programId) => {
-  if (currentWeek < 8) return null;
+  const totalWeeks = getProgramDurationWeeks(programId);
+  if (currentWeek < totalWeeks) return null;
   const required = getRequiredWorkoutsPerWeek(programId);
-  const completedIds = getCompletedWorkoutIdsForWeek(sessions, 8, programId);
+  const completedIds = getCompletedWorkoutIdsForWeek(sessions, totalWeeks, programId);
   if (required > 0 && completedIds.size >= required && hasProgramPatternCoverage(completedIds, programId)) {
     return {
       complete: true,
@@ -1804,14 +1813,15 @@ export const getPhaseCompletion = (sessions, currentWeek, programId) => {
 // the cycle, and duplicate sessions of the same type do not count as variety.
 export const maybeAdvanceWeek = (sessions, programId) => {
   const pid = programId || getActiveProgramId();
-  const currentWeek = loadCurrentWeek(pid);
-  if (currentWeek >= 8) return { week: currentWeek, advanced: false };
+  const totalWeeks = getProgramDurationWeeks(pid);
+  const currentWeek = loadCurrentWeek(pid, totalWeeks);
+  if (currentWeek >= totalWeeks) return { week: currentWeek, advanced: false };
   const required = getRequiredWorkoutsPerWeek(pid);
   if (!required) return { week: currentWeek, advanced: false };
   const completedIds = getCompletedWorkoutIdsForWeek(sessions, currentWeek, pid);
   if (completedIds.size >= required && hasProgramPatternCoverage(completedIds, pid)) {
     const next = currentWeek + 1;
-    saveCurrentWeek(next, pid);
+    saveCurrentWeek(next, pid, totalWeeks);
     return { week: next, advanced: true, completedWorkouts: completedIds.size, requiredWorkouts: required };
   }
   return { week: currentWeek, advanced: false, completedWorkouts: completedIds.size, requiredWorkouts: required };
@@ -2378,6 +2388,7 @@ export const ANATOMICAL_MUSCLE_MAP = Object.fromEntries(
 
 const MUSCLE_TAG_WEIGHTS = {
   Chest: [{ id: 'chest', ratio: 1 }],
+  'Inner chest': [{ id: 'chest', ratio: 1 }],
   'Upper chest': [{ id: 'chest', ratio: 1 }, { id: 'front_delts', ratio: 0.35 }],
   Shoulders: [{ id: 'front_delts', ratio: 1 }, { id: 'rear_delts', ratio: 0.25 }],
   'Rear delts': [{ id: 'rear_delts', ratio: 1 }],
@@ -2385,22 +2396,27 @@ const MUSCLE_TAG_WEIGHTS = {
   Biceps: [{ id: 'biceps', ratio: 1 }],
   Brachialis: [{ id: 'biceps', ratio: 0.85 }, { id: 'forearms', ratio: 0.5 }],
   Forearms: [{ id: 'forearms', ratio: 1 }],
+  Grip: [{ id: 'forearms', ratio: 0.9 }],
   'Wrist stabilizers': [{ id: 'forearms', ratio: 0.85 }],
   'Wrist extensors': [{ id: 'forearms', ratio: 0.9 }],
   Elbow: [{ id: 'forearms', ratio: 0.6 }, { id: 'biceps', ratio: 0.4 }],
   Lats: [{ id: 'lats', ratio: 1 }],
+  'Upper back': [{ id: 'upper_back', ratio: 1 }],
   Rhomboids: [{ id: 'upper_back', ratio: 1 }],
   'Mid traps': [{ id: 'upper_back', ratio: 1 }],
+  'Lower traps': [{ id: 'upper_back', ratio: 1 }],
   'Rotator cuff': [{ id: 'upper_back', ratio: 0.7 }, { id: 'rear_delts', ratio: 0.7 }],
   Core: [{ id: 'abs', ratio: 1 }, { id: 'obliques', ratio: 0.55 }, { id: 'lower_back', ratio: 0.35 }],
   Serratus: [{ id: 'obliques', ratio: 0.75 }, { id: 'chest', ratio: 0.45 }],
   'Lower back': [{ id: 'lower_back', ratio: 1 }],
   'Hip flexors': [{ id: 'quads', ratio: 0.6 }, { id: 'abs', ratio: 0.55 }],
   Quads: [{ id: 'quads', ratio: 1 }],
+  Adductors: [{ id: 'quads', ratio: 0.6 }, { id: 'glutes', ratio: 0.4 }],
   Glutes: [{ id: 'glutes', ratio: 1 }],
   Hamstrings: [{ id: 'hamstrings', ratio: 1 }],
   Calves: [{ id: 'calves', ratio: 1 }],
   Soleus: [{ id: 'calves', ratio: 1 }],
+  Ankles: [{ id: 'calves', ratio: 0.5 }],
   Achilles: [{ id: 'calves', ratio: 0.7 }],
 };
 

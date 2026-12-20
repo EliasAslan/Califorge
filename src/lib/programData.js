@@ -162,7 +162,7 @@ export const EXERCISES = {
     visualId: 'pl_tuck', category: 'push', type: 'hold',
     sets: 4, targetSec: [6, 12], restSec: 180, rpe: '8',
     progressionGroup: 'planche', progressionOrder: 2,
-    equipment: ['Parallettes', 'Floor'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
+    equipment: ['Parallettes'], muscles: ['Shoulders', 'Triceps', 'Core', 'Biceps'],
     difficulty: 'Intermediate', progression: 'Lean → Tuck → Adv Tuck → Straddle → Full',
     notes: 'Press tall through protracted shoulders with hips level to shoulders and knees tucked tightly.',
   }),
@@ -625,14 +625,30 @@ export const PROGRAMS = {
 
 export const PROGRAM_LIST = Object.values(PROGRAMS);
 
+// Runtime read-through mirror of user-saved programs from IndexedDB (cloned,
+// imported, personalized). Built-in PROGRAMS remain immutable.
+const USER_PROGRAMS = {};
+
+export const registerUserPrograms = (programs = []) => {
+  Object.keys(USER_PROGRAMS).forEach((key) => delete USER_PROGRAMS[key]);
+  (Array.isArray(programs) ? programs : []).forEach((prog) => {
+    if (prog && typeof prog === 'object' && prog.id && !PROGRAMS[prog.id]) {
+      USER_PROGRAMS[prog.id] = prog;
+    }
+  });
+};
+
+export const getRegisteredUserPrograms = () => Object.values(USER_PROGRAMS);
+export const getProgramById = (programId) => USER_PROGRAMS[programId] || PROGRAMS[programId] || null;
+
 export const getActiveProgramId = () => {
   const id = loadSettings().activeProgram;
-  return PROGRAMS[id] ? id : 'skill';
+  return (USER_PROGRAMS[id] || PROGRAMS[id]) ? id : 'skill';
 };
-export const getActiveProgram = () => PROGRAMS[getActiveProgramId()];
-export const getSchedule = (programId) => PROGRAMS[programId || getActiveProgramId()].schedule;
-export const getWeeks = (programId) => PROGRAMS[programId || getActiveProgramId()].weeks;
-export const getProgramWorkouts = (programId) => PROGRAMS[programId || getActiveProgramId()].workouts;
+export const getActiveProgram = () => getProgramById(getActiveProgramId()) || PROGRAMS.skill;
+export const getSchedule = (programId) => (getProgramById(programId || getActiveProgramId()) || PROGRAMS.skill).schedule;
+export const getWeeks = (programId) => (getProgramById(programId || getActiveProgramId()) || PROGRAMS.skill).weeks;
+export const getProgramWorkouts = (programId) => (getProgramById(programId || getActiveProgramId()) || PROGRAMS.skill).workouts;
 
 // Combined lookup across all programs so history/detail still resolves old
 // workouts after switching programs.
@@ -645,7 +661,14 @@ export const MODES = {
   extremely_short: { key: 'extremely_short', label: 'Quick Hit', desc: '1–2 high-value exercises',  min: 8,  max: 15 },
 };
 
-export const getWorkout = (id) => ALL_WORKOUTS[id] || null;
+export const getWorkout = (id) => {
+  if (!id) return null;
+  if (ALL_WORKOUTS[id]) return ALL_WORKOUTS[id];
+  for (const prog of Object.values(USER_PROGRAMS)) {
+    if (prog?.workouts?.[id]) return prog.workouts[id];
+  }
+  return null;
+};
 
 // ── Intelligent exercise selection for Short / Quick Hit ─────────────────────
 const lastSessionWithExercise = (id, sessions) => {

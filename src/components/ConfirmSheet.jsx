@@ -43,7 +43,7 @@ export default function ConfirmSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[110] flex items-end justify-center bg-background/75 p-0 backdrop-blur-sm animate-fade-in sm:items-center sm:p-4"
+      className="cf-scrim fixed inset-0 z-[110] flex items-end justify-center p-0 animate-fade-in sm:items-center sm:p-4"
       onClick={() => { if (!busy) onCancel?.(); }}
     >
       <section
@@ -52,10 +52,10 @@ export default function ConfirmSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
-        className={`w-full max-w-[440px] rounded-t-[24px] border px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl animate-scale-in sm:rounded-[24px] sm:p-5 ${
+        className={`w-full max-w-[440px] rounded-t-[24px] px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-scale-in sm:rounded-[24px] sm:p-5 ${
           consoleTheme
-            ? 'console-sheet !static !inset-auto !max-h-none border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)]'
-            : 'border-border bg-card'
+            ? 'console-sheet !static !inset-auto !max-h-none border border-[var(--console-line)] bg-[var(--console-surface)] text-[var(--console-chalk)] shadow-2xl'
+            : 'cf-sheet'
         }`}
         onClick={(event) => event.stopPropagation()}
       >

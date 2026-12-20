@@ -1,0 +1,10 @@
+{
+  "extends": "./jsconfig.json",
+  "compilerOptions": {
+    "checkJs": false,
+    "strictNullChecks": true,
+    "noEmit": true
+  },
+  "include": ["src/domain/**/*", "src/engine/**/*", "src/ai/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

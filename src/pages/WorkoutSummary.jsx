@@ -5,8 +5,11 @@ import { categoryColor, MODES } from '@/lib/programData';
 import {
   getProgressionStatus, formatClock, getPhaseCompletion, maybeAdvanceWeek,
   collectExerciseSetTags, getBalanceInsights, buildFinisherExerciseEntry,
-  formatLoad, getWeightUnit,
+  formatLoad, getWeightUnit, getPhaseForWeek, getProgramDurationWeeks,
 } from '@/lib/trainingLogic';
+import { getActiveEnrollment, getWeekInstance, getWeeklyReview, listWeeklyReviews, putWeekInstance, putWeeklyReview } from '@/lib/localDatabase';
+import { buildBuiltinProgramTemplates } from '@/domain/programs';
+import { recordSlotCompletion } from '@/engine/weeklyProgression';
 import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings, getSessionElapsedMs } from '@/lib/storage';
 import { toast } from '@/components/ui/use-toast';
 import { useSessions, useCreateSession, useBodyweightEntries, useCreateBodyweightEntry } from '@/hooks/useTrainingData';
@@ -198,13 +201,24 @@ export default function WorkoutSummary() {
     savingRef.current = true;
     setSaving(true);
     setErr('');
+    const resolvedProgramId = session.programId || loadSettings().activeProgram || 'skill';
+    let activeEnrollment = null;
+    try {
+      activeEnrollment = await getActiveEnrollment(resolvedProgramId);
+    } catch {
+      activeEnrollment = null;
+    }
+    const phaseKey = getPhaseForWeek(session.week, resolvedProgramId)?.key || null;
     const payload = {
       id: session.id || undefined,
       date: new Date(trainedAt).toISOString(),
       workoutId: session.workoutId,
       workoutName: session.workoutName,
       workoutCategory: session.workoutCategory,
-      programId: session.programId || loadSettings().activeProgram || 'skill',
+      programId: resolvedProgramId,
+      programVersion: session.programVersion ?? activeEnrollment?.programVersion ?? 1,
+      enrollmentId: session.enrollmentId ?? activeEnrollment?.id ?? null,
+      phaseId: session.phaseId ?? activeEnrollment?.phaseProgress?.currentPhaseId ?? phaseKey,
       week: session.week,
       dayLabel: session.dayLabel,
       mode: session.mode || 'full',
@@ -220,12 +234,65 @@ export default function WorkoutSummary() {
       const savedSession = await createSession(payload);
       clearActiveSession();
       setSaved(true);
-      const programId = session.programId || loadSettings().activeProgram || 'skill';
+      const programId = resolvedProgramId;
+      // Record slot completion against the active TrainingWeekInstance (non-fatal).
+      let openedWeeklyReview = null;
+      if (activeEnrollment?.activeWeekInstanceId && savedSession?.workoutId) {
+        try {
+          const wk = await getWeekInstance(activeEnrollment.activeWeekInstanceId);
+          if (wk) {
+            const templates = buildBuiltinProgramTemplates();
+            const prog = templates[programId] || templates.skill;
+            const pendingRev = wk.activeReviewId ? await getWeeklyReview(wk.activeReviewId) : null;
+            const d = new Date(trainedAt);
+            const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            const updated = recordSlotCompletion({
+              enrollment: activeEnrollment,
+              weekInstance: wk,
+              program: prog,
+              pendingReview: pendingRev,
+              workoutId: savedSession.workoutId,
+              sessionId: savedSession.id,
+              todayDateKey: todayKey,
+            });
+            if (updated.matchedSlotId) {
+              // Preserve superseded review history with a unique revision suffix if needed
+              let reviewToSave = updated.review;
+              if (reviewToSave && !pendingRev) {
+                const priorCount = (await listWeeklyReviews()).filter((r) => r?.weekInstanceId === wk.id).length;
+                if (priorCount > 0) {
+                  const revNum = priorCount + 1;
+                  reviewToSave = {
+                    ...reviewToSave,
+                    id: `rev_${wk.id}_r${revNum}`,
+                    idempotencyKey: `${activeEnrollment.id}:w${wk.weekNumber}:a${wk.attemptNumber}:r${revNum}`,
+                  };
+                  updated.weekInstance = { ...updated.weekInstance, activeReviewId: reviewToSave.id };
+                }
+              }
+              await putWeekInstance(updated.weekInstance);
+              if (reviewToSave) {
+                await putWeeklyReview(reviewToSave);
+                if (reviewToSave.status === 'pending') openedWeeklyReview = reviewToSave;
+              }
+            }
+          }
+        } catch { /* keep session save resilient */ }
+      }
+      const totalWeeks = getProgramDurationWeeks(programId);
       const allSessions = [
         ...sessions.filter((item) => item.id !== savedSession.id),
         savedSession,
       ];
-      if (session.week === 8 && getPhaseCompletion(allSessions, 8, programId)?.complete) {
+      if (activeEnrollment) {
+        if (openedWeeklyReview) {
+          toast({
+            title: `Week ${openedWeeklyReview.weekNumber} ready to review`,
+            description: 'Open the review card on Today to advance, catch up, or repeat.',
+          });
+        }
+        withViewTransition(() => navigate('/'), 'console-out');
+      } else if (session.week === totalWeeks && getPhaseCompletion(allSessions, totalWeeks, programId)?.complete) {
         withViewTransition(() => navigate('/phase-complete'), 'console-out');
       } else {
         const progress = maybeAdvanceWeek(allSessions, programId);

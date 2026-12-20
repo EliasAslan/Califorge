@@ -1,18 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { triggerFeedback } from '@/lib/workoutFeedback';
-import { getSchedule, getActiveProgram, getWorkout, getExercise, categoryColor } from '@/lib/programData';
-import { getPhaseForWeek, getWeekMeta, isDeloadWeek, isTestWeek, buildSession } from '@/lib/trainingLogic';
+import { getSchedule, getActiveProgram, getWorkout, getExercise, categoryColor, registerUserPrograms } from '@/lib/programData';
+import { getPhaseForWeek, getWeekMeta, isDeloadWeek, isTestWeek, buildSession, getProgramDurationWeeks } from '@/lib/trainingLogic';
 import { planSessionForTimeBudget, getWarmupPlan } from '@/lib/routines';
 import {
-  loadCurrentWeek, saveCurrentWeek, startNewCycle, loadActiveSession, saveActiveSession, getEnjoyment, loadSettings,
-  loadTimeBudget,
+  loadCurrentWeek, saveCurrentWeek, startNewCycle, loadActiveSession, saveActiveSession, getEnjoyment, loadSettings, saveSettings,
+  loadTimeBudget, loadWeekdayBudgets,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
+import { useWeeklyProgression } from '@/hooks/useWeeklyProgression';
+import { buildBuiltinProgramTemplates, cloneProgramForEditing, bumpProgramVersion } from '@/domain/programs';
+import { pauseEnrollment, resumeEnrollment, createTrainingWeekInstance } from '@/engine/weeklyProgression';
+import {
+  getAthleteProfile, listPrograms, putProgram, putProgramVersion,
+  listEnrollments, getWeekInstance, putEnrollment, putWeekInstance,
+} from '@/lib/localDatabase';
+import { toast } from '@/components/ui/use-toast';
 import { withViewTransition } from '@/lib/viewTransition';
 import ConfirmSheet from '@/components/ConfirmSheet';
+import ProgramAdapterSheet from '@/components/ProgramAdapterSheet';
+import ProgramManagerSheet from '@/components/ProgramManagerSheet';
 import ExerciseVisual from '@/components/ExerciseVisual';
-import { ChevronDown, ChevronRight, Dumbbell, Moon, Play } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Dumbbell, Layers, Moon, Play, SkipForward, SlidersHorizontal } from 'lucide-react';
 
 const DOW_TO_SCHED = [6, 0, 1, 2, 3, 4, 5];
 
@@ -23,10 +33,157 @@ export default function Plan() {
   const [active, setActive] = useState(() => loadActiveSession());
   // Session length is chosen on Home; the plan just follows it.
   const [availableMinutes, setAvailableMinutes] = useState(loadTimeBudget);
+  const [weekdayBudgets, setWeekdayBudgets] = useState(loadWeekdayBudgets);
   const [selectedDay, setSelectedDay] = useState(null);
   const [warmupPreviewDay, setWarmupPreviewDay] = useState(null);
   const [confirmNewCycle, setConfirmNewCycle] = useState(false);
+  const [adapterOpen, setAdapterOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [programBusy, setProgramBusy] = useState(false);
+  const [userPrograms, setUserPrograms] = useState([]);
+  const [athleteProfile, setAthleteProfile] = useState(null);
   const { data: sessions = [] } = useSessions();
+  const weekly = useWeeklyProgression(programId);
+  const totalWeeks = getProgramDurationWeeks(programId);
+
+  const loadProgramsState = async () => {
+    try {
+      const [saved, prof] = await Promise.all([listPrograms(), getAthleteProfile('default')]);
+      registerUserPrograms(saved);
+      setUserPrograms(saved);
+      setAthleteProfile(prof);
+    } catch { /* non-fatal */ }
+  };
+
+  useEffect(() => {
+    loadProgramsState();
+    const onSync = () => { loadProgramsState(); };
+    window.addEventListener('califorge:migrations-complete', onSync);
+    return () => window.removeEventListener('califorge:migrations-complete', onSync);
+  }, []);
+
+  const handleSaveDraftProgram = async ({ program: draft, versionRecord }) => {
+    setProgramBusy(true);
+    try {
+      await putProgram(draft);
+      await putProgramVersion(versionRecord);
+      await loadProgramsState();
+      setAdapterOpen(false);
+      toast({
+        title: 'Personalized draft saved',
+        description: `${draft.name} (${draft.durationWeeks} weeks) saved. Switch to it anytime in Manage programs.`,
+      });
+    } catch (error) {
+      toast({ title: 'Could not save draft', description: error?.message || 'Try again.', variant: 'destructive' });
+    } finally {
+      setProgramBusy(false);
+    }
+  };
+
+  const handleSwitchProgram = async (targetProgram) => {
+    if (!targetProgram?.id || targetProgram.id === programId) return;
+    setProgramBusy(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const d = new Date();
+      const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const enrollments = await listEnrollments();
+      // Pause currently active enrollment cleanly
+      const outgoing = enrollments.find((e) => e.status === 'active');
+      if (outgoing) {
+        const outWeek = outgoing.activeWeekInstanceId ? await getWeekInstance(outgoing.activeWeekInstanceId) : null;
+        const paused = pauseEnrollment(outgoing, outWeek, nowIso);
+        await putEnrollment(paused.enrollment);
+        if (paused.weekInstance) await putWeekInstance(paused.weekInstance);
+      }
+      // Resume existing paused enrollment for target program, or start a fresh enrollment
+      const existingTarget = enrollments.find((e) => e.programId === targetProgram.id && e.status === 'paused');
+      let targetWeekNum = 1;
+      if (existingTarget) {
+        const targetWeek = existingTarget.activeWeekInstanceId ? await getWeekInstance(existingTarget.activeWeekInstanceId) : null;
+        const resumed = resumeEnrollment(existingTarget, targetWeek);
+        await putEnrollment(resumed.enrollment);
+        if (resumed.weekInstance) {
+          await putWeekInstance(resumed.weekInstance);
+          targetWeekNum = resumed.weekInstance.weekNumber || 1;
+        }
+      } else {
+        const enrId = `enr_${targetProgram.id}_${Date.now()}`;
+        const freshEnrollment = {
+          id: enrId,
+          programId: targetProgram.id,
+          programVersion: targetProgram.version || 1,
+          cycleNumber: 1,
+          status: 'active',
+          startedAt: nowIso,
+          pausedAt: null,
+          completedAt: null,
+          activeWeekInstanceId: null,
+          phaseProgress: {
+            currentPhaseId: targetProgram.phases?.[0]?.id || null,
+            completedWeeksInPhase: 0,
+            totalPlannedSlotsInPhase: 0,
+            completedSlotsInPhase: 0,
+          },
+        };
+        const wk1 = createTrainingWeekInstance({
+          enrollment: freshEnrollment,
+          program: targetProgram,
+          weekNumber: 1,
+          startDateKey: todayKey,
+        });
+        freshEnrollment.activeWeekInstanceId = wk1.id;
+        await putWeekInstance(wk1);
+        await putEnrollment(freshEnrollment);
+      }
+
+      const currentSettings = loadSettings();
+      saveCurrentWeek(targetWeekNum, targetProgram.id, targetProgram.durationWeeks || 8);
+      saveSettings({ ...currentSettings, activeProgram: targetProgram.id });
+      setProgramId(targetProgram.id);
+      setWeek(targetWeekNum);
+      setManagerOpen(false);
+      toast({ title: 'Active program updated', description: `Switched to ${targetProgram.name}. Previous cycle was paused safely.` });
+    } catch (error) {
+      toast({ title: 'Could not switch program', description: error?.message || 'Try again.', variant: 'destructive' });
+    } finally {
+      setProgramBusy(false);
+    }
+  };
+
+  const handleEditUserProgram = async (targetProgram, patch) => {
+    setProgramBusy(true);
+    try {
+      const { program: nextProgram, versionRecord } = bumpProgramVersion(targetProgram, patch);
+      await putProgram(nextProgram);
+      await putProgramVersion(versionRecord);
+      await loadProgramsState();
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
+      toast({ title: 'Program updated', description: `Saved ${nextProgram.name} (v${nextProgram.version}). Prior version kept in history.` });
+    } catch (error) {
+      toast({ title: 'Could not save edit', description: error?.message || 'Try again.', variant: 'destructive' });
+    } finally {
+      setProgramBusy(false);
+    }
+  };
+
+  const handleCloneProgram = async (sourceOverride = null) => {
+    setProgramBusy(true);
+    try {
+      const templates = buildBuiltinProgramTemplates();
+      const source = sourceOverride || weekly.program || templates[programId] || templates.skill;
+      const clonedId = `prog_${source.id}_${Date.now()}`;
+      const { program: cloned, versionRecord } = cloneProgramForEditing(source, { id: clonedId });
+      await putProgram(cloned);
+      await putProgramVersion(versionRecord);
+      await loadProgramsState();
+      toast({ title: 'Editable copy saved', description: `${cloned.name} was saved locally without changing your active cycle.` });
+    } catch (error) {
+      toast({ title: 'Could not copy program', description: error?.message || 'Try again.', variant: 'destructive' });
+    } finally {
+      setProgramBusy(false);
+    }
+  };
 
   useEffect(() => {
     const sync = () => {
@@ -35,6 +192,7 @@ export default function Plan() {
       setWeek(loadCurrentWeek(nextProgramId));
       setActive(loadActiveSession());
       setAvailableMinutes(loadTimeBudget());
+      setWeekdayBudgets(loadWeekdayBudgets());
     };
     sync();
     window.addEventListener('califorge:settings-changed', sync);
@@ -87,30 +245,58 @@ export default function Plan() {
 
   return (
     <div className="cf-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <header className="pb-5">
-        <p className="cf-label">Training plan</p>
-        <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">{getActiveProgram().name}</h1>
+      <header className="flex flex-wrap items-end justify-between gap-3 pb-5">
+        <div className="min-w-0 flex-1">
+          <p className="cf-label">Training plan</p>
+          <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">{getActiveProgram().name}</h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAdapterOpen(true)}
+            className="cf-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary/40 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Personalize</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setManagerOpen(true)}
+            className="cf-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary/40 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <Layers size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Programs</span>
+          </button>
+        </div>
       </header>
 
       <section aria-label="Choose training week" className="surface rounded-3xl p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="cf-label">Week {week} of 8</p>
+            <p className="cf-label">Week {week} of {totalWeeks}</p>
             <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em]">{phase.label}</h2>
           </div>
-          {(isDeloadWeek(week) || isTestWeek(week)) && (
+          {(isDeloadWeek(week, programId) || isTestWeek(week, programId)) && (
             <span
               className="shrink-0 pt-0.5 text-xs font-semibold"
               style={{ color: phaseColor(phase.key) }}
             >
-              {isDeloadWeek(week) ? 'Lighter week' : 'Test week'}
+              {isDeloadWeek(week, programId) ? 'Lighter week' : 'Test week'}
             </span>
           )}
         </div>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{weekMeta.note}</p>
 
-        <div className="mt-4 grid grid-cols-8 gap-1.5">
-          {Array.from({ length: 8 }, (_, i) => i + 1).map((w) => {
+        <div
+          className={`mt-4 grid gap-1.5 ${
+            totalWeeks <= 4
+              ? 'grid-cols-4'
+              : totalWeeks <= 6
+                ? 'grid-cols-6'
+                : 'grid-cols-4 sm:grid-cols-8'
+          }`}
+        >
+          {Array.from({ length: totalWeeks }, (_, i) => i + 1).map((w) => {
             const selected = w === week;
             const past = w < week;
             const wm = getWeekMeta(w, programId);
@@ -168,8 +354,14 @@ export default function Plan() {
               );
             }
             const accent = categoryColor(workout.category);
+            const matchingSlot = (weekly.weekInstance?.weekNumber === week ? weekly.weekInstance.slots : [])
+              .find((s) => s.workoutId === d.workoutId) || null;
+            const isCompletedSlot = matchingSlot?.status === 'completed';
+            const isSkippedSlot = matchingSlot?.status === 'skipped';
+            const dayBudget = weekdayBudgets[d.short.toLowerCase()] ?? availableMinutes;
+            const exerciseCount = Array.isArray(workout.exercises) ? workout.exercises.length : 0;
             const dayPlan = expanded
-              ? planSessionForTimeBudget(workout, week, availableMinutes, planContext)
+              ? planSessionForTimeBudget(workout, week, dayBudget, planContext)
               : null;
             const dayWarmup = dayPlan
               ? getWarmupPlan(dayPlan.exerciseIds, { equipment: planContext.equipment })
@@ -196,10 +388,20 @@ export default function Plan() {
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} aria-hidden="true" />
                       <span className="truncate text-sm font-semibold">{workout.name}</span>
                     </span>
-                    <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">{workout.subtitle}</span>
+                    <span className="mt-0.5 block truncate text-[12px] text-muted-foreground tabular-nums">
+                      {exerciseCount} {exerciseCount === 1 ? 'exercise' : 'exercises'} · {dayBudget} min
+                      {workout.subtitle ? ` · ${workout.subtitle}` : ''}
+                    </span>
                   </span>
                   {isActiveWorkout ? (
                     <span className="shrink-0 text-xs font-semibold text-[var(--brand)]">Active</span>
+                  ) : isCompletedSlot ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--success)]">
+                      <Check size={14} strokeWidth={2} aria-hidden="true" />
+                      <span>Done</span>
+                    </span>
+                  ) : isSkippedSlot ? (
+                    <span className="shrink-0 text-xs font-medium text-muted-foreground">Skipped</span>
                   ) : isToday ? <TodayBadge /> : null}
                 </button>
                 {expanded && (
@@ -266,8 +468,24 @@ export default function Plan() {
                       className="cf-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] text-sm font-bold text-[var(--brand-fg)]"
                     >
                       <Play size={14} fill="currentColor" />
-                      {active ? (isActiveWorkout ? 'Resume workout' : 'Resume current workout') : `Start ${workout.name} · ${availableMinutes} min`}
+                      {active ? (isActiveWorkout ? 'Resume workout' : 'Resume current workout') : `Start ${workout.name} · ${dayBudget} min`}
                     </button>
+                    {matchingSlot && matchingSlot.status === 'planned' && !active && (
+                      <button
+                        type="button"
+                        disabled={weekly.busy}
+                        onClick={async () => {
+                          const ok = await weekly.skipSlot(matchingSlot.slotId, 'rest');
+                          if (ok) {
+                            toast({ title: 'Session skipped', description: `${workout.name} marked as skipped for Week ${week}.` });
+                          }
+                        }}
+                        className="cf-press mt-2 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-transparent text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/40 hover:text-foreground disabled:opacity-45"
+                      >
+                        <SkipForward size={14} strokeWidth={1.5} aria-hidden="true" />
+                        <span>Skip this session</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -275,17 +493,49 @@ export default function Plan() {
           })}
         </div>
       </section>
-      <p className="mt-6 border-t border-border pt-3.5 text-[12px] leading-relaxed text-muted-foreground">
-        This is your structure, not a checklist to catch up on. Missed a day? Just follow the next session.
-      </p>
+      <div className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-3.5">
+        <p className="text-[12px] leading-relaxed text-muted-foreground">
+          This is your structure, not a checklist to catch up on. Missed a day? Just follow the next session.
+        </p>
+        <button
+          type="button"
+          onClick={() => handleCloneProgram()}
+          className="cf-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-secondary/40 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        >
+          <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+          <span>Save copy</span>
+        </button>
+      </div>
 
       <ConfirmSheet
         open={confirmNewCycle}
-        title="Start a new 8-week cycle?"
+        title={`Start a new ${totalWeeks}-week cycle?`}
         description="Week 1 begins today. Your logged sessions and personal records are kept."
         confirmLabel="Start Week 1"
         onCancel={() => setConfirmNewCycle(false)}
         onConfirm={confirmStartNewCycle}
+      />
+
+      <ProgramAdapterSheet
+        open={adapterOpen}
+        athleteProfile={athleteProfile}
+        settings={loadSettings()}
+        sessions={sessions}
+        busy={programBusy}
+        onClose={() => setAdapterOpen(false)}
+        onSaveDraft={handleSaveDraftProgram}
+      />
+
+      <ProgramManagerSheet
+        open={managerOpen}
+        activeProgramId={programId}
+        builtinPrograms={Object.values(buildBuiltinProgramTemplates())}
+        userPrograms={userPrograms}
+        busy={programBusy}
+        onClose={() => setManagerOpen(false)}
+        onSelectProgram={handleSwitchProgram}
+        onCloneProgram={handleCloneProgram}
+        onSaveEdit={handleEditUserProgram}
       />
     </div>
   );

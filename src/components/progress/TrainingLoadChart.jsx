@@ -4,7 +4,16 @@ import { getCycleWeeks, formatDuration } from '@/lib/trainingLogic';
 import { getWeeks } from '@/lib/programData';
 import { haptic } from '@/lib/workoutFeedback';
 
-// Unified 8-week training load chart switching cleanly between working Sets
+const SHORT_PHASE_LABELS = {
+  accumulation: 'Build',
+  deload: 'Deload',
+  intensification: 'Intensify',
+  consolidation: 'Hold',
+  comparison: 'Compare',
+  test: 'Test',
+};
+
+// Unified training load chart switching cleanly between working Sets
 // and Time trained, with a dashed cycle-average reference line and tappable weeks.
 export default function TrainingLoadChart({
   sessions,
@@ -194,26 +203,34 @@ export default function TrainingLoadChart({
         </div>
       </div>
 
-      {showPhaseBands && (
-        <div className="mt-2.5 grid grid-cols-8 gap-x-2.5 pt-1 text-center">
-          {/* Consecutive weeks of the same phase share one band with the full name. */}
+      {showPhaseBands && items.length > 0 && (
+        <div
+          className="mt-2.5 grid gap-x-2 pt-1 text-center"
+          style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+        >
+          {/* Consecutive weeks of the same phase share one band with concise labels. */}
           {items.reduce((groups, item) => {
             const last = groups[groups.length - 1];
             if (last && last.phase === item.phase) last.span += 1;
             else groups.push({ phase: item.phase, week: item.week, span: 1 });
             return groups;
-          }, []).map((group) => (
-            <span
-              key={group.week}
-              style={{ gridColumn: `span ${group.span} / span ${group.span}` }}
-              className={`min-w-0 border-t border-border pt-1.5 text-[11px] font-medium capitalize text-muted-foreground ${
-                group.span > 1 ? 'truncate' : 'overflow-visible whitespace-nowrap'
-              }`}
-              title={group.phase}
-            >
-              {group.phase || ''}
-            </span>
-          ))}
+          }, []).map((group) => {
+            const displayLabel = group.span <= 2
+              ? (SHORT_PHASE_LABELS[group.phase] || group.phase || '')
+              : (group.phase || '');
+            return (
+              <span
+                key={group.week}
+                style={{ gridColumn: `span ${group.span} / span ${group.span}` }}
+                className={`min-w-0 border-t border-border pt-1.5 text-[11px] font-medium capitalize text-muted-foreground ${
+                  group.span === 1 ? 'overflow-visible whitespace-nowrap' : 'truncate'
+                }`}
+                title={group.phase}
+              >
+                {displayLabel}
+              </span>
+            );
+          })}
         </div>
       )}
     </section>

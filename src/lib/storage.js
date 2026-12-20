@@ -134,17 +134,19 @@ const loadProgramWeeks = () => get('programWeeks', {});
 const saveProgramWeeks = (m) => set('programWeeks', m);
 export const loadAllProgramWeeks = () => loadProgramWeeks();
 
-export const loadCurrentWeek = (programId) => {
+export const loadCurrentWeek = (programId, maxWeeks = 52) => {
   const pid = programId || get('settings', {}).activeProgram || 'skill';
+  const upper = Math.max(1, Number(maxWeeks) || 52);
   const weeks = loadProgramWeeks();
-  if (weeks[pid] != null) return Math.min(8, Math.max(1, weeks[pid]));
-  if (pid === 'skill') return Math.min(8, Math.max(1, get('currentWeek', 1)));
+  if (weeks[pid] != null) return Math.min(upper, Math.max(1, Number(weeks[pid]) || 1));
+  if (pid === 'skill') return Math.min(upper, Math.max(1, Number(get('currentWeek', 1)) || 1));
   return 1;
 };
-export const saveCurrentWeek = (w, programId) => {
+export const saveCurrentWeek = (w, programId, maxWeeks = 52) => {
   const pid = programId || get('settings', {}).activeProgram || 'skill';
+  const upper = Math.max(1, Number(maxWeeks) || 52);
   const weeks = loadProgramWeeks();
-  weeks[pid] = Math.min(8, Math.max(1, w));
+  weeks[pid] = Math.min(upper, Math.max(1, Number(w) || 1));
   saveProgramWeeks(weeks);
 };
 
@@ -166,11 +168,50 @@ export const startNewCycle = (programId) => {
   set('programCycleStarts', starts);
 };
 
-// ── Session time budget (shared by Home and Plan) ────────────────────────────
+// ── Session time budget (weekday defaults on Plan + midnight-resetting today override on Home) ─
 export const TIME_PRESETS = [15, 30, 45, 60];
+export const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const clampTimeBudget = (minutes) => Math.max(10, Math.min(120, Math.round(Number(minutes)) || 30));
 export const loadTimeBudget = () => clampTimeBudget(get('timeBudget', 30));
 export const saveTimeBudget = (minutes) => set('timeBudget', clampTimeBudget(minutes));
+
+export const loadWeekdayBudgets = () => {
+  const stored = get('weekdayBudgets', {});
+  return stored && typeof stored === 'object' ? stored : {};
+};
+export const saveWeekdayBudget = (weekdayKey, minutes) => {
+  const key = String(weekdayKey || '').toLowerCase().slice(0, 3);
+  if (!WEEKDAY_KEYS.includes(key)) return false;
+  const all = loadWeekdayBudgets();
+  all[key] = clampTimeBudget(minutes);
+  const ok = set('weekdayBudgets', all);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
+  return ok;
+};
+export const getWeekdayBudget = (date = new Date()) => {
+  const key = WEEKDAY_KEYS[new Date(date).getDay()];
+  const stored = loadWeekdayBudgets()[key];
+  return stored != null ? clampTimeBudget(stored) : loadTimeBudget();
+};
+
+export const loadTodayTimeOverride = (now = new Date()) => {
+  const saved = get('todayTimeOverride', null);
+  if (!saved || typeof saved !== 'object') return null;
+  if (saved.date !== localDayKey(now)) {
+    remove('todayTimeOverride');
+    return null;
+  }
+  return clampTimeBudget(saved.minutes);
+};
+export const saveTodayTimeOverride = (minutes, now = new Date()) => {
+  const clamped = clampTimeBudget(minutes);
+  return set('todayTimeOverride', { date: localDayKey(now), minutes: clamped });
+};
+export const clearTodayTimeOverride = () => remove('todayTimeOverride');
+export const loadEffectiveTimeBudget = (now = new Date()) => {
+  const override = loadTodayTimeOverride(now);
+  return override != null ? override : getWeekdayBudget(now);
+};
 
 // ── Temporary daily warm-up checklist ────────────────────────────────────────
 // Checklist state survives route changes, reloads and tab switching, but is
@@ -300,6 +341,8 @@ export const clearLocalData = () => {
   remove('lastReminderDay');
   remove('equipmentNudgeDismissed');
   remove('timeBudget');
+  remove('weekdayBudgets');
+  remove('todayTimeOverride');
   remove('exerciseIncrements');
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
 };

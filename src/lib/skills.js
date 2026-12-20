@@ -1,4 +1,4 @@
-import { getExercise } from './programData';
+import { getExercise, normalizeExerciseId } from './programData';
 
 // Skill tracks map the app's individual progression exercises into a visual
 // tree and progression leaderboard. Legacy multi-level logs (e.g. pa_fl_hold
@@ -99,26 +99,34 @@ const getLevelStats = (lvl, unit, sessions) => {
   let totalSets = 0;
   const sessionDates = new Set();
 
-  const scanRaw = (rawExerciseId, requireProgression = null) => {
+  const scanRaw = (rawExerciseId, requireProgression = null, excludeRawId = null) => {
     if (!rawExerciseId) return;
+    const targetId = requireProgression ? rawExerciseId : normalizeExerciseId(rawExerciseId);
     for (const s of sessions || []) {
-      const entry = (s.exercises || []).find((e) => e.exerciseId === rawExerciseId);
-      if (!entry) continue;
-      for (const set of entry.sets || []) {
-        if (!set.completed || set.skipped) continue;
-        if (requireProgression && set.progression !== requireProgression) continue;
-        totalSets += 1;
-        sessionDates.add(s.id || s.date);
-        const val = readSetMetric(set, unit);
-        if (val != null && val >= bestValue) {
-          bestValue = val;
-          bestDate = s.date;
+      for (const entry of s.exercises || []) {
+        if (excludeRawId && entry.exerciseId === excludeRawId) continue;
+        const matches = requireProgression
+          ? entry.exerciseId === targetId
+          : normalizeExerciseId(entry.exerciseId) === targetId;
+        if (!matches) continue;
+        const isAliasEntry = !requireProgression && entry.exerciseId !== rawExerciseId;
+        for (const set of entry.sets || []) {
+          if (!set.completed || set.skipped) continue;
+          if (requireProgression && set.progression !== requireProgression) continue;
+          if (isAliasEntry && lvl.progression && set.progression && set.progression !== lvl.progression) continue;
+          totalSets += 1;
+          sessionDates.add(s.id || s.date);
+          const val = readSetMetric(set, unit);
+          if (val != null && val >= bestValue) {
+            bestValue = val;
+            bestDate = s.date;
+          }
         }
       }
     }
   };
 
-  scanRaw(lvl.exerciseId, null);
+  scanRaw(lvl.exerciseId, null, lvl.legacyExerciseId || null);
   if (lvl.legacyExerciseId) {
     scanRaw(lvl.legacyExerciseId, lvl.progression || null);
   }

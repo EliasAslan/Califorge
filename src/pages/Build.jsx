@@ -54,7 +54,7 @@ export default function Build() {
   const launchCustom = (workout) => {
     const programId = getActiveProgramId();
     const week = loadCurrentWeek(programId);
-    const equipmentPlan = getEquipmentCompatibleExercisePlan(workout.exercises, equipment, 'full', week);
+    const equipmentPlan = getEquipmentCompatibleExercisePlan(workout.exercises, equipment, 'full', week, programId);
     if (!equipmentPlan.length) {
       toast({ title: 'No compatible exercises', description: 'Enable equipment you have or choose other movements in your custom workout.' });
       return;
