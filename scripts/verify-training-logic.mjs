@@ -859,6 +859,86 @@ try {
   assert.equal(mockCatalog.getExercise('old_custom')?.id, 'custom_ex');
   assert.equal(mockCatalog.listExercises({ category: 'pull' }).length, 0);
 
+  // ── Personalized working set targets & cross-program consistency heatmap ──
+  const begTarget = logic.getPersonalizedSetTarget({
+    exerciseId: 'pushup',
+    sessions: [],
+    week: 1,
+    programId: 'skill',
+    athleteExperience: 'Beginner',
+  });
+  const advTarget = logic.getPersonalizedSetTarget({
+    exerciseId: 'pushup',
+    sessions: [],
+    week: 1,
+    programId: 'skill',
+    athleteExperience: 'Advanced',
+  });
+  assert.ok(begTarget && advTarget, 'Initial targets must be estimated from athlete experience');
+  assert.ok(begTarget.fillValue < advTarget.fillValue, 'Beginner initial target must be lower than Advanced');
+
+  const deloadTarget = logic.getPersonalizedSetTarget({
+    exerciseId: 'pushup',
+    sessions: [],
+    week: 4,
+    programId: 'skill',
+    athleteExperience: 'Advanced',
+  });
+  assert.equal(deloadTarget?.source, 'deload');
+  assert.ok(deloadTarget.fillValue <= begTarget.fillValue, 'Deload week target must stay conservative');
+
+  const historyTarget = logic.getPersonalizedSetTarget({
+    exerciseId: 'pushup',
+    sessions: [{
+      id: 'hist_push',
+      programId: 'skill',
+      date: new Date().toISOString(),
+      exercises: [{
+        exerciseId: 'pushup',
+        sets: [
+          { completed: true, skipped: false, actualReps: 10 },
+          { completed: true, skipped: false, actualReps: 10 },
+          { completed: true, skipped: false, actualReps: 10 },
+        ],
+      }],
+    }],
+    week: 2,
+    programId: 'skill',
+    setIndex: 0,
+    athleteExperience: 'Beginner',
+  });
+  assert.notEqual(historyTarget?.source, 'estimate', 'History must drive target when prior sessions exist');
+
+  // Cross-program consistency heatmap keeps active days across programs and
+  // immediately reflects deleted sessions or zero-completed-set sessions.
+  const nowFixed = new Date('2026-12-20T12:00:00Z').getTime();
+  const multiProgSessions = [
+    {
+      id: 'p1_s1',
+      programId: 'skill',
+      date: '2026-12-19T10:00:00Z',
+      exercises: [{ exerciseId: 'pushup', sets: [{ completed: true, skipped: false, actualReps: 10 }] }],
+    },
+    {
+      id: 'p2_s2',
+      programId: 'prog_adapted_custom',
+      date: '2026-12-20T10:00:00Z',
+      exercises: [{ exerciseId: 'pushup', sets: [{ completed: true, skipped: false, actualReps: 10 }] }],
+    },
+    {
+      id: 'skipped_only',
+      programId: 'skill',
+      date: '2026-12-18T10:00:00Z',
+      exercises: [{ exerciseId: 'pushup', sets: [{ completed: true, skipped: true, actualReps: 0 }] }],
+    },
+  ];
+  const allHm = logic.getTrainingHeatmap(multiProgSessions, { weeks: 4, nowMs: nowFixed, programId: null });
+  assert.equal(allHm.activeDays, 2, 'Skipped-only sessions must not count as active days');
+  assert.equal(allHm.currentStreak, 2, 'Cross-program consecutive days must preserve streak');
+  const afterDelete = logic.getTrainingHeatmap(multiProgSessions.slice(0, 1), { weeks: 4, nowMs: nowFixed, programId: null });
+  assert.equal(afterDelete.activeDays, 1);
+  assert.equal(afterDelete.currentStreak, 1);
+
   console.log('Califorge training logic checks passed.');
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });

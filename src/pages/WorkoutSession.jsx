@@ -9,7 +9,9 @@ import { categoryColor, getExercise, MODES } from '@/lib/programData';
 import {
   getLastPerformance, formatLastPerformance, formatClock, applyLoadToExerciseSets,
   getWeightUnit, kgToDisplayWeight, displayWeightToKg, formatLoad, formatTarget,
+  getPersonalizedSetTarget,
 } from '@/lib/trainingLogic';
+import { getAthleteProfile } from '@/lib/localDatabase';
 import { getCoachAdvice, buildAthleteProfile, applyCoachAdjustments } from '@/lib/coach';
 import {
   loadActiveSession, saveActiveSession, clearActiveSession, loadWorkoutLayout, saveWorkoutLayout,
@@ -91,6 +93,7 @@ export default function WorkoutSession() {
   const overviewRestSecondRef = useRef(null);
   const [, setIncrementTick] = useState(0);
   const [stageAnimate, setStageAnimate] = useState(false);
+  const [athleteExperience, setAthleteExperience] = useState('Intermediate');
   const visualMode = loadSettings().workoutVisualMode || 'badge';
   const stageMountedRef = useRef(false);
   const isRestPhase = session?.phase === 'rest';
@@ -178,6 +181,18 @@ export default function WorkoutSession() {
       sentinel = null;
     };
   }, [loaded]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAthleteProfile('default')
+      .then((prof) => {
+        if (!cancelled && prof?.setupContext?.experience) {
+          setAthleteExperience(prof.setupContext.experience);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     saveWorkoutLayout(layout);
@@ -1568,12 +1583,35 @@ export default function WorkoutSession() {
 
   const guidedPrimaryField = cur.type === 'hold' ? 'hold' : 'reps';
   const guidedStep = loadExerciseIncrement(cur.exerciseId, guidedPrimaryField, DEFAULT_STEP[guidedPrimaryField]);
+  const personalizedTarget = (() => {
+    if (isSkill) return null;
+    const explicitSuggested = guidedPrimaryField === 'reps' ? set?.suggestedReps : set?.suggestedSec;
+    if (Number.isFinite(explicitSuggested)) {
+      return {
+        field: guidedPrimaryField,
+        unit: guidedPrimaryField === 'hold' ? 's' : '',
+        displayTarget: explicitSuggested,
+        fillValue: explicitSuggested,
+        source: 'coach',
+        badge: 'Coach target',
+      };
+    }
+    return getPersonalizedSetTarget({
+      exerciseId: cur.exerciseId,
+      sessions,
+      week: session.week,
+      programId: session.programId,
+      setIndex: targetCursor.setIndex,
+      level: set?.progression || cur.progression || null,
+      athleteExperience,
+      coachTargets: rec?.targets || null,
+      coachField: rec?.field || null,
+    });
+  })();
+
   const guidedTargetFillValue = (() => {
     if (isSkill) return null;
-    if (rec?.field === guidedPrimaryField && rec?.targets?.length) {
-      const candidate = rec.targets[Math.min(targetCursor.setIndex, rec.targets.length - 1)];
-      if (Number.isFinite(candidate)) return candidate;
-    }
+    if (Number.isFinite(personalizedTarget?.fillValue)) return personalizedTarget.fillValue;
     const base = guidedPrimaryField === 'reps'
       ? first(set.targetReps)
       : (first(set.targetSec) ?? first(set.holdSec));
@@ -1919,6 +1957,7 @@ export default function WorkoutSession() {
                 onOpen={openSheet}
                 onStep={handleGuidedStep}
                 step={guidedStep}
+                recommendedTarget={personalizedTarget}
                 targetFillValue={guidedTargetFillValue}
                 onFillTarget={handleGuidedMatchPrev}
                 prevValue={guidedPrevValue}

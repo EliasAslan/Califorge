@@ -123,6 +123,37 @@ This section documents real bugs and design traps discovered mid-flight so the n
 
 ### Remaining Limitations & Optional Next Steps
 1. **Legacy stall banners outside `Training insights`**: Existing pre-M9 banners in `trainingLogic.js` / `coach.js` still show older 3-session stall copy alongside the new bodyweight-aware `Training insight` card; unifying those legacy banners onto `progressAnalytics.js` is a clean follow-up.
-2. **Sheet backdrop translucency**: Modal/sheet overlays (`bg-background/75`) allow faint page text bleed-through in some views; darkening the overlay or using opaque `bg-card` is a minor visual polish item.
-3. **Release cut (when ready)**: Bump `package.json`, `package-lock.json`, `src/lib/changelog.js` (`CURRENT_VERSION`), and add a German user-facing entry at the top of `CHANGELOG.md` per `CLAUDE.md`.
-4. **Optional Milestone 10 (NOT started)**: Only begin if a server-proxied Gemini API is desired (`@google/genai`, `ai.interactions.create`, `store: false`, env-configured model IDs, `maxDuration`, rate limiting).
+2. **Release cut (when ready)**: Bump `package.json`, `package-lock.json`, `src/lib/changelog.js` (`CURRENT_VERSION`), and add a German user-facing entry at the top of `CHANGELOG.md` per `CLAUDE.md`.
+3. **Optional Milestone 10 (NOT started)**: Only begin if a server-proxied Gemini API is desired (`@google/genai`, `ai.interactions.create`, `store: false`, env-configured model IDs, `maxDuration`, rate limiting).
+
+---
+
+## 6. Post-M9 Onboarding, Program Creation & Product Quality Refinement
+
+### What Changed
+- **Personalized Workout Targets (`src/lib/trainingLogic.js`, `src/pages/WorkoutSession.jsx`, `src/components/workout/SetInputs.jsx`)**:
+  - Added `getPersonalizedSetTarget()` as the single source of truth unifying `getRepRecommendation` (history, deload, test weeks, tendon caution), coach-applied targets, and non-maximal experience-scaled starting estimates (`Beginner` / `Intermediate` / `Advanced`) when no history exists.
+  - Updated `SetInputs.jsx` readout labels to distinguish pre-log targets (`Target · reps` / `Starting target · reps` / `Deload target · reps`) from logged sets (`Completed · target ...`).
+- **Visual Consistency & Exercise Artwork (`src/index.css`, `src/lib/appearance.js`)**:
+  - Shifted dark/light neutral ramps from olive/beige (`60 3%` / `45 10%`) to clean cool-neutral slate-stone (`222 12%`) and porcelain (`220 22% 98%`) so pastel accents stay crisp without muddy orange/brown blending; aligned `.console-page` / `.console-sheet` to the same ramp.
+  - Removed the yellow `--console-signal` / `--brand` tinted background and border overlay from `.console-hero-badge`, keeping a neutral card surface and hairline border consistent with watermark mode.
+- **Full-Page Onboarding & Program Studio (`src/pages/Onboarding.jsx`, `src/pages/ProgramCreate.jsx`, `src/lib/programEnrollment.js`, `src/domain/athleteProfile.js`)**:
+  - Replaced modal first-time onboarding with full-page `/onboarding` (Welcome + 6 adaptive steps with conditional muscle/skill focus, skill-level follow-up, and `localStorage` draft recovery across reloads); kept `ReleaseIntroSheet` strictly for returning-user upgrade notices.
+  - Built full-page `/programs/create` with an explicit choice between deterministic `programAdapter.js` generation (full phase/rationale/workout preview) and a 5-step guided External AI workflow, backed by shared `saveProgramDraft` / `activateProgram` enrollment helpers.
+- **Interactive External AI Coach Prompt (`src/ai/contextBuilder.js`)**:
+  - Upgraded `buildExternalAiPrompt('design_program')` to an 8-section coaching prompt (Role & Responsibilities, Athlete Context, Interview Protocol, Goal Prioritization, Programming Principles, Phase Design, Confirmation & Exact Output Schema, Self-Validation Requirements) without weakening `importValidator.js`.
+- **Settings Simplification (`src/pages/Profile.jsx`)**:
+  - Reorganized Settings with progressive disclosure (`DisclosureRow`) for *Training preferences*, *Built-in templates*, *Sounds & haptics*, and *Display & motion*, preserving all functionality while reducing visual clutter.
+- **Consistency Records & Heatmap (`src/components/progress/ActivityHeatmap.jsx`, `src/components/progress/AttendanceWidget.jsx`, `src/pages/HabitsDetail.jsx`)**:
+  - Changed overall consistency heatmaps and streaks to aggregate across all programs (`programId: null`) so switching programs never resets streaks, while keeping `getCycleConsistency` scoped to the active program's cycle.
+  - Added interactive tap/focus day inspection, a clear 4-level legend (`Rest`, `Light`, `Moderate`, `Full`), and an explicit rule explaining that any day with 1+ completed set counts.
+- **Sound & Haptic Refinement (`src/lib/workoutFeedback.js`)**:
+  - Made minor navigation taps (`tick`, `selection`) haptic-only and balanced chime durations and volumes for meaningful workout moments.
+
+### Verification & QA
+- `npm run typecheck:domain` — **PASS** (0 errors)
+- `npm run lint` — **PASS** (0 errors)
+- `npm run typecheck` — **PASS** (0 errors)
+- `npm test` — **PASS** (15/15 suites, 98 source files; includes new unit tests for `getPersonalizedSetTarget`, cross-program heatmap & deletion recalculation, and the 8-section AI coach prompt)
+- `npm run build` — **PASS** (`dist/assets/index-BIs4OBu4.js`, `1,180.98 kB`, gzip `323.81 kB`)
+- Live Browser QA (`http://localhost:3001/` & `http://localhost:3002/`, Desktop `1280×800` & Mobile `390×844`) — **PASS** across first-time onboarding + reload recovery, personalized plan generation, External AI 5-step flow + 8-section prompt inspection, simplified Settings disclosures, workout target display + neutral badge artwork, and interactive heatmap day inspection (0 console errors, 0 page errors, 0 horizontal overflow).

@@ -3,9 +3,9 @@ import { getTrainingHeatmap } from '@/lib/trainingLogic';
 import ActivityHeatmap from '@/components/progress/ActivityHeatmap';
 import Widget from '@/components/progress/Widget';
 
-// Full-width 14-week training intensity heatmap with streak and intensity legend.
-export default function AttendanceWidget({ sessions, programId, onClick, className = '' }) {
-  const heatmap = getTrainingHeatmap(sessions, { weeks: 14, programId });
+// Full-width 14-week training consistency heatmap across all completed workouts.
+export default function AttendanceWidget({ sessions, onClick, className = '' }) {
+  const heatmap = getTrainingHeatmap(sessions, { weeks: 14, programId: null });
 
   return (
     <Widget label="Activity · 14 weeks" onClick={onClick} className={`p-5 ${className}`}>

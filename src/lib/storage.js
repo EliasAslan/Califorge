@@ -268,7 +268,7 @@ export const DEFAULT_SETTINGS = {
   restVibration: true,
   athleteName: 'Athlete',
   theme: 'dark',
-  accent: 'blue',
+  accent: 'stone',
   activeProgram: 'skill',
   workoutVisualMode: 'badge',
   enjoyment: {}, // { [exerciseId]: 1–5 }
@@ -329,6 +329,14 @@ export const setEnjoymentFor = (id, value) => {
 export const hasDismissedEquipmentNudge = () => Boolean(get('equipmentNudgeDismissed', false));
 export const dismissEquipmentNudge = () => set('equipmentNudgeDismissed', true);
 
+// ── Interrupted onboarding draft recovery ────────────────────────────────────
+export const loadOnboardingDraft = () => {
+  const draft = get('onboardingDraft', null);
+  return draft && typeof draft === 'object' ? draft : null;
+};
+export const saveOnboardingDraft = (draft) => set('onboardingDraft', draft);
+export const clearOnboardingDraft = () => remove('onboardingDraft');
+
 // ── Local preference and active-session reset (training records live in IndexedDB) ─
 export const clearLocalData = () => {
   remove('activeSession');
@@ -340,6 +348,7 @@ export const clearLocalData = () => {
   remove('programCycleStarts');
   remove('lastReminderDay');
   remove('equipmentNudgeDismissed');
+  remove('onboardingDraft');
   remove('timeBudget');
   remove('weekdayBudgets');
   remove('todayTimeOverride');

@@ -32,6 +32,8 @@ import WorkoutSummary from '@/pages/WorkoutSummary';
 import PhaseComplete from '@/pages/PhaseComplete';
 import History from '@/pages/History';
 import SessionDetail from '@/pages/SessionDetail';
+import Onboarding from '@/pages/Onboarding';
+import ProgramCreate from '@/pages/ProgramCreate';
 
 function MotionPreferenceSync() {
   useEffect(() => {
@@ -119,6 +121,8 @@ function AppRoutes() {
         <Route path="/history" element={<History />} />
         <Route path="/history/:id" element={<SessionDetail />} />
         <Route path="/plan" element={<Plan />} />
+        <Route path="/programs/create" element={<ProgramCreate />} />
+        <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/build" element={<Build />} />
         <Route path="/build/exercise/:id" element={<ExerciseDetail />} />
         <Route path="/exercise/:id" element={<ExerciseDetail />} />

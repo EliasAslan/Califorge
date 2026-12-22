@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Bell,
   Check,
+  ChevronDown,
   ChevronRight,
   Download,
   Upload,
@@ -57,6 +58,13 @@ export default function Profile() {
   const [aiSheetOpen, setAiSheetOpen] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [openSection, setOpenSection] = useState({
+    trainingPrefs: false,
+    builtinPrograms: false,
+    displayMotion: false,
+    audioHaptics: false,
+  });
+  const toggleSection = (key) => setOpenSection((prev) => ({ ...prev, [key]: !prev[key] }));
   const [athleteProfile, setAthleteProfile] = useState(() => normalizeAthleteProfile(null));
 
   useEffect(() => {
@@ -349,112 +357,139 @@ export default function Profile() {
             onChange={changeUnits}
           />
         </div>
-      </Group>
-
-      <Group label="Program" footer="The program sets the structure. Daily adjustments never rewrite it.">
-        {PROGRAM_LIST.map((program) => {
-          const selected = settings.activeProgram === program.id;
-          return (
-            <button key={program.id} type="button" onClick={() => selectProgram(program.id)} aria-pressed={selected} className="cf-row">
-              <span className="cf-row-label">
-                {program.name}
-                <span className="cf-row-hint">{program.blurb}</span>
-              </span>
-              <Check size={17} strokeWidth={2.5} className={selected ? 'text-[var(--brand)]' : 'invisible'} aria-hidden="true" />
-            </button>
-          );
-        })}
-        <button type="button" onClick={() => navigate('/plan')} className="cf-row">
-          <span className="cf-row-label">Weekly schedule</span>
+        <button type="button" onClick={() => navigate('/onboarding?mode=edit&returnTo=/profile')} className="cf-row">
+          <span className="cf-row-label">
+            Guided athlete setup
+            <span className="cf-row-hint">Edit goals, focus, experience, schedule, and equipment</span>
+          </span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
-      </Group>
-
-      <Group label="Equipment" footer="Movements you can't do with this setup are swapped or skipped.">
-        <div className="cf-row-block flex flex-wrap gap-2">
-          {EQUIPMENT_OPTIONS.map((item) => {
-            const selected = (settings.equipment || []).includes(item);
-            return (
-              <button key={item} type="button" onClick={() => toggleEquipment(item)} aria-pressed={selected} className="cf-chip cf-press">
-                {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{item}
-              </button>
-            );
-          })}
-        </div>
-      </Group>
-
-      <Group label="Training focus" footer="Optional. Leave empty to train with built-in programs directly.">
-        <div className="cf-row-block space-y-3">
-          <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Primary goals (up to {MAX_PRIMARY_GOALS})</p>
-            <div className="flex flex-wrap gap-2">
-              {GOAL_OPTIONS.map((goal) => {
-                const selected = athleteProfile.goals.primary.includes(goal.id);
-                const maxed = !selected && athleteProfile.goals.primary.length >= MAX_PRIMARY_GOALS;
-                return (
-                  <button
-                    key={goal.id}
-                    type="button"
-                    disabled={maxed}
-                    onClick={() => toggleGoal('primary', goal.id)}
-                    aria-pressed={selected}
-                    className="cf-chip cf-press disabled:opacity-40"
-                  >
-                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{goal.label}
-                  </button>
-                );
-              })}
+        <DisclosureRow
+          label="Training preferences"
+          summary={`${(settings.equipment || []).length} equipment · ${athleteProfile.goals.primary.length + athleteProfile.goals.secondary.length} goals · ${athleteProfile.restrictions.avoidJoints.length} joints`}
+          open={openSection.trainingPrefs}
+          onToggle={() => toggleSection('trainingPrefs')}
+        >
+          <div className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">Equipment</p>
+              <div className="flex flex-wrap gap-2">
+                {EQUIPMENT_OPTIONS.map((item) => {
+                  const selected = (settings.equipment || []).includes(item);
+                  return (
+                    <button key={item} type="button" onClick={() => toggleEquipment(item)} aria-pressed={selected} className="cf-chip cf-press">
+                      {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{item}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">Main goals (up to {MAX_PRIMARY_GOALS})</p>
+              <div className="flex flex-wrap gap-2">
+                {GOAL_OPTIONS.map((goal) => {
+                  const selected = athleteProfile.goals.primary.includes(goal.id);
+                  const maxed = !selected && athleteProfile.goals.primary.length >= MAX_PRIMARY_GOALS;
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      disabled={maxed}
+                      onClick={() => toggleGoal('primary', goal.id)}
+                      aria-pressed={selected}
+                      className="cf-chip cf-press disabled:opacity-40"
+                    >
+                      {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{goal.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">Secondary goals (up to {MAX_SECONDARY_GOALS})</p>
+              <div className="flex flex-wrap gap-2">
+                {GOAL_OPTIONS.filter((g) => !athleteProfile.goals.primary.includes(g.id)).map((goal) => {
+                  const selected = athleteProfile.goals.secondary.includes(goal.id);
+                  const maxed = !selected && athleteProfile.goals.secondary.length >= MAX_SECONDARY_GOALS;
+                  return (
+                    <button
+                      key={goal.id}
+                      type="button"
+                      disabled={maxed}
+                      onClick={() => toggleGoal('secondary', goal.id)}
+                      aria-pressed={selected}
+                      className="cf-chip cf-press disabled:opacity-40"
+                    >
+                      {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{goal.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">Sensitive joints to protect</p>
+              <div className="flex flex-wrap gap-2">
+                {JOINT_RESTRICTION_OPTIONS.map((joint) => {
+                  const selected = athleteProfile.restrictions.avoidJoints.includes(joint.id);
+                  return (
+                    <button
+                      key={joint.id}
+                      type="button"
+                      onClick={() => toggleAvoidJoint(joint.id)}
+                      aria-pressed={selected}
+                      className="cf-chip cf-press"
+                    >
+                      {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{joint.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-          <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Secondary goals (up to {MAX_SECONDARY_GOALS})</p>
-            <div className="flex flex-wrap gap-2">
-              {GOAL_OPTIONS.filter((g) => !athleteProfile.goals.primary.includes(g.id)).map((goal) => {
-                const selected = athleteProfile.goals.secondary.includes(goal.id);
-                const maxed = !selected && athleteProfile.goals.secondary.length >= MAX_SECONDARY_GOALS;
-                return (
-                  <button
-                    key={goal.id}
-                    type="button"
-                    disabled={maxed}
-                    onClick={() => toggleGoal('secondary', goal.id)}
-                    aria-pressed={selected}
-                    className="cf-chip cf-press disabled:opacity-40"
-                  >
-                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{goal.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Joint restrictions to avoid</p>
-            <div className="flex flex-wrap gap-2">
-              {JOINT_RESTRICTION_OPTIONS.map((joint) => {
-                const selected = athleteProfile.restrictions.avoidJoints.includes(joint.id);
-                return (
-                  <button
-                    key={joint.id}
-                    type="button"
-                    onClick={() => toggleAvoidJoint(joint.id)}
-                    aria-pressed={selected}
-                    className="cf-chip cf-press"
-                  >
-                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}{joint.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        </DisclosureRow>
       </Group>
 
-      <Group label="Reminders">
+      <Group label="Program">
+        <button type="button" onClick={() => navigate('/programs/create')} className="cf-row">
+          <span className="cf-row-label">
+            Create or import a program
+            <span className="cf-row-hint">Build a personalized plan or use External AI</span>
+          </span>
+          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => navigate('/plan')} className="cf-row">
+          <span className="cf-row-label">Weekly schedule &amp; saved plans</span>
+          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
+        </button>
+        <DisclosureRow
+          label="Built-in templates"
+          summary={PROGRAM_LIST.find((p) => p.id === settings.activeProgram)?.name || 'Custom plan active'}
+          open={openSection.builtinPrograms}
+          onToggle={() => toggleSection('builtinPrograms')}
+        >
+          <div className="-mx-4 -my-3.5 divide-y divide-border/70">
+            {PROGRAM_LIST.map((program) => {
+              const selected = settings.activeProgram === program.id;
+              return (
+                <button key={program.id} type="button" onClick={() => selectProgram(program.id)} aria-pressed={selected} className="cf-row">
+                  <span className="cf-row-label">
+                    {program.name}
+                    <span className="cf-row-hint">{program.blurb}</span>
+                  </span>
+                  <Check size={17} strokeWidth={2.5} className={selected ? 'text-[var(--brand)]' : 'invisible'} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </DisclosureRow>
+      </Group>
+
+      <Group label="Reminders &amp; feedback">
         <ToggleRow label="Session reminders" value={settings.notifications} onChange={toggleNotifications} />
         {settings.notifications && (
           <>
             <label className="cf-row">
-              <span className="cf-row-label">Time</span>
+              <span className="cf-row-label">Reminder time</span>
               <input
                 type="time"
                 value={settings.reminderTime || '08:00'}
@@ -465,53 +500,59 @@ export default function Profile() {
             </label>
             <button type="button" onClick={sendTestReminder} className="cf-row">
               <span className="cf-row-label">
-                Send a test reminder
+                Send test reminder
                 {getNotificationPermission() !== 'granted' && (
-                  <span className="cf-row-hint">System notifications are off; you'll only hear the sound while Califorge is open.</span>
+                  <span className="cf-row-hint">System notifications are off; sound plays while Califorge is open.</span>
                 )}
               </span>
               <Bell size={15} className="text-muted-foreground" aria-hidden="true" />
             </button>
           </>
         )}
-      </Group>
-
-      <Group label="Workout feedback" footer="Warm acoustic chimes & tactile clicks. Choosing a countdown plays a short preview.">
-        <ToggleRow label="Rest timer sound" value={settings.restSound} onChange={(value) => update({ restSound: value })} />
-        <div className="cf-row">
-          <span className="cf-row-label">Countdown</span>
-          <Segment
-            label="Rest countdown sound"
-            value={selectedSound}
-            options={COUNTDOWN_SOUNDS.map((sound) => ({ value: sound.id, label: sound.label.replace(/ beeps$/i, '') }))}
-            onChange={(id) => { update({ restCountdownSound: id }); previewRestCountdownSound(id); }}
-          />
-        </div>
-        <ToggleRow label="Rest timer vibration" value={settings.restVibration} onChange={(value) => update({ restVibration: value })} />
-        <ToggleRow
-          label="Interface sounds"
-          value={settings.interfaceSound}
-          onChange={(value) => {
-            update({ interfaceSound: value });
-            if (value) previewUiSound('setComplete');
-          }}
-        />
-        <ToggleRow label="Haptics" value={settings.interfaceHaptics} onChange={(value) => { update({ interfaceHaptics: value }); if (value) previewHaptic(settings.hapticIntensity || 'medium', 'selection'); }} />
-        <div className="cf-row">
-          <span className="cf-row-label">Vibration strength</span>
-          <Segment
-            label="Vibration strength"
-            value={settings.interfaceHaptics ? (settings.hapticIntensity || 'medium') : 'off'}
-            options={HAPTIC_INTENSITIES.map((item) => ({ value: item.id, label: item.label }))}
-            onChange={(id) => {
-              update({
-                interfaceHaptics: id !== 'off',
-                hapticIntensity: id === 'off' ? (settings.hapticIntensity || 'medium') : id,
-              });
-              previewHaptic(id, 'confirm');
-            }}
-          />
-        </div>
+        <DisclosureRow
+          label="Sounds &amp; haptics"
+          summary={`${settings.restSound ? 'Timer audio on' : 'Timer muted'} · ${settings.interfaceHaptics ? `Haptics ${settings.hapticIntensity || 'medium'}` : 'Haptics off'}`}
+          open={openSection.audioHaptics}
+          onToggle={() => toggleSection('audioHaptics')}
+        >
+          <div className="-mx-4 -my-3.5 divide-y divide-border/70">
+            <ToggleRow label="Rest timer sound" value={settings.restSound} onChange={(value) => update({ restSound: value })} />
+            <div className="cf-row">
+              <span className="cf-row-label">Countdown cue</span>
+              <Segment
+                label="Rest countdown sound"
+                value={selectedSound}
+                options={COUNTDOWN_SOUNDS.map((sound) => ({ value: sound.id, label: sound.label.replace(/ beeps$/i, '') }))}
+                onChange={(id) => { update({ restCountdownSound: id }); previewRestCountdownSound(id); }}
+              />
+            </div>
+            <ToggleRow label="Rest timer vibration" value={settings.restVibration} onChange={(value) => update({ restVibration: value })} />
+            <ToggleRow
+              label="Workout chimes"
+              value={settings.interfaceSound}
+              onChange={(value) => {
+                update({ interfaceSound: value });
+                if (value) previewUiSound('setComplete');
+              }}
+            />
+            <ToggleRow label="Haptics" value={settings.interfaceHaptics} onChange={(value) => { update({ interfaceHaptics: value }); if (value) previewHaptic(settings.hapticIntensity || 'medium', 'selection'); }} />
+            <div className="cf-row">
+              <span className="cf-row-label">Vibration strength</span>
+              <Segment
+                label="Vibration strength"
+                value={settings.interfaceHaptics ? (settings.hapticIntensity || 'medium') : 'off'}
+                options={HAPTIC_INTENSITIES.map((item) => ({ value: item.id, label: item.label }))}
+                onChange={(id) => {
+                  update({
+                    interfaceHaptics: id !== 'off',
+                    hapticIntensity: id === 'off' ? (settings.hapticIntensity || 'medium') : id,
+                  });
+                  previewHaptic(id, 'confirm');
+                }}
+              />
+            </div>
+          </div>
+        </DisclosureRow>
       </Group>
 
       <Group label="Appearance">
@@ -547,38 +588,33 @@ export default function Profile() {
             })}
           </div>
         </div>
-        <div className="cf-row">
-          <span className="cf-row-label">Exercise art</span>
-          <Segment
-            label="Workout illustration style"
-            value={visualMode}
-            options={[{ value: 'badge', label: 'Badge' }, { value: 'watermark', label: 'Watermark' }]}
-            onChange={(mode) => update({ workoutVisualMode: mode })}
-          />
-        </div>
-        <ToggleRow label="Reduce motion" value={settings.reduceMotion} onChange={(value) => update({ reduceMotion: value })} />
+        <DisclosureRow
+          label="Display &amp; motion"
+          summary={`${visualMode === 'watermark' ? 'Watermark' : 'Badge'} art · ${settings.reduceMotion ? 'Reduced motion' : 'Standard motion'}`}
+          open={openSection.displayMotion}
+          onToggle={() => toggleSection('displayMotion')}
+        >
+          <div className="-mx-4 -my-3.5 divide-y divide-border/70">
+            <div className="cf-row">
+              <span className="cf-row-label">Exercise art</span>
+              <Segment
+                label="Workout illustration style"
+                value={visualMode}
+                options={[{ value: 'badge', label: 'Badge' }, { value: 'watermark', label: 'Watermark' }]}
+                onChange={(mode) => update({ workoutVisualMode: mode })}
+              />
+            </div>
+            <ToggleRow label="Reduce motion" value={settings.reduceMotion} onChange={(value) => update({ reduceMotion: value })} />
+          </div>
+        </DisclosureRow>
       </Group>
 
-      <Group label="Tools">
-        <button type="button" onClick={() => navigate('/build')} className="cf-row">
-          <span className="cf-row-label">Routine builder</span>
-          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
-        </button>
-        <button type="button" onClick={() => navigate('/profile/updates')} className="cf-row">
-          <span className="cf-row-label">
-            Version history
-            <span className="cf-row-hint tnum">What changed in v{CURRENT_VERSION} and earlier</span>
-          </span>
-          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
-        </button>
-      </Group>
-
-      <Group label="Data" footer="Everything lives in this browser. Export a file or copy JSON before switching devices or clearing site data.">
+      <Group label="Data &amp; tools" footer="Everything stays on this device. Export a backup before switching browsers or clearing site data.">
         <button type="button" onClick={() => setBackupSheetMode('export')} className="cf-row">
           <span className="cf-row-label">
             Export backup
             <span className="cf-row-hint tnum">
-              {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'} · {customWorkouts.length} {customWorkouts.length === 1 ? 'routine' : 'routines'} · {formatLastBackup(settings.lastBackupAt)}
+              {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'} · {formatLastBackup(settings.lastBackupAt)}
             </span>
           </span>
           <Download size={15} className="text-muted-foreground" aria-hidden="true" />
@@ -586,14 +622,25 @@ export default function Profile() {
         <button type="button" onClick={() => setBackupSheetMode('restore')} className="cf-row">
           <span className="cf-row-label">
             Restore backup
-            <span className="cf-row-hint">JSON file or pasted backup · Merge or Replace</span>
+            <span className="cf-row-hint">JSON file or pasted backup</span>
           </span>
           <Upload size={15} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <button type="button" onClick={() => setAiSheetOpen(true)} className="cf-row">
           <span className="cf-row-label">
-            External AI export and import
-            <span className="cf-row-hint">Copy redacted context prompt or import program JSON</span>
+            Quick External AI export &amp; import
+            <span className="cf-row-hint">Copy coaching prompt or paste JSON</span>
+          </span>
+          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => navigate('/build')} className="cf-row">
+          <span className="cf-row-label">Routine builder</span>
+          <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => navigate('/profile/updates')} className="cf-row">
+          <span className="cf-row-label">
+            Version history
+            <span className="cf-row-hint tnum">v{CURRENT_VERSION}</span>
           </span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
@@ -696,5 +743,33 @@ function ToggleRow({ label, value, onChange }) {
       <span className="cf-row-label">{label}</span>
       <span className={`cf-switch ${value ? 'is-on' : ''}`} aria-hidden="true"><span /></span>
     </button>
+  );
+}
+
+function DisclosureRow({ label, summary, open, onToggle, children }) {
+  return (
+    <div className="border-t border-border/70 first:border-t-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="cf-row"
+      >
+        <span className="cf-row-label">
+          {label}
+          {summary && <span className="cf-row-hint">{summary}</span>}
+        </span>
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-muted-foreground transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <div className="animate-drawer border-t border-border/60 bg-secondary/15 px-4 py-3.5">
+          {children}
+        </div>
+      )}
+    </div>
   );
 }

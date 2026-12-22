@@ -5,24 +5,22 @@ import { getSchedule, getActiveProgram, getWorkout, getExercise, categoryColor, 
 import { getPhaseForWeek, getWeekMeta, isDeloadWeek, isTestWeek, buildSession, getProgramDurationWeeks } from '@/lib/trainingLogic';
 import { planSessionForTimeBudget, getWarmupPlan } from '@/lib/routines';
 import {
-  loadCurrentWeek, saveCurrentWeek, startNewCycle, loadActiveSession, saveActiveSession, getEnjoyment, loadSettings, saveSettings,
+  loadCurrentWeek, saveCurrentWeek, startNewCycle, loadActiveSession, saveActiveSession, getEnjoyment, loadSettings,
   loadTimeBudget, loadWeekdayBudgets,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import { useWeeklyProgression } from '@/hooks/useWeeklyProgression';
 import { buildBuiltinProgramTemplates, cloneProgramForEditing, bumpProgramVersion } from '@/domain/programs';
-import { pauseEnrollment, resumeEnrollment, createTrainingWeekInstance } from '@/engine/weeklyProgression';
+import { activateProgram } from '@/lib/programEnrollment';
 import {
-  getAthleteProfile, listPrograms, putProgram, putProgramVersion,
-  listEnrollments, getWeekInstance, putEnrollment, putWeekInstance,
+  listPrograms, putProgram, putProgramVersion,
 } from '@/lib/localDatabase';
 import { toast } from '@/components/ui/use-toast';
 import { withViewTransition } from '@/lib/viewTransition';
 import ConfirmSheet from '@/components/ConfirmSheet';
-import ProgramAdapterSheet from '@/components/ProgramAdapterSheet';
 import ProgramManagerSheet from '@/components/ProgramManagerSheet';
 import ExerciseVisual from '@/components/ExerciseVisual';
-import { Check, ChevronDown, ChevronRight, Copy, Dumbbell, Layers, Moon, Play, SkipForward, SlidersHorizontal } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Dumbbell, Layers, Moon, Play, Plus, SkipForward } from 'lucide-react';
 
 const DOW_TO_SCHED = [6, 0, 1, 2, 3, 4, 5];
 
@@ -37,21 +35,18 @@ export default function Plan() {
   const [selectedDay, setSelectedDay] = useState(null);
   const [warmupPreviewDay, setWarmupPreviewDay] = useState(null);
   const [confirmNewCycle, setConfirmNewCycle] = useState(false);
-  const [adapterOpen, setAdapterOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
   const [programBusy, setProgramBusy] = useState(false);
   const [userPrograms, setUserPrograms] = useState([]);
-  const [athleteProfile, setAthleteProfile] = useState(null);
   const { data: sessions = [] } = useSessions();
   const weekly = useWeeklyProgression(programId);
   const totalWeeks = getProgramDurationWeeks(programId);
 
   const loadProgramsState = async () => {
     try {
-      const [saved, prof] = await Promise.all([listPrograms(), getAthleteProfile('default')]);
+      const saved = await listPrograms();
       registerUserPrograms(saved);
       setUserPrograms(saved);
-      setAthleteProfile(prof);
     } catch { /* non-fatal */ }
   };
 
@@ -62,86 +57,13 @@ export default function Plan() {
     return () => window.removeEventListener('califorge:migrations-complete', onSync);
   }, []);
 
-  const handleSaveDraftProgram = async ({ program: draft, versionRecord }) => {
-    setProgramBusy(true);
-    try {
-      await putProgram(draft);
-      await putProgramVersion(versionRecord);
-      await loadProgramsState();
-      setAdapterOpen(false);
-      toast({
-        title: 'Personalized draft saved',
-        description: `${draft.name} (${draft.durationWeeks} weeks) saved. Switch to it anytime in Manage programs.`,
-      });
-    } catch (error) {
-      toast({ title: 'Could not save draft', description: error?.message || 'Try again.', variant: 'destructive' });
-    } finally {
-      setProgramBusy(false);
-    }
-  };
-
   const handleSwitchProgram = async (targetProgram) => {
     if (!targetProgram?.id || targetProgram.id === programId) return;
     setProgramBusy(true);
     try {
-      const nowIso = new Date().toISOString();
-      const d = new Date();
-      const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const enrollments = await listEnrollments();
-      // Pause currently active enrollment cleanly
-      const outgoing = enrollments.find((e) => e.status === 'active');
-      if (outgoing) {
-        const outWeek = outgoing.activeWeekInstanceId ? await getWeekInstance(outgoing.activeWeekInstanceId) : null;
-        const paused = pauseEnrollment(outgoing, outWeek, nowIso);
-        await putEnrollment(paused.enrollment);
-        if (paused.weekInstance) await putWeekInstance(paused.weekInstance);
-      }
-      // Resume existing paused enrollment for target program, or start a fresh enrollment
-      const existingTarget = enrollments.find((e) => e.programId === targetProgram.id && e.status === 'paused');
-      let targetWeekNum = 1;
-      if (existingTarget) {
-        const targetWeek = existingTarget.activeWeekInstanceId ? await getWeekInstance(existingTarget.activeWeekInstanceId) : null;
-        const resumed = resumeEnrollment(existingTarget, targetWeek);
-        await putEnrollment(resumed.enrollment);
-        if (resumed.weekInstance) {
-          await putWeekInstance(resumed.weekInstance);
-          targetWeekNum = resumed.weekInstance.weekNumber || 1;
-        }
-      } else {
-        const enrId = `enr_${targetProgram.id}_${Date.now()}`;
-        const freshEnrollment = {
-          id: enrId,
-          programId: targetProgram.id,
-          programVersion: targetProgram.version || 1,
-          cycleNumber: 1,
-          status: 'active',
-          startedAt: nowIso,
-          pausedAt: null,
-          completedAt: null,
-          activeWeekInstanceId: null,
-          phaseProgress: {
-            currentPhaseId: targetProgram.phases?.[0]?.id || null,
-            completedWeeksInPhase: 0,
-            totalPlannedSlotsInPhase: 0,
-            completedSlotsInPhase: 0,
-          },
-        };
-        const wk1 = createTrainingWeekInstance({
-          enrollment: freshEnrollment,
-          program: targetProgram,
-          weekNumber: 1,
-          startDateKey: todayKey,
-        });
-        freshEnrollment.activeWeekInstanceId = wk1.id;
-        await putWeekInstance(wk1);
-        await putEnrollment(freshEnrollment);
-      }
-
-      const currentSettings = loadSettings();
-      saveCurrentWeek(targetWeekNum, targetProgram.id, targetProgram.durationWeeks || 8);
-      saveSettings({ ...currentSettings, activeProgram: targetProgram.id });
+      const { weekNumber } = await activateProgram({ targetProgram });
       setProgramId(targetProgram.id);
-      setWeek(targetWeekNum);
+      setWeek(weekNumber);
       setManagerOpen(false);
       toast({ title: 'Active program updated', description: `Switched to ${targetProgram.name}. Previous cycle was paused safely.` });
     } catch (error) {
@@ -253,11 +175,12 @@ export default function Plan() {
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setAdapterOpen(true)}
-            className="cf-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary/40 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            onClick={() => navigate('/programs/create')}
+            className="cf-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-opacity hover:opacity-95"
+            style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
           >
-            <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-            <span>Personalize</span>
+            <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
+            <span>Create plan</span>
           </button>
           <button
             type="button"
@@ -516,16 +439,6 @@ export default function Plan() {
         onConfirm={confirmStartNewCycle}
       />
 
-      <ProgramAdapterSheet
-        open={adapterOpen}
-        athleteProfile={athleteProfile}
-        settings={loadSettings()}
-        sessions={sessions}
-        busy={programBusy}
-        onClose={() => setAdapterOpen(false)}
-        onSaveDraft={handleSaveDraftProgram}
-      />
-
       <ProgramManagerSheet
         open={managerOpen}
         activeProgramId={programId}
@@ -536,6 +449,10 @@ export default function Plan() {
         onSelectProgram={handleSwitchProgram}
         onCloneProgram={handleCloneProgram}
         onSaveEdit={handleEditUserProgram}
+        onCreateNew={() => {
+          setManagerOpen(false);
+          navigate('/programs/create');
+        }}
       />
     </div>
   );

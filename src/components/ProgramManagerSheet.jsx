@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, Pencil, X } from 'lucide-react';
+import { Check, Copy, Pencil, Plus, X } from 'lucide-react';
 import useDialogFocusTrap from '@/hooks/useDialogFocusTrap';
 
 const ORIGIN_LABELS = {
@@ -23,6 +23,7 @@ export default function ProgramManagerSheet({
   onSelectProgram,
   onCloneProgram,
   onSaveEdit,
+  onCreateNew,
 }) {
   const titleId = useId();
   const dialogRef = useRef(null);
@@ -164,7 +165,7 @@ export default function ProgramManagerSheet({
                 <article
                   key={prog.id}
                   className={`rounded-2xl border p-3.5 ${
-                    isActive ? 'border-foreground/30 bg-secondary/40' : 'border-border/70 bg-secondary/15'
+                    isActive ? 'border-brand-soft bg-brand-soft' : 'border-border/70 bg-secondary/15'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -227,6 +228,17 @@ export default function ProgramManagerSheet({
                 </article>
               );
             })}
+            {onCreateNew && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onCreateNew}
+                className="cf-press mt-2 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary/35 px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-45"
+              >
+                <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                <span>Create or import a new program</span>
+              </button>
+            )}
           </div>
         )}
       </section>

@@ -110,35 +110,28 @@ const playTones = (notes) => {
   }
 };
 
-// Warm acoustic chimes & soft woody tactile clicks.
+// Subtle, restrained acoustic chimes for meaningful training moments.
+// Minor taps (tick / selection) stay haptic-only so navigating never feels noisy.
 const UI_CUES = {
-  tick: [
-    { frequency: 340, endFrequency: 165, duration: 0.028, attack: 0.003, volume: 0.036, timbre: 'tactile', cutoff: 1450 },
-  ],
-  selection: [
-    { frequency: 390, endFrequency: 185, duration: 0.032, attack: 0.003, volume: 0.042, timbre: 'tactile', cutoff: 1550 },
-  ],
   check: [
-    { frequency: 500, endFrequency: 240, duration: 0.038, attack: 0.003, volume: 0.048, timbre: 'woodblock', cutoff: 1900 },
+    { frequency: 480, endFrequency: 260, duration: 0.032, attack: 0.003, volume: 0.04, timbre: 'woodblock', cutoff: 1800 },
   ],
   confirm: [
-    { frequency: 587.3, duration: 0.11, attack: 0.006, volume: 0.042, timbre: 'marimba', cutoff: 2400 },
-    { frequency: 784.0, delay: 0.06, duration: 0.16, attack: 0.006, volume: 0.048, timbre: 'marimba', cutoff: 2600 },
+    { frequency: 587.3, duration: 0.09, attack: 0.005, volume: 0.038, timbre: 'marimba', cutoff: 2300 },
+    { frequency: 784.0, delay: 0.055, duration: 0.14, attack: 0.005, volume: 0.042, timbre: 'marimba', cutoff: 2500 },
   ],
   setComplete: [
-    { frequency: 659.25, duration: 0.14, attack: 0.006, volume: 0.055, timbre: 'marimba', cutoff: 2500 },
-    { frequency: 987.77, delay: 0.075, duration: 0.22, attack: 0.006, volume: 0.06, timbre: 'marimba', cutoff: 2800 },
+    { frequency: 659.25, duration: 0.11, attack: 0.005, volume: 0.046, timbre: 'marimba', cutoff: 2400 },
+    { frequency: 880.0, delay: 0.065, duration: 0.17, attack: 0.005, volume: 0.05, timbre: 'marimba', cutoff: 2600 },
   ],
   workoutStart: [
-    { frequency: 523.25, duration: 0.14, attack: 0.006, volume: 0.048, timbre: 'marimba', cutoff: 2300 },
-    { frequency: 659.25, delay: 0.085, duration: 0.16, attack: 0.006, volume: 0.054, timbre: 'marimba', cutoff: 2500 },
-    { frequency: 783.99, delay: 0.175, duration: 0.24, attack: 0.007, volume: 0.06, timbre: 'marimba', cutoff: 2700 },
+    { frequency: 523.25, duration: 0.11, attack: 0.006, volume: 0.042, timbre: 'marimba', cutoff: 2200 },
+    { frequency: 659.25, delay: 0.075, duration: 0.17, attack: 0.006, volume: 0.048, timbre: 'marimba', cutoff: 2500 },
   ],
   workoutFinish: [
-    { frequency: 523.25, duration: 0.16, attack: 0.007, volume: 0.05, timbre: 'marimba', cutoff: 2400 },
-    { frequency: 659.25, delay: 0.09, duration: 0.18, attack: 0.007, volume: 0.055, timbre: 'marimba', cutoff: 2600 },
-    { frequency: 783.99, delay: 0.18, duration: 0.2, attack: 0.007, volume: 0.06, timbre: 'marimba', cutoff: 2800 },
-    { frequency: 1046.5, delay: 0.28, duration: 0.34, attack: 0.008, volume: 0.068, timbre: 'marimba', cutoff: 3100 },
+    { frequency: 523.25, duration: 0.13, attack: 0.006, volume: 0.045, timbre: 'marimba', cutoff: 2300 },
+    { frequency: 659.25, delay: 0.08, duration: 0.15, attack: 0.006, volume: 0.05, timbre: 'marimba', cutoff: 2500 },
+    { frequency: 783.99, delay: 0.16, duration: 0.26, attack: 0.007, volume: 0.055, timbre: 'marimba', cutoff: 2700 },
   ],
 };
 
@@ -313,11 +306,11 @@ export const playRestCompleteSound = () => {
   // The race-start file ends with its own long "go" beep at 0, so the extra
   // chime would double the signal. Vibration still fires from the callers.
   if (getCountdownSoundId() === 'race') return;
-  // Warm ascending acoustic D-major chime arpeggio.
+  // Clean three-note rest-complete chime at balanced volume.
   playTones([
-    { frequency: 587.33, duration: 0.24, attack: 0.006, volume: 0.22, type: 'triangle', timbre: 'marimba', cutoff: 2600 },
-    { frequency: 739.99, delay: 0.14, duration: 0.28, attack: 0.006, volume: 0.25, type: 'triangle', timbre: 'marimba', cutoff: 2800 },
-    { frequency: 880.0, delay: 0.29, duration: 0.48, attack: 0.008, volume: 0.28, type: 'triangle', timbre: 'marimba', cutoff: 3000 },
+    { frequency: 587.33, duration: 0.16, attack: 0.006, volume: 0.15, type: 'triangle', timbre: 'marimba', cutoff: 2500 },
+    { frequency: 739.99, delay: 0.1, duration: 0.18, attack: 0.006, volume: 0.17, type: 'triangle', timbre: 'marimba', cutoff: 2650 },
+    { frequency: 880.0, delay: 0.2, duration: 0.3, attack: 0.007, volume: 0.2, type: 'triangle', timbre: 'marimba', cutoff: 2800 },
   ]);
 };
 

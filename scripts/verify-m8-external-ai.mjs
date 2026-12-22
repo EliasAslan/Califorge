@@ -157,6 +157,14 @@ try {
   assert.ok(ok.warnings.some((w) => w.includes('equipment')), 'Must warn on unowned equipment');
   assert.ok(ok.warnings.some((w) => w.includes('Straight-arm volume')), 'Must warn on high straight-arm weekly volume');
 
+  // Verify upgraded 8-section interactive coach prompt structure
+  const coachPrompt = ctx.buildExternalAiPrompt({ templateId: 'design_program', contextPacket: packet });
+  assert.ok(coachPrompt.includes('# 1. Role & Responsibilities'), 'Coach prompt must define role');
+  assert.ok(coachPrompt.includes('# 3. Interview Protocol'), 'Coach prompt must include interview protocol');
+  assert.ok(coachPrompt.includes('# 4. Goal Prioritization'), 'Coach prompt must include goal prioritization');
+  assert.ok(coachPrompt.includes('# 6. Phase Design'), 'Coach prompt must include phase design');
+  assert.ok(coachPrompt.includes('# 8. Self-Validation Requirements'), 'Coach prompt must include self-validation');
+
   console.log('Califorge M8 external AI context & import validator checks passed.');
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });

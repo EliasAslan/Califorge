@@ -11,7 +11,8 @@ export default function HabitsDetail() {
   const programId = getActiveProgramId();
   const currentWeek = loadCurrentWeek(programId);
   const c = getCycleConsistency(sessions, currentWeek, programId);
-  const heatmap = getTrainingHeatmap(sessions, { weeks: 16, programId });
+  // Overall consistency & streaks track every completed training day across programs.
+  const heatmap = getTrainingHeatmap(sessions, { weeks: 16, programId: null });
 
   const r = 46;
   const circ = 2 * Math.PI * r;
@@ -89,7 +90,7 @@ export default function HabitsDetail() {
             {heatmap.totalSessions} total {heatmap.totalSessions === 1 ? 'session' : 'sessions'}
           </span>
         </div>
-        <ActivityHeatmap heatmap={heatmap} showDayLabels showLegend cellSize="md" />
+        <ActivityHeatmap heatmap={heatmap} showDayLabels showLegend interactive cellSize="md" />
       </section>
 
       {/* Weekly Target Breakdown */}

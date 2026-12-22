@@ -112,7 +112,11 @@ export default function Home() {
           counts: { sessions: sessions.length, customWorkouts: customWorkouts.length },
         });
         setReleaseState(storedState);
-        setReleaseOnboarding(decision.mode === 'none' ? null : decision);
+        if (decision.mode === 'welcome') {
+          navigate('/onboarding', { replace: true });
+          return;
+        }
+        setReleaseOnboarding(decision.mode === 'upgrade' ? decision : null);
       } catch { /* keep Home resilient */ }
     })();
     return () => { cancelled = true; };

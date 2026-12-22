@@ -4,8 +4,14 @@ import BottomNav from '@/components/BottomNav';
 
 export default function Layout() {
   const { pathname } = useLocation();
-  // Hide bottom nav during an active workout session or full-screen phase completion review
-  const inSession = pathname === '/workout' || pathname === '/summary' || pathname === '/phase-complete' || pathname.startsWith('/workout/');
+  // Hide bottom nav during an active workout session, full-screen phase completion review,
+  // first-time onboarding, or full-page program creation.
+  const inSession = pathname === '/workout'
+    || pathname === '/summary'
+    || pathname === '/phase-complete'
+    || pathname.startsWith('/workout/')
+    || pathname === '/onboarding'
+    || pathname === '/programs/create';
 
   return (
     <div className="min-h-full">

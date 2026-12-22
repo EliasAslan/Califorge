@@ -1011,6 +1011,129 @@ const nextSetTargets = (analysis) => {
 };
 
 // options.level: the progression level currently selected for this exercise.
+// ── Single source of truth for personalized working set targets ───────────────
+// Combines exercise history (via getRepRecommendation), phase/deload context,
+// and athlete experience (when no history exists yet). Never recommends max
+// effort as an ordinary working target.
+export const getPersonalizedSetTarget = ({
+  exerciseId,
+  sessions = [],
+  week = 1,
+  programId = null,
+  setIndex = 0,
+  level = null,
+  athleteExperience = 'Intermediate',
+  coachTargets = null,
+  coachField = null,
+} = {}) => {
+  const ex = getExercise(exerciseId);
+  if (!ex || isPracticeType(ex.type) || (!ex.targetReps && !ex.targetSec)) return null;
+
+  const isHold = ex.type === 'hold';
+  const field = isHold ? 'hold' : 'reps';
+  const unit = isHold ? 's' : '';
+  const rawRange = isHold ? ex.targetSec : ex.targetReps;
+  const lo = Array.isArray(rawRange) ? Number(rawRange[0]) : Number(rawRange);
+  const hi = Array.isArray(rawRange) ? Number(rawRange[1] ?? rawRange[0]) : lo;
+  if (!Number.isFinite(lo)) return null;
+
+  const deload = isDeloadWeek(week, programId);
+  const phaseKey = getPhaseForWeek(week, programId)?.key || 'accumulation';
+
+  if (coachField === field && Array.isArray(coachTargets) && coachTargets.length > 0) {
+    const val = coachTargets[Math.min(Math.max(0, setIndex), coachTargets.length - 1)];
+    if (Number.isFinite(val)) {
+      return {
+        field,
+        unit,
+        displayTarget: val,
+        fillValue: val,
+        source: deload ? 'deload' : 'coach',
+        badge: deload ? 'Deload target' : 'Target',
+        reason: deload ? 'Lighter recovery week — keep reps crisp.' : 'Adapted from your recent sessions.',
+      };
+    }
+  }
+
+  const rec = getRepRecommendation(ex.id, sessions, week, programId, { level });
+  if (rec && rec.field === field && Array.isArray(rec.targets) && rec.targets.length > 0) {
+    const val = rec.targets[Math.min(Math.max(0, setIndex), rec.targets.length - 1)];
+    if (Number.isFinite(val)) {
+      const badge = rec.action === 'deload'
+        ? 'Deload target'
+        : rec.action === 'test'
+          ? 'Test week target'
+          : 'Target';
+      return {
+        field,
+        unit,
+        displayTarget: val,
+        fillValue: val,
+        source: rec.action || 'history',
+        badge,
+        reason: rec.headline || rec.text || 'Based on your recent performance.',
+      };
+    }
+  }
+
+  const exp = athleteExperience === 'Beginner' || athleteExperience === 'Advanced'
+    ? athleteExperience
+    : 'Intermediate';
+  const span = Math.max(0, hi - lo);
+  const step = isHold ? 2 : 1;
+
+  if (deload) {
+    return {
+      field,
+      unit,
+      displayTarget: lo,
+      fillValue: lo,
+      source: 'deload',
+      badge: 'Deload target',
+      reason: 'Lighter week — aim for clean, controlled volume.',
+    };
+  }
+
+  if (span <= step) {
+    const startVal = exp === 'Advanced' && phaseKey !== 'consolidation' ? hi : lo;
+    return {
+      field,
+      unit,
+      displayTarget: startVal,
+      fillValue: startVal,
+      source: 'estimate',
+      badge: 'Starting target',
+      reason: `Estimated for ${exp.toLowerCase()} level — adjust after your first set.`,
+    };
+  }
+
+  const roundToStep = (v) => Math.max(lo, Math.min(hi, Math.round(v / step) * step));
+  let rangeLo = lo;
+  let rangeHi = hi;
+  if (exp === 'Beginner') {
+    rangeLo = lo;
+    rangeHi = roundToStep(lo + span * 0.45);
+  } else if (exp === 'Intermediate') {
+    rangeLo = roundToStep(lo + span * 0.25);
+    rangeHi = roundToStep(lo + span * 0.72);
+  } else {
+    rangeLo = roundToStep(lo + span * 0.5);
+    rangeHi = hi;
+  }
+  if (rangeHi < rangeLo) rangeHi = rangeLo;
+  const fillValue = roundToStep((rangeLo + rangeHi) / 2);
+
+  return {
+    field,
+    unit,
+    displayTarget: rangeHi > rangeLo ? [rangeLo, rangeHi] : fillValue,
+    fillValue,
+    source: 'estimate',
+    badge: 'Starting target',
+    reason: `Realistic ${exp.toLowerCase()} working range — adapts once you log.`,
+  };
+};
+
 export const getRepRecommendation = (exerciseId, sessions, week, programId, options = {}) => {
   const ex = getExercise(exerciseId);
   if (!ex || isPracticeType(ex.type) || (!ex.targetReps && !ex.targetSec)) return null;

@@ -44,6 +44,7 @@ function Readout({
   value,
   unit = '',
   target = null,
+  targetBadge = 'Target',
   onOpen,
   compact = false,
   onStep = null,
@@ -59,13 +60,16 @@ function Readout({
     && prevValue != null
     && value !== prevValue
     && onMatchPrev;
+  const unitLabel = unit ? unit : (label === 'Reps' ? ' reps' : '');
   const fieldLabel = !goal
     ? label
-    : `${label} · target ${goal}${unit}`;
+    : value == null
+      ? `${targetBadge} · ${label.toLowerCase()}`
+      : `Completed · target ${goal}${unitLabel}`;
   const triggerAriaLabel = value != null
-    ? `${label}: ${value}${unit}. Tap to edit`
+    ? `${label}: ${value}${unit} completed. Target ${goal || 'none'}${unit}. Tap to edit`
     : goal
-      ? `${label}: target ${goal}${unit}. Tap to pick exact value`
+      ? `${targetBadge} ${label.toLowerCase()}: ${goal}${unit}. Tap to log exact value`
       : `${label}: not set. Tap to pick value`;
 
   if (compact) {
@@ -364,6 +368,7 @@ export default function SetInputs({
   variant = 'focus',
   onStep = null,
   step = 1,
+  recommendedTarget = null,
   targetFillValue = null,
   onFillTarget = null,
   prevValue = null,
@@ -374,6 +379,13 @@ export default function SetInputs({
   const type = exercise.type;
   const compact = variant === 'list';
   const setKey = `${exercise.exerciseId}:${set.id ?? set.index}`;
+  const repTarget = recommendedTarget?.field === 'reps'
+    ? recommendedTarget.displayTarget
+    : (set.suggestedReps ?? set.targetReps);
+  const holdTarget = recommendedTarget?.field === 'hold'
+    ? recommendedTarget.displayTarget
+    : (set.suggestedSec ?? set.targetSec ?? set.holdSec);
+  const targetBadge = recommendedTarget?.badge || 'Target';
   // Weight tracking is opt-in per exercise per session: the "Set added
   // weight" menu action stores a load on the exercise's sets, and this row
   // then appears so the tracking stays visible. Weighted exercises always
@@ -422,7 +434,8 @@ export default function SetInputs({
         <Readout
           label="Reps"
           value={set.actualReps}
-          target={set.targetReps}
+          target={repTarget}
+          targetBadge={targetBadge}
           onOpen={() => onOpen('reps')}
           compact={compact}
           onStep={onStep ? (delta) => onStep('reps', delta) : null}
@@ -452,7 +465,8 @@ export default function SetInputs({
         <Readout
           label="Reps"
           value={set.actualReps}
-          target={set.targetReps}
+          target={repTarget}
+          targetBadge={targetBadge}
           onOpen={() => onOpen('reps')}
           compact={compact}
           onStep={onStep ? (delta) => onStep('reps', delta) : null}
@@ -485,7 +499,8 @@ export default function SetInputs({
         <Readout
           label="Hold"
           value={set.actualSec}
-          target={set.targetSec}
+          target={holdTarget}
+          targetBadge={targetBadge}
           unit="s"
           onOpen={() => onOpen('hold')}
           compact={compact}
