@@ -28,6 +28,7 @@ try {
   await copyRewrite('src/lib/exerciseAdaptations.js', 'lib/exerciseAdaptations.mjs', libRewrites);
   await copyRewrite('src/lib/programData.js', 'lib/programData.mjs', libRewrites);
   await copyRewrite('src/lib/localDatabase.js', 'lib/localDatabase.mjs', []);
+  await copyRewrite('src/domain/athleteProfile.js', 'domain/athleteProfile.mjs', []);
   await copyRewrite('src/domain/programs.js', 'domain/programs.mjs', [
     ["'../lib/programData'", "'../lib/programData.mjs'"],
   ]);
@@ -35,6 +36,7 @@ try {
     ["'../lib/localDatabase'", "'../lib/localDatabase.mjs'"],
     ["'../lib/storage'", "'../lib/storage.mjs'"],
     ["'../domain/programs'", "'../domain/programs.mjs'"],
+    ["'../domain/athleteProfile'", "'../domain/athleteProfile.mjs'"],
   ]);
 
   // Seed legacy v2 localStorage state (IndexedDB undefined -> uses fallback store cleanly)

@@ -346,9 +346,10 @@ export default function Profile() {
             min="0"
             step="0.1"
             inputMode="decimal"
-            value={settings.bodyweight}
-            onChange={(event) => update({ bodyweight: event.target.value === '' ? '' : Number(event.target.value) })}
-            className="cf-row-input tnum" style={{ width: '4rem' }}
+            placeholder="Optional"
+            value={settings.bodyweight ?? ''}
+            onChange={(event) => update({ bodyweight: event.target.value === '' ? null : Number(event.target.value) })}
+            className="cf-row-input tnum" style={{ width: '4.5rem' }}
           />
           <Segment
             label="Weight unit"

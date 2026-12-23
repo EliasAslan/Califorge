@@ -9,6 +9,8 @@ import {
 } from '@/ai/contextBuilder';
 import { validateAiProgramImport } from '@/ai/importValidator';
 import { buildBuiltinProgramTemplates } from '@/domain/programs';
+import { mergeAthleteProfileWithSettings } from '@/domain/athleteProfile';
+import { getProgramById } from '@/lib/programData';
 import { loadCurrentWeek } from '@/lib/storage';
 
 // Calm, zero-backend External AI export/import sheet.
@@ -54,20 +56,16 @@ export default function AiExportImportSheet({
   }, [open, busy, onClose]);
 
   const activeProgram = useMemo(() => {
-    const templates = buildBuiltinProgramTemplates();
     const pid = settings?.activeProgram || 'skill';
+    const registered = getProgramById(pid);
+    if (registered) return registered;
+    const templates = buildBuiltinProgramTemplates();
     return templates[pid] || templates.skill;
   }, [settings?.activeProgram]);
 
   const contextPacket = useMemo(
     () => buildAiContextPacket({
-      athleteProfile: {
-        ...athleteProfile,
-        displayName: settings?.athleteName || athleteProfile?.displayName,
-        equipment: settings?.equipment || athleteProfile?.equipment || [],
-        bodyweightKg: Number(settings?.bodyweight) || athleteProfile?.bodyweightKg || 70,
-        units: settings?.units === 'lb' ? 'lb' : 'kg',
-      },
+      athleteProfile: mergeAthleteProfileWithSettings(athleteProfile, settings, bodyweightEntries),
       activeProgram,
       currentWeek: loadCurrentWeek(activeProgram.id),
       sessions,

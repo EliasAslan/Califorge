@@ -2,7 +2,10 @@
 // Bounded, privacy-redacted context builder for External AI workflows (zero network).
 // Excludes displayName and free-text workout notes by default.
 import { defaultCatalogProvider } from '../domain/catalogProvider';
-import { normalizeAthleteProfile } from '../domain/athleteProfile';
+import {
+  normalizeAthleteProfile,
+  summarizeAthleteDataProvenance,
+} from '../domain/athleteProfile';
 
 /**
  * @typedef {import('../domain/catalogProvider').CatalogProvider} CatalogProvider
@@ -103,28 +106,57 @@ export function buildAiContextPacket({
       weightKg: Number(w.weightKg) || null,
     }));
 
+  const provenance = summarizeAthleteDataProvenance(profile, sessions);
+
   /** @type {Record<string, any>} */
   const athlete = {
     units: profile.units,
     bodyweightKg: profile.bodyweightKg,
+    bodyweightStatus: profile.bodyweightSource,
     goals: profile.goals,
     equipment: profile.equipment,
     restrictions: profile.restrictions,
   };
   if (profile.setupContext) {
-    athlete.experience = profile.setupContext.experience;
-    athlete.preferredDaysPerWeek = profile.setupContext.preferredDaysPerWeek;
-    athlete.preferredMinutesPerSession = profile.setupContext.preferredMinutesPerSession;
-    if (profile.setupContext.muscleGroups.length > 0) {
-      athlete.muscleFocus = profile.setupContext.muscleGroups;
+    const sc = profile.setupContext;
+    if (sc.experienceConfirmed) {
+      athlete.experience = sc.experience;
     }
-    if (profile.setupContext.skillFocus.length > 0) {
-      athlete.skillFocus = profile.setupContext.skillFocus;
+    athlete.preferredDaysPerWeek = sc.preferredDaysPerWeek;
+    if (sc.trainingDays.length > 0) {
+      athlete.trainingDays = sc.trainingDays;
     }
-    if (profile.setupContext.trainingLocation) {
-      athlete.trainingLocation = profile.setupContext.trainingLocation;
+    if (sc.preferredMinutesConfirmed) {
+      athlete.preferredMinutesPerSession = sc.preferredMinutesPerSession;
+    }
+    if (Object.keys(sc.weekdayMinutes).length > 0) {
+      athlete.weekdayMinutes = sc.weekdayMinutes;
+    }
+    if (sc.trainingPace) {
+      athlete.trainingPace = sc.trainingPace;
+    }
+    if (Object.keys(sc.benchmarks).length > 0) {
+      athlete.confirmedBenchmarks = sc.benchmarks;
+    }
+    if (sc.muscleGroups.length > 0) {
+      athlete.muscleFocus = sc.muscleGroups;
+    }
+    if (sc.specificMuscles.length > 0) {
+      athlete.specificMuscles = sc.specificMuscles;
+    }
+    if (sc.skillFocus.length > 0) {
+      athlete.skillFocus = sc.skillFocus;
+      athlete.skillStates = sc.skillStates;
+    }
+    if (sc.trainingLocation) {
+      athlete.trainingLocation = sc.trainingLocation;
     }
   }
+  athlete.dataProvenance = {
+    confirmed: provenance.confirmed,
+    measuredFromHistory: provenance.measured,
+    unknown: provenance.unknown,
+  };
   if (includeDisplayName) athlete.displayName = profile.displayName;
 
   const programSummary = activeProgram
@@ -171,23 +203,25 @@ export function buildExternalAiPrompt({ templateId, contextPacket }) {
       'You are an experienced calisthenics programming coach helping an athlete design a realistic, safe, and effective training plan for Califorge.',
       'Act as a thoughtful coach — not a form generator. First understand the athlete through a brief, natural conversation, resolve priorities, design a clear training strategy, and only then output valid Califorge JSON.',
       '',
-      '# 2. Athlete Context (already known — do not re-ask unless clarifying)',
+      '# 2. Athlete Context (confirmed vs unknown — never treat null/unknown fields as facts)',
       '```json',
       json,
       '```',
       '',
       '# 3. Interview Protocol',
-      '- Start by acknowledging what is already in the context above and asking about the athlete\'s main goal (or confirming it if already listed).',
-      '- Ask only focused, relevant follow-up questions based on their answers (e.g., current skill level if training skills, muscle priorities if training hypertrophy, weekly days, session time, equipment limits, or joint sensitivities).',
-      '- Skip questions already answered in the context. Keep the conversation natural — use structured choices only when they make answering easier.',
-      '- Do not generate the final JSON until you understand their goals, level, schedule, and constraints.',
+      '- Distinguish strictly between `dataProvenance.confirmed` / `measuredFromHistory` (known facts) and `dataProvenance.unknown` (missing info). Never fabricate or assume missing values (for example, do not assume a bodyweight if `bodyweightKg` is `null`).',
+      '- Start by briefly acknowledging what is already confirmed above and asking only focused follow-up questions for important items listed in `dataProvenance.unknown` (e.g., main goal, movement ability, weekly days, session duration, or joint sensitivities).',
+      '- Skip questions already answered in the context. If the athlete is a beginner (`experience: "Beginner"` or no history), explain choices in plain everyday language and avoid unnecessary training jargon.',
+      '- Do not generate the final JSON until you understand their goals, movement ability, schedule, session time, and constraints.',
       '',
       '# 4. Goal Prioritization',
-      '- Separate primary goals from secondary goals.',
+      '- Separate primary goals from secondary goals, and respect `skillStates` (`learn` vs `active`) when present.',
       '- Spot competing demands (for example, heavy straight-arm skills + high-volume pushing) and propose a realistic prioritization with a brief explanation.',
       '',
       '# 5. Programming Principles',
       '- Match exercise selection strictly to `athlete.equipment` and `athlete.restrictions` (`avoidJoints`, `avoidExerciseIds`).',
+      '- Use movement-specific ability (`confirmedBenchmarks` and `recentSessions`) rather than assuming every movement matches the athlete\'s overall experience tier.',
+      '- Respect `athlete.trainingDays`, `athlete.weekdayMinutes` / `preferredMinutesPerSession`, and `athlete.trainingPace` so each workout realistically fits warm-up, working sets, rest, and transitions.',
       '- Balance push, pull, legs, and core; protect connective tissue (keep straight-arm weekly volume <= 12 sets/week unless the athlete is advanced and explicitly requests more).',
       '- Prescribe realistic, non-maximal working targets and sustainable weekly volume.',
       '',

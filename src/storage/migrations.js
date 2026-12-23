@@ -24,6 +24,7 @@ import {
   createProgramVersionSnapshot,
   getPhaseForProgramWeek,
 } from '../domain/programs';
+import { parseValidBodyweightKg } from '../domain/athleteProfile';
 
 const MIGRATION_META_ID = 'migration_state';
 const V3_STEPS = Object.freeze(['v3_profile', 'v3_program_versions', 'v3_enrollments']);
@@ -84,11 +85,14 @@ export async function runV3Migrations({ now = new Date(), resetState = false } =
     const existing = await getAthleteProfile('default');
     if (!existing) {
       const settings = loadSettings();
+      const units = settings.units === 'lb' ? 'lb' : 'kg';
+      const bodyweightKg = parseValidBodyweightKg(settings.bodyweight, units);
       await putAthleteProfile({
         id: 'default',
         displayName: settings.athleteName || 'Athlete',
-        units: settings.units === 'lb' ? 'lb' : 'kg',
-        bodyweightKg: Number(settings.bodyweight) || 70,
+        units,
+        bodyweightKg,
+        bodyweightSource: bodyweightKg != null ? 'confirmed' : 'unknown',
         equipment: Array.isArray(settings.equipment) ? [...settings.equipment] : [],
         goals: { primary: [], secondary: [] },
         restrictions: { avoidJoints: [], avoidExerciseIds: [] },

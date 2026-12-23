@@ -1010,11 +1010,40 @@ const nextSetTargets = (analysis) => {
   });
 };
 
+// Map a confirmed movement benchmark band to an ordinal starting tier (1..3) or null.
+const benchmarkBandToTier = (category, band) => {
+  if (typeof band !== 'string') return null;
+  const lower = band.trim().toLowerCase().replace(/\s+/g, '').replace(/[–—]/g, '-');
+  if (!lower || lower === 'unsure' || lower === 'unknown') return null;
+  if (category === 'skill') {
+    if (lower === 'notyet' || lower === '<15s') return 1;
+    if (lower === '15-30s') return 2;
+    if (lower === '30s+') return 3;
+    return null;
+  }
+  if (category === 'pull') {
+    if (lower === 'learning' || lower === '0') return 1;
+    if (lower === '1-5' || lower === '6-12') return 2;
+    if (lower === '13-20' || lower === '20+') return 3;
+    return null;
+  }
+  if (category === 'legs') {
+    if (lower === 'learning' || lower === '0' || lower === '1-5' || lower === '6-12') return 1;
+    if (lower === '13-20') return 2;
+    if (lower === '20+') return 3;
+    return null;
+  }
+  if (lower === 'learning' || lower === '0' || lower === '1-5') return 1;
+  if (lower === '6-12') return 2;
+  if (lower === '13-20' || lower === '20+') return 3;
+  return null;
+};
+
 // options.level: the progression level currently selected for this exercise.
 // ── Single source of truth for personalized working set targets ───────────────
 // Combines exercise history (via getRepRecommendation), phase/deload context,
-// and athlete experience (when no history exists yet). Never recommends max
-// effort as an ordinary working target.
+// confirmed movement benchmarks, training pace, and athlete experience (when
+// no history exists yet). Never recommends max effort as an ordinary target.
 export const getPersonalizedSetTarget = ({
   exerciseId,
   sessions = [],
@@ -1023,6 +1052,7 @@ export const getPersonalizedSetTarget = ({
   setIndex = 0,
   level = null,
   athleteExperience = 'Intermediate',
+  athleteProfile = null,
   coachTargets = null,
   coachField = null,
 } = {}) => {
@@ -1076,9 +1106,21 @@ export const getPersonalizedSetTarget = ({
     }
   }
 
-  const exp = athleteExperience === 'Beginner' || athleteExperience === 'Advanced'
-    ? athleteExperience
-    : 'Intermediate';
+  const sc = athleteProfile?.setupContext || null;
+  const exp = (sc?.experience === 'Beginner' || sc?.experience === 'Advanced' || sc?.experience === 'Intermediate')
+    ? sc.experience
+    : (athleteExperience === 'Beginner' || athleteExperience === 'Advanced' ? athleteExperience : 'Intermediate');
+
+  // Prefer movement-specific confirmed benchmark over global experience when no history exists yet.
+  const benchmarks = sc?.benchmarks || {};
+  let bmTier = null;
+  if (ex.category === 'pull') bmTier = benchmarkBandToTier('pull', benchmarks.pullups || benchmarks.rows);
+  else if (ex.category === 'push') bmTier = benchmarkBandToTier('push', benchmarks.pushups || benchmarks.dips);
+  else if (ex.category === 'legs') bmTier = benchmarkBandToTier('legs', benchmarks.squats);
+  else if (ex.category === 'skill') bmTier = benchmarkBandToTier('skill', benchmarks.wall_handstand);
+
+  const effectiveTier = bmTier ?? (exp === 'Beginner' ? 1 : exp === 'Advanced' ? 3 : 2);
+  const pace = typeof sc?.trainingPace === 'string' ? sc.trainingPace.toLowerCase() : 'balanced';
   const span = Math.max(0, hi - lo);
   const step = isHold ? 2 : 1;
 
@@ -1095,31 +1137,41 @@ export const getPersonalizedSetTarget = ({
   }
 
   if (span <= step) {
-    const startVal = exp === 'Advanced' && phaseKey !== 'consolidation' ? hi : lo;
+    const startVal = effectiveTier === 3 && phaseKey !== 'consolidation' && pace !== 'sustainable' ? hi : lo;
     return {
       field,
       unit,
       displayTarget: startVal,
       fillValue: startVal,
-      source: 'estimate',
+      source: bmTier != null ? 'benchmark' : 'estimate',
       badge: 'Starting target',
-      reason: `Estimated for ${exp.toLowerCase()} level — adjust after your first set.`,
+      reason: bmTier != null
+        ? 'Estimated from your movement baseline — adapts once you log.'
+        : `Estimated for ${exp.toLowerCase()} level — adjust after your first set.`,
     };
   }
 
   const roundToStep = (v) => Math.max(lo, Math.min(hi, Math.round(v / step) * step));
   let rangeLo = lo;
   let rangeHi = hi;
-  if (exp === 'Beginner') {
+  if (effectiveTier === 1) {
     rangeLo = lo;
     rangeHi = roundToStep(lo + span * 0.45);
-  } else if (exp === 'Intermediate') {
+  } else if (effectiveTier === 2) {
     rangeLo = roundToStep(lo + span * 0.25);
     rangeHi = roundToStep(lo + span * 0.72);
   } else {
     rangeLo = roundToStep(lo + span * 0.5);
     rangeHi = hi;
   }
+
+  // Apply training pace conservatively without prescribing maximal effort as an ordinary working target.
+  if (pace === 'sustainable') {
+    rangeHi = Math.max(rangeLo, roundToStep(rangeHi - span * 0.15));
+  } else if (pace === 'challenging' && phaseKey !== 'consolidation') {
+    rangeLo = Math.min(rangeHi, roundToStep(rangeLo + span * 0.12));
+  }
+
   if (rangeHi < rangeLo) rangeHi = rangeLo;
   const fillValue = roundToStep((rangeLo + rangeHi) / 2);
 
@@ -1128,9 +1180,11 @@ export const getPersonalizedSetTarget = ({
     unit,
     displayTarget: rangeHi > rangeLo ? [rangeLo, rangeHi] : fillValue,
     fillValue,
-    source: 'estimate',
+    source: bmTier != null ? 'benchmark' : 'estimate',
     badge: 'Starting target',
-    reason: `Realistic ${exp.toLowerCase()} working range — adapts once you log.`,
+    reason: bmTier != null
+      ? 'Estimated from your movement baseline — adapts once you log.'
+      : `Realistic ${exp.toLowerCase()} working range — adapts once you log.`,
   };
 };
 

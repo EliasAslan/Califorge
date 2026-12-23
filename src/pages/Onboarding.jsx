@@ -5,6 +5,8 @@ import {
   JOINT_RESTRICTION_OPTIONS,
   mapSetupToCanonicalGoals,
   normalizeAthleteProfile,
+  normalizeTrainingPace,
+  parseValidBodyweightKg,
   sanitizeSetupContext,
 } from '@/domain/athleteProfile';
 import { buildBuiltinProgramTemplates } from '@/domain/programs';
@@ -187,25 +189,55 @@ function buildInitialDraft(existingProfile, settings, storedDraft, isEditMode) {
   const defaultMins = TIME_PRESETS.includes(sc?.preferredMinutesPerSession)
     ? sc.preferredMinutesPerSession
     : (TIME_PRESETS.includes(loadTimeBudget()) ? loadTimeBudget() : 30);
-  const daysCount = sc?.preferredDaysPerWeek || 3;
-  const presetMask = daysCount >= 5
-    ? [1, 1, 1, 0, 1, 1, 0]
-    : daysCount === 4
-      ? [1, 1, 0, 1, 1, 0, 0]
-      : [1, 0, 1, 0, 1, 0, 0];
+
+  // Restore explicit trainingDays + per-day minutes if saved, else derive clean preset mask
+  let initialSchedule;
+  if (Array.isArray(sc?.trainingDays) && sc.trainingDays.length >= 2) {
+    initialSchedule = DAY_TO_WEEKDAY_KEY.map((dayKey) => {
+      if (!sc.trainingDays.includes(dayKey)) return 0;
+      return sc.weekdayMinutes?.[dayKey] || defaultMins;
+    });
+  } else {
+    const daysCount = sc?.preferredDaysPerWeek || 3;
+    const presetMask = daysCount >= 5
+      ? [1, 1, 1, 0, 1, 1, 0]
+      : daysCount === 4
+        ? [1, 1, 0, 1, 1, 0, 0]
+        : [1, 0, 1, 0, 1, 0, 0];
+    initialSchedule = presetMask.map((on) => (on ? defaultMins : 0));
+  }
 
   const skillMap = {};
-  (sc?.skillFocus || []).forEach((id) => { skillMap[id] = 'learn'; });
+  (sc?.skillFocus || []).forEach((id) => {
+    skillMap[id] = sc?.skillStates?.[id] === 'active' ? 'active' : 'learn';
+  });
 
   const focusLevels = {};
   (sc?.specificMuscles || []).forEach((id) => {
-    if (ANATOMY_REGIONS.some((r) => r.id === id)) focusLevels[id] = 1;
+    if (ANATOMY_REGIONS.some((r) => r.id === id)) {
+      focusLevels[id] = sc?.muscleFocusLevels?.[id] === 2 ? 2 : 1;
+    }
   });
 
   const displayName = settings?.athleteName && settings.athleteName !== 'Athlete'
     ? settings.athleteName
     : existingProfile?.displayName && existingProfile.displayName !== 'Athlete'
       ? existingProfile.displayName
+      : '';
+
+  const paceLabel = sc?.trainingPace === 'sustainable'
+    ? 'Sustainable'
+    : sc?.trainingPace === 'challenging'
+      ? 'Challenging'
+      : 'Balanced';
+
+  const savedBenchmarks = sc?.benchmarks || {};
+  const existingBwDisplay = settings?.bodyweight != null && settings.bodyweight !== ''
+    ? String(settings.bodyweight)
+    : existingProfile?.bodyweightKg != null
+      ? String(settings?.units === 'lb'
+          ? Number((existingProfile.bodyweightKg * 2.2046226218).toFixed(1))
+          : existingProfile.bodyweightKg)
       : '';
 
   return {
@@ -223,22 +255,23 @@ function buildInitialDraft(existingProfile, settings, storedDraft, isEditMode) {
       ? settings.equipment
       : ['Pull-up bar', 'Rings', 'Parallettes', 'Wall'],
     experienceId: expId,
+    // Unknown benchmarks default to 'Unsure' so unconfirmed defaults are never fabricated as athlete facts.
     benchmarks: {
-      pushups: '6–12',
-      pullups: '1–5',
-      rows: '6–12',
-      dips: '1–5',
-      squats: '13–20',
-      wall_handstand: 'Not yet',
+      pushups: savedBenchmarks.pushups || 'Unsure',
+      pullups: savedBenchmarks.pullups || 'Unsure',
+      rows: savedBenchmarks.rows || 'Unsure',
+      dips: savedBenchmarks.dips || 'Unsure',
+      squats: savedBenchmarks.squats || 'Unsure',
+      wall_handstand: savedBenchmarks.wall_handstand || 'Unsure',
     },
-    schedule: presetMask.map((on) => (on ? defaultMins : 0)),
+    schedule: initialSchedule,
     defaultDuration: defaultMins,
-    pace: 'Balanced',
+    pace: paceLabel,
     hasLimitation: (existingProfile?.restrictions?.avoidJoints || []).length > 0,
     avoidJoints: existingProfile?.restrictions?.avoidJoints || [],
     displayName,
     units: settings?.units === 'lb' ? 'lb' : 'kg',
-    bodyweight: isEditMode ? String(settings?.bodyweight || '') : '',
+    bodyweight: isEditMode ? existingBwDisplay : '',
     selectedBuiltinId: settings?.activeProgram && ['skill', 'ppl', 'upper_lower'].includes(settings.activeProgram)
       ? settings.activeProgram
       : 'skill',
@@ -363,6 +396,13 @@ export default function Onboarding() {
     const specificMuscles = draft.isFullBody
       ? []
       : Object.entries(draft.focusLevels || {}).filter(([, lvl]) => lvl > 0).map(([id]) => id);
+    const muscleFocusLevels = draft.isFullBody
+      ? {}
+      : Object.fromEntries(
+          Object.entries(draft.focusLevels || {})
+            .filter(([, lvl]) => lvl === 1 || lvl === 2)
+            .map(([id, lvl]) => [id, lvl]),
+        );
 
     const canonicalGoals = mapSetupToCanonicalGoals({
       primaryIntent: draft.goal,
@@ -371,27 +411,47 @@ export default function Onboarding() {
       skillFocus: skillIds,
     });
 
-    const parsedWeight = Number(draft.bodyweight);
-    const validWeight = Number.isFinite(parsedWeight) && parsedWeight > 20 && parsedWeight < 350;
-    const bodyweightKg = validWeight
-      ? (draft.units === 'lb' ? Number((parsedWeight / 2.2046226218).toFixed(1)) : parsedWeight)
-      : (existingProfile?.bodyweightKg || 70);
+    // Preserve unknown bodyweight as null — never fabricate 70 kg.
+    const enteredWeightKg = parseValidBodyweightKg(draft.bodyweight, draft.units);
+    const bodyweightKg = enteredWeightKg ?? existingProfile?.bodyweightKg ?? null;
+    const bodyweightSource = enteredWeightKg != null
+      ? 'confirmed'
+      : (bodyweightKg != null ? (existingProfile?.bodyweightSource || 'confirmed') : 'unknown');
 
-    const benchmarkTags = Object.entries(draft.benchmarks || {})
-      .filter(([, v]) => v && v !== 'Unsure')
-      .map(([k, v]) => `${k}:${v}`);
+    const confirmedBenchmarks = Object.fromEntries(
+      Object.entries(draft.benchmarks || {}).filter(([, v]) => v && v !== 'Unsure'),
+    );
+    const benchmarkTags = Object.entries(confirmedBenchmarks).map(([k, v]) => `${k}:${v}`);
+
+    const trainingDays = [];
+    const weekdayMinutes = {};
+    (draft.schedule || []).forEach((mins, idx) => {
+      if (mins > 0) {
+        const dayKey = DAY_TO_WEEKDAY_KEY[idx];
+        trainingDays.push(dayKey);
+        weekdayMinutes[dayKey] = mins;
+      }
+    });
 
     const setupContext = sanitizeSetupContext({
       primaryIntent: draft.goal,
       secondaryIntent: draft.secondaryGoal,
       muscleGroups,
       specificMuscles,
+      muscleFocusLevels,
       skillFocus: skillIds,
+      skillStates: draft.skills || {},
       experience: experienceTier.domain,
+      experienceConfirmed: true,
       consistency: draft.experienceId === 'new' ? 'starting' : draft.experienceId === 'beginner' ? 'casual' : 'consistent',
+      benchmarks: confirmedBenchmarks,
       currentBenchmarks: benchmarkTags,
+      trainingPace: normalizeTrainingPace(draft.pace) || 'balanced',
+      trainingDays,
+      weekdayMinutes,
       preferredDaysPerWeek: Math.max(2, Math.min(5, weeklyStats.activeDays || 3)),
       preferredMinutesPerSession: draft.defaultDuration || 30,
+      preferredMinutesConfirmed: true,
       trainingLocation: draft.gearPreset === 'full_kit' ? 'gym' : 'home',
     });
 
@@ -400,6 +460,7 @@ export default function Onboarding() {
       displayName: draft.displayName.trim() || existingProfile?.displayName || 'Athlete',
       units: draft.units,
       bodyweightKg,
+      bodyweightSource,
       equipment: draft.equipment,
       goals: canonicalGoals,
       restrictions: {
@@ -432,9 +493,6 @@ export default function Onboarding() {
     const previewProfile = buildDraftProfile(null);
     const adapted = adaptProgramForAthlete({
       athleteProfile: previewProfile,
-      daysPerWeek: Math.max(2, Math.min(5, weeklyStats.activeDays || 3)),
-      durationWeeks: experienceTier.domain === 'Beginner' ? 6 : 8,
-      experience: experienceTier.domain,
       sessions,
       programId: `prog_adapted_preview_${weeklyStats.activeDays}d`,
     });
@@ -442,7 +500,7 @@ export default function Onboarding() {
       source: 'personalized',
       ...adapted,
     };
-  }, [buildDraftProfile, builtinPrograms, draft.blueprintSource, draft.equipment.length, draft.route, draft.selectedBuiltinId, experienceTier.domain, sessions, weeklyStats.activeDays]);
+  }, [buildDraftProfile, builtinPrograms, draft.blueprintSource, draft.equipment.length, draft.route, draft.selectedBuiltinId, sessions, weeklyStats.activeDays]);
 
   // ── Navigation handlers ────────────────────────────────────────────────────
 
@@ -556,9 +614,6 @@ export default function Onboarding() {
         const finalId = `prog_adapted_${Date.now()}`;
         const finalPlan = adaptProgramForAthlete({
           athleteProfile: updatedProfile,
-          daysPerWeek: Math.max(2, Math.min(5, weeklyStats.activeDays || 3)),
-          durationWeeks: experienceTier.domain === 'Beginner' ? 6 : 8,
-          experience: experienceTier.domain,
           sessions,
           programId: finalId,
           nowIso,
@@ -1413,7 +1468,7 @@ export default function Onboarding() {
 
               <div className="divide-y divide-border border-y border-border">
                 {adaptiveBenchmarks.map((bm) => {
-                  const currentVal = draft.benchmarks?.[bm.key] || bm.bands[0];
+                  const currentVal = draft.benchmarks?.[bm.key] || 'Unsure';
                   return (
                     <div key={bm.key} className="space-y-2.5 py-3.5">
                       <div className="flex items-center gap-2.5">
@@ -1667,6 +1722,8 @@ export default function Onboarding() {
                 <div className="grid grid-cols-7 gap-1.5">
                   {sched.map((slot, idx) => {
                     const isRest = !slot.workoutId;
+                    const slotWorkout = slot.workoutId ? blueprintResult.program.workouts?.[slot.workoutId] : null;
+                    const slotMins = slotWorkout?.estimatedMinutes || draft.schedule?.[idx] || draft.defaultDuration || 30;
                     const inspecting = idx === activeDayIdx && !isRest;
                     return (
                       <button
@@ -1687,7 +1744,7 @@ export default function Onboarding() {
                       >
                         <div className="text-[10.5px] font-medium opacity-80">{slot.short?.slice(0, 3) || slot.day.slice(0, 3)}</div>
                         <div className="mt-1 text-[12px] font-semibold tabular-nums">
-                          {isRest ? 'Rest' : `${draft.defaultDuration || 30}'`}
+                          {isRest ? 'Rest' : `${slotMins}'`}
                         </div>
                       </button>
                     );
@@ -1700,7 +1757,7 @@ export default function Onboarding() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <span className="text-[12px] text-muted-foreground tabular-nums">
-                          {inspectedSlot.day} · ~{draft.defaultDuration || 30} min · {inspectedWorkout.exercises.length} exercises
+                          {inspectedSlot.day} · ~{inspectedWorkout.estimatedMinutes || draft.defaultDuration || 30} min · {inspectedWorkout.exercises.length} exercises
                         </span>
                         <h2 className="mt-0.5 text-[20px] font-bold tracking-[-0.02em] text-foreground">
                           {inspectedWorkout.name}
@@ -1727,11 +1784,12 @@ export default function Onboarding() {
                     <div className="divide-y divide-border border-t border-border">
                       {inspectedWorkout.exercises.map((exId) => {
                         const ex = getExercise(exId);
+                        const setsCount = inspectedWorkout.prescriptions?.[exId]?.sets || ex?.sets || 3;
                         const rx = ex?.targetReps
-                          ? `${ex.sets || 3} × ${ex.targetReps[0]}–${ex.targetReps[1] ?? ex.targetReps[0]}`
+                          ? `${setsCount} × ${ex.targetReps[0]}–${ex.targetReps[1] ?? ex.targetReps[0]}`
                           : ex?.targetSec
-                            ? `${ex.sets || 3} × ${ex.targetSec[0]}–${ex.targetSec[1] ?? ex.targetSec[0]}s`
-                            : `${ex?.sets || 3} sets`;
+                            ? `${setsCount} × ${ex.targetSec[0]}–${ex.targetSec[1] ?? ex.targetSec[0]}s`
+                            : `${setsCount} ${setsCount === 1 ? 'set' : 'sets'}`;
                         return (
                           <div key={exId} className="flex items-center justify-between gap-3 py-3">
                             <div className="flex min-w-0 items-center gap-3">

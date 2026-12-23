@@ -2,7 +2,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, SlidersHorizontal, X } from 'lucide-react';
 import useDialogFocusTrap from '@/hooks/useDialogFocusTrap';
-import { adaptProgramForAthlete } from '@/engine/programAdapter';
+import { adaptProgramForAthlete, resolveGenerationConfig } from '@/engine/programAdapter';
+import { mergeAthleteProfileWithSettings } from '@/domain/athleteProfile';
 import { getExercise } from '@/lib/programData';
 
 const DAYS_OPTIONS = [2, 3, 4, 5];
@@ -33,6 +34,10 @@ export default function ProgramAdapterSheet({
 
   useEffect(() => {
     if (!open) return undefined;
+    const cfg = resolveGenerationConfig(athleteProfile);
+    setDaysPerWeek(cfg.daysPerWeek);
+    setDurationWeeks(cfg.durationWeeks);
+    setExperience(cfg.experience);
     setCustomName('');
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -46,20 +51,22 @@ export default function ProgramAdapterSheet({
     };
   }, [open, busy, onClose]);
 
+  const effectiveProfile = useMemo(
+    () => mergeAthleteProfileWithSettings(athleteProfile, settings),
+    [athleteProfile, settings],
+  );
+
   const preview = useMemo(() => {
     if (!open) return null;
     return adaptProgramForAthlete({
-      athleteProfile: {
-        ...athleteProfile,
-        equipment: settings?.equipment || athleteProfile?.equipment || [],
-      },
+      athleteProfile: effectiveProfile,
       daysPerWeek,
       durationWeeks,
       experience,
       sessions,
       programId: `prog_adapted_${daysPerWeek}d_${durationWeeks}w`,
     });
-  }, [athleteProfile, daysPerWeek, durationWeeks, experience, open, sessions, settings?.equipment]);
+  }, [daysPerWeek, durationWeeks, effectiveProfile, experience, open, sessions]);
 
   if (!open || !preview) return null;
 
@@ -68,10 +75,7 @@ export default function ProgramAdapterSheet({
   const handleSave = () => {
     const finalId = `prog_adapted_${Date.now()}`;
     const generated = adaptProgramForAthlete({
-      athleteProfile: {
-        ...athleteProfile,
-        equipment: settings?.equipment || athleteProfile?.equipment || [],
-      },
+      athleteProfile: effectiveProfile,
       daysPerWeek,
       durationWeeks,
       experience,

@@ -17,7 +17,7 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { adaptProgramForAthlete } from '@/engine/programAdapter';
+import { adaptProgramForAthlete, resolveGenerationConfig } from '@/engine/programAdapter';
 import {
   AI_PROMPT_TEMPLATES,
   buildAiContextPacket,
@@ -25,9 +25,15 @@ import {
 } from '@/ai/contextBuilder';
 import { validateAiProgramImport } from '@/ai/importValidator';
 import { buildBuiltinProgramTemplates } from '@/domain/programs';
-import { GOAL_INTENT_OPTIONS, GOAL_OPTIONS, normalizeAthleteProfile } from '@/domain/athleteProfile';
+import {
+  GOAL_INTENT_OPTIONS,
+  GOAL_OPTIONS,
+  TRAINING_PACE_OPTIONS,
+  mergeAthleteProfileWithSettings,
+  normalizeAthleteProfile,
+} from '@/domain/athleteProfile';
 import { getAthleteProfile } from '@/lib/localDatabase';
-import { getExercise } from '@/lib/programData';
+import { getExercise, getProgramById } from '@/lib/programData';
 import { loadCurrentWeek, loadSettings } from '@/lib/storage';
 import { activateProgram, saveProgramDraft } from '@/lib/programEnrollment';
 import { useBodyweightEntries, useSessions } from '@/hooks/useTrainingData';
@@ -36,6 +42,7 @@ import { toast } from '@/components/ui/use-toast';
 
 const DAYS_OPTIONS = [2, 3, 4, 5];
 const WEEKS_OPTIONS = [4, 6, 8, 12];
+const MINUTES_OPTIONS = [20, 30, 45, 60];
 const EXP_OPTIONS = ['Beginner', 'Intermediate', 'Advanced'];
 
 const AI_STEPS = [
@@ -78,10 +85,12 @@ export default function ProgramCreate() {
   const [settings, setSettings] = useState(() => loadSettings());
   const [busy, setBusy] = useState(false);
 
-  // Personalized plan state
+  // Personalized plan state (initialized from saved athlete profile via shared resolver)
   const [daysPerWeek, setDaysPerWeek] = useState(3);
   const [durationWeeks, setDurationWeeks] = useState(6);
-  const [experience, setExperience] = useState('Beginner');
+  const [experience, setExperience] = useState('Intermediate');
+  const [sessionMinutes, setSessionMinutes] = useState(30);
+  const [trainingPace, setTrainingPace] = useState('balanced');
   const [customName, setCustomName] = useState('');
   const [generatedPreview, setGeneratedPreview] = useState(null);
   const [generating, setGenerating] = useState(false);
@@ -110,10 +119,12 @@ export default function ProgramCreate() {
         if (cancelled) return;
         const normalized = normalizeAthleteProfile(stored);
         setAthleteProfile(normalized);
-        if (normalized.setupContext) {
-          setDaysPerWeek(normalized.setupContext.preferredDaysPerWeek || 3);
-          setExperience(normalized.setupContext.experience || 'Beginner');
-        }
+        const cfg = resolveGenerationConfig(normalized);
+        setDaysPerWeek(cfg.daysPerWeek);
+        setDurationWeeks(cfg.durationWeeks);
+        setExperience(cfg.experience);
+        setSessionMinutes(cfg.sessionMinutes);
+        setTrainingPace(cfg.trainingPace);
       } catch { /* non-fatal */ }
     })();
     const sync = () => setSettings(loadSettings());
@@ -135,17 +146,16 @@ export default function ProgramCreate() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const mergedProfile = useMemo(() => ({
-    ...athleteProfile,
-    displayName: settings?.athleteName || athleteProfile?.displayName || 'Athlete',
-    equipment: settings?.equipment || athleteProfile?.equipment || [],
-    bodyweightKg: Number(settings?.bodyweight) || athleteProfile?.bodyweightKg || 70,
-    units: settings?.units === 'lb' ? 'lb' : 'kg',
-  }), [athleteProfile, settings]);
+  const mergedProfile = useMemo(
+    () => mergeAthleteProfileWithSettings(athleteProfile, settings, bodyweightEntries),
+    [athleteProfile, bodyweightEntries, settings],
+  );
 
   const activeProgram = useMemo(() => {
-    const templates = buildBuiltinProgramTemplates();
     const pid = settings?.activeProgram || 'skill';
+    const registered = getProgramById(pid);
+    if (registered) return registered;
+    const templates = buildBuiltinProgramTemplates();
     return templates[pid] || templates.skill;
   }, [settings?.activeProgram]);
 
@@ -198,6 +208,8 @@ export default function ProgramCreate() {
         daysPerWeek,
         durationWeeks,
         experience,
+        sessionMinutes,
+        trainingPace,
         sessions,
         programId: `prog_adapted_${daysPerWeek}d_${durationWeeks}w`,
       });
@@ -216,12 +228,14 @@ export default function ProgramCreate() {
       daysPerWeek,
       durationWeeks,
       experience,
+      sessionMinutes,
+      trainingPace,
       sessions,
       programId: `prog_adapted_${daysPerWeek}d_${durationWeeks}w`,
     });
     setGeneratedPreview(result);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [daysPerWeek, durationWeeks, experience, mergedProfile]);
+  }, [daysPerWeek, durationWeeks, experience, sessionMinutes, trainingPace, mergedProfile]);
 
   const handleSavePersonalized = async ({ activate }) => {
     setBusy(true);
@@ -232,6 +246,8 @@ export default function ProgramCreate() {
         daysPerWeek,
         durationWeeks,
         experience,
+        sessionMinutes,
+        trainingPace,
         sessions,
         programId: finalId,
       });
@@ -563,6 +579,46 @@ export default function ProgramCreate() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground">Session duration</p>
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    {MINUTES_OPTIONS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={sessionMinutes === m}
+                        onClick={() => { triggerFeedback('selection'); setSessionMinutes(m); }}
+                        className={`cf-select-card flex h-10 items-center justify-center rounded-xl text-xs font-semibold tabular-nums ${
+                          sessionMinutes === m ? 'is-selected text-foreground' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground">Training pace</p>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {TRAINING_PACE_OPTIONS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={trainingPace === p.id}
+                        onClick={() => { triggerFeedback('selection'); setTrainingPace(p.id); }}
+                        className={`cf-select-card flex h-10 items-center justify-center rounded-xl text-xs font-semibold ${
+                          trainingPace === p.id ? 'is-selected text-foreground' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <p className="text-xs font-semibold text-muted-foreground">Experience level</p>
                 <div className="mt-2 grid grid-cols-3 gap-2">
@@ -690,7 +746,7 @@ export default function ProgramCreate() {
                             <p className="mt-0.5 text-sm font-semibold text-foreground">{workout.name}</p>
                           </div>
                           <span className="text-xs text-muted-foreground tabular-nums">
-                            {workout.exercises.length} exercises
+                            {workout.estimatedMinutes ? `~${workout.estimatedMinutes}m · ` : ''}{workout.exercises.length} exercises
                           </span>
                           {isOpen ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
                         </button>

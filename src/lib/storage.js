@@ -256,7 +256,7 @@ export const clearWarmupProgress = () => remove('warmupProgress');
 // ── Settings ──────────────────────────────────────────────────────────────────
 export const DEFAULT_SETTINGS = {
   units: 'kg',
-  bodyweight: 70,
+  bodyweight: null,
   equipment: ['Parallettes', 'Rings', 'Pull-up bar', 'Door / doorframe', 'Towel', 'Resistance bands', 'Dumbbells', 'Backpack'],
   notifications: false,
   reminderTime: '08:00', // daily planned-session reminder, 24h "HH:MM"

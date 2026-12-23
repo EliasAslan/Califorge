@@ -182,12 +182,16 @@ export default function WorkoutSession() {
     };
   }, [loaded]);
 
+  const [athleteProfile, setAthleteProfile] = useState(null);
   useEffect(() => {
     let cancelled = false;
     getAthleteProfile('default')
       .then((prof) => {
-        if (!cancelled && prof?.setupContext?.experience) {
-          setAthleteExperience(prof.setupContext.experience);
+        if (!cancelled && prof) {
+          setAthleteProfile(prof);
+          if (prof.setupContext?.experience) {
+            setAthleteExperience(prof.setupContext.experience);
+          }
         }
       })
       .catch(() => {});
@@ -1604,6 +1608,7 @@ export default function WorkoutSession() {
       setIndex: targetCursor.setIndex,
       level: set?.progression || cur.progression || null,
       athleteExperience,
+      athleteProfile,
       coachTargets: rec?.targets || null,
       coachField: rec?.field || null,
     });
