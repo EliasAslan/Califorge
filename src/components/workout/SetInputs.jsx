@@ -848,8 +848,7 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
   const stops = kind === 'rpe' ? RPE_STOPS : RIR_STOPS;
   const rawTarget = kind === 'rpe' ? exercise.rpe : exercise.rir;
   const targetValues = parseTargetStops(rawTarget);
-  const targetHint = `${kind.toUpperCase()} ${rawTarget}`;
-  const activeIdx = stops.findIndex((s) => set[kind] === s.value);
+  const targetHint = `Target ${kind.toUpperCase()} ${rawTarget}`;
 
   return (
     <div className="console-effort-block">
@@ -858,14 +857,6 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
         <span className="console-effort-target tnum">{targetHint}</span>
       </div>
       <div className="console-effort-bar" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
-        <span
-          aria-hidden="true"
-          className="console-effort-thumb"
-          style={{
-            opacity: activeIdx >= 0 ? 1 : 0,
-            transform: `translate3d(${Math.max(0, activeIdx) * 100}%, 0, 0)`,
-          }}
-        />
         {stops.map((stop) => {
           const on = set[kind] === stop.value;
           const isTarget = targetValues.has(stop.value);
@@ -883,8 +874,8 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
               }}
               className={`console-effort-seg disabled:opacity-40 ${on ? 'is-on' : ''} ${isTarget ? 'is-target' : ''}`}
             >
-              <span>{stop.label}</span>
-              {isTarget && <span className="console-effort-target-dot" aria-hidden="true" />}
+              <span className="console-effort-seg-label">{stop.label}</span>
+              <span className="console-effort-seg-sub tnum">{stop.sub}</span>
             </button>
           );
         })}
