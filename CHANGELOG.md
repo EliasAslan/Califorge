@@ -4,6 +4,12 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.1
+
+_01.01.2027_
+
+- **Flüssigeres Zahlen- & Gewicht-Scrollrad:** Das Scrollrad für Wiederholungen, Haltezeiten, Zusatzgewicht und Körpergewicht nutzt jetzt flüssige, GPU-kompositierte Tiefenskalierung statt ruckeliger Schriftgrößen-Sprünge, unterstützt direktes Ziehen per Maus und präzises Einzelschritt-Mausrad sowie neue `−`/`+`-Feintasten neben der großen Anzeige.
+
 ## 2.8.0
 
 _01.01.2027_

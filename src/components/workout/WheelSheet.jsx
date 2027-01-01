@@ -1,10 +1,8 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Minus, Plus } from 'lucide-react';
 import ConsoleSheet from '@/components/workout/ConsoleSheet';
+import ScrollWheel from '@/components/workout/ScrollWheel';
 import { haptic } from '@/lib/workoutFeedback';
-
-const ITEM_H = 44;
-const VISIBLE_ROWS = 5;
-const PAD = ((VISIBLE_ROWS - 1) / 2) * ITEM_H;
 
 const roundTo = (value, step, min, max) => {
   const n = Math.min(max, Math.max(min, Number(value) || 0));
@@ -32,13 +30,8 @@ export default function WheelSheet({
   onStepChange,
   onCommit,
 }) {
-  const wheelId = useId().replace(/:/g, '');
-  const scrollRef = useRef(null);
-  const settleRef = useRef(null);
   const draftRef = useRef(value ?? seed ?? min);
-  const lastIndexRef = useRef(-1);
   const previousStepRef = useRef(step);
-  const initializingRef = useRef(false);
 
   const [draft, setDraft] = useState(value ?? seed ?? min);
   const [typing, setTyping] = useState(false);
@@ -68,161 +61,58 @@ export default function WheelSheet({
     return Math.max(0, Math.min(values.length - 1, index));
   };
 
-  const scrollToIndex = (index, behavior = 'auto') => {
-    const element = scrollRef.current;
-    if (!element) return;
-    const reduce =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    element.scrollTo({
-      top: Math.max(0, index) * ITEM_H,
-      behavior: reduce ? 'auto' : behavior,
-    });
-  };
-
-  // Opening resets the wheel to the current value, or to the target/last value.
-  // Vaul mounts the portal a frame later, so retry until the wheel ref exists.
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) return;
     const initial = roundTo(value ?? seed ?? min, effectiveStep, min, max);
-    const targetIdx = indexFor(initial);
     setDraft(initial);
     setTyping(false);
-    lastIndexRef.current = targetIdx;
-    initializingRef.current = true;
-    let cancelled = false;
-    let timer = 0;
-    let releaseTimer = 0;
-    const centre = (attempt) => {
-      if (cancelled) return;
-      const element = scrollRef.current;
-      if (element && element.clientHeight > 0) {
-        element.scrollTop = targetIdx * ITEM_H;
-        releaseTimer = setTimeout(() => {
-          if (!cancelled) {
-            if (scrollRef.current) scrollRef.current.scrollTop = targetIdx * ITEM_H;
-            initializingRef.current = false;
-          }
-        }, 120);
-        return;
-      }
-      if (attempt < 12) timer = setTimeout(() => centre(attempt + 1), 35);
-      else initializingRef.current = false;
-    };
-    centre(0);
-    return () => {
-      cancelled = true;
-      initializingRef.current = false;
-      clearTimeout(timer);
-      clearTimeout(releaseTimer);
-    };
   }, [open]);
 
-  // Changing the step keeps the current value and re-centres the wheel.
   useEffect(() => {
     if (previousStepRef.current === step) return;
     previousStepRef.current = step;
-    const rounded = roundTo(draftRef.current, step, min, max);
-    setDraft(rounded);
-    const frame = requestAnimationFrame(() => scrollToIndex(indexFor(rounded), 'auto'));
-    return () => cancelAnimationFrame(frame);
+    setDraft(roundTo(draftRef.current, step, min, max));
   }, [step, min, max]);
 
-  useEffect(() => () => {
-    if (settleRef.current) clearTimeout(settleRef.current);
-  }, []);
+  const selectedIndex = indexFor(draft);
 
-  const handleScroll = () => {
-    if (initializingRef.current) return;
-    if (settleRef.current) clearTimeout(settleRef.current);
-    const element = scrollRef.current;
-    if (element && values.length > 0) {
-      const index = Math.max(0, Math.min(values.length - 1, Math.round(element.scrollTop / ITEM_H)));
-      const next = values[index];
-      if (next !== draftRef.current) {
-        setDraft(next);
-        if (index !== lastIndexRef.current) {
-          lastIndexRef.current = index;
-          haptic('tick');
-        }
-      }
+  const stepBy = (delta) => {
+    const nextIdx = Math.max(0, Math.min(values.length - 1, selectedIndex + delta));
+    if (nextIdx !== selectedIndex) {
+      haptic('tick');
+      setDraft(values[nextIdx]);
     }
-    settleRef.current = setTimeout(() => {
-      const element = scrollRef.current;
-      if (!element) return;
-      const index = Math.max(0, Math.min(values.length - 1, Math.round(element.scrollTop / ITEM_H)));
-      const next = values[index];
-      element.scrollTo({ top: index * ITEM_H, behavior: 'auto' });
-      setDraft(next);
-    }, 55);
   };
 
   const chooseValue = (candidate) => {
-    const rounded = roundTo(candidate, step, min, max);
+    const rounded = roundTo(candidate, effectiveStep, min, max);
+    haptic('selection');
     setDraft(rounded);
-    // Jump instead of smooth-scrolling so the committed value can never lag
-    // behind the wheel when the user taps "Use" immediately afterwards.
-    const element = scrollRef.current;
-    if (element) element.scrollTop = indexFor(rounded) * ITEM_H;
   };
 
-  const commitTyped = (commit = false) => {
+  const commitTyped = (commitNow = false) => {
     const parsed = Number(String(typed).replace(',', '.'));
     if (Number.isFinite(parsed)) {
       const rounded = roundTo(parsed, step, min, max);
-      if (commit) {
+      if (commitNow) {
         setDraft(rounded);
         setTyping(false);
         onCommit?.(rounded);
         onOpenChange(false);
         return;
       }
-      chooseValue(parsed);
+      setDraft(rounded);
     }
     setTyping(false);
   };
 
-  const handleKeyDown = (event) => {
-    const index = indexFor(draftRef.current);
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      chooseValue(values[Math.min(values.length - 1, index + 1)]);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      chooseValue(values[Math.max(0, index - 1)]);
-    } else if (event.key === 'PageDown') {
-      event.preventDefault();
-      chooseValue(values[Math.min(values.length - 1, index + 5)]);
-    } else if (event.key === 'PageUp') {
-      event.preventDefault();
-      chooseValue(values[Math.max(0, index - 5)]);
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      onCommit?.(currentValue());
-      onOpenChange(false);
-    }
-  };
-
-  const selectedIndex = indexFor(draft);
-  const usablePresets = presets
-    .map((preset) => (typeof preset === 'number'
-      ? { label: `${formatNumber(preset)}${unit ? ` ${unit}` : ''}`, value: preset }
-      : preset))
-    .filter((preset) => preset && Number.isFinite(preset.value));
-
-  // Read the wheel position directly so a fast flick + tap can't commit the
-  // value from one row ago while the debounce is still settling.
-  function currentValue() {
+  const currentValue = () => {
     if (typing) {
       const parsed = Number(String(typed).replace(',', '.'));
       if (Number.isFinite(parsed)) return roundTo(parsed, step, min, max);
     }
-    if (initializingRef.current) return draftRef.current;
-    const element = scrollRef.current;
-    if (!element) return draftRef.current;
-    const index = Math.max(0, Math.min(values.length - 1, Math.round(element.scrollTop / ITEM_H)));
-    return values[index];
-  }
+    return draftRef.current;
+  };
 
   const commit = () => {
     haptic('confirm');
@@ -231,6 +121,12 @@ export default function WheelSheet({
     onCommit?.(nextValue);
     onOpenChange(false);
   };
+
+  const usablePresets = presets
+    .map((preset) => (typeof preset === 'number'
+      ? { label: `${formatNumber(preset)}${unit ? ` ${unit}` : ''}`, value: preset }
+      : preset))
+    .filter((preset) => preset && Number.isFinite(preset.value));
 
   return (
     <ConsoleSheet
@@ -258,50 +154,73 @@ export default function WheelSheet({
         </div>
       }
     >
-      <div className="flex items-end justify-between gap-3 pb-2">
-        {typing ? (
-          <input
-            autoFocus
-            inputMode="decimal"
-            aria-label={`${title} exact value`}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            onBlur={() => commitTyped(false)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                commitTyped(true);
-              }
-              if (event.key === 'Escape') setTyping(false);
-            }}
-            className="w-[5ch] border-b border-[var(--console-chalk)] bg-transparent text-[44px] font-extrabold tabular-nums leading-none tracking-[-0.05em] text-[var(--console-chalk)] outline-none"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setTyped(formatNumber(draft));
-              setTyping(true);
-            }}
-            className="text-left text-[44px] font-extrabold tabular-nums leading-none tracking-[-0.05em] text-[var(--console-chalk)]"
-          >
-            {formatNumber(draft)}
-            {unit && <span className="ml-1 text-[15px] font-semibold tracking-normal text-[var(--console-steel)]">{unit}</span>}
-          </button>
-        )}
-        <span className="pb-1 text-[11px] font-medium text-[var(--console-steel)]">
-          {typing ? 'Enter to set' : 'Tap number to type'}
-        </span>
+      {/* Tactile headline stepper: tap − / + for 1-step precision or tap number to type */}
+      <div className="flex items-center justify-between gap-3 pb-3">
+        <button
+          type="button"
+          disabled={selectedIndex <= 0}
+          onClick={() => stepBy(-1)}
+          aria-label={`Decrease ${title} by ${formatNumber(effectiveStep)}${unit ? ` ${unit}` : ''}`}
+          className="console-wheel-step-btn"
+        >
+          <Minus size={18} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+
+        <div className="min-w-0 flex-1 text-center">
+          {typing ? (
+            <input
+              autoFocus
+              inputMode="decimal"
+              aria-label={`${title} exact value`}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              onBlur={() => commitTyped(false)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  commitTyped(true);
+                }
+                if (event.key === 'Escape') setTyping(false);
+              }}
+              className="mx-auto w-[5ch] border-b border-[var(--console-chalk)] bg-transparent text-center text-[40px] font-semibold tabular-nums leading-none tracking-[-0.04em] text-[var(--console-chalk)] outline-none"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setTyped(formatNumber(draft));
+                setTyping(true);
+              }}
+              className="inline-flex items-baseline justify-center text-[40px] font-semibold tabular-nums leading-none tracking-[-0.04em] text-[var(--console-chalk)]"
+            >
+              {formatNumber(draft)}
+              {unit && <span className="ml-1.5 text-[14px] font-medium tracking-normal text-[var(--console-steel)]">{unit}</span>}
+            </button>
+          )}
+          <p className="mt-1 text-[11px] font-medium text-[var(--console-steel)]">
+            {typing ? 'Enter to confirm' : 'Tap number to type'}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={selectedIndex >= values.length - 1}
+          onClick={() => stepBy(1)}
+          aria-label={`Increase ${title} by ${formatNumber(effectiveStep)}${unit ? ` ${unit}` : ''}`}
+          className="console-wheel-step-btn"
+        >
+          <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+        </button>
       </div>
 
       {usablePresets.length > 0 && (
-        <div className="flex flex-wrap gap-2 pb-4 pt-2.5">
+        <div className="flex flex-wrap justify-center gap-2 pb-4 pt-1">
           {usablePresets.map((preset) => (
             <button
               key={`${preset.label}-${preset.value}`}
               type="button"
               onClick={() => chooseValue(preset.value)}
-              className={`console-chip ${roundTo(preset.value, step, min, max) === draft ? 'is-on' : ''}`}
+              className={`console-chip ${roundTo(preset.value, effectiveStep, min, max) === draft ? 'is-on' : ''}`}
             >
               {preset.label}
             </button>
@@ -309,39 +228,20 @@ export default function WheelSheet({
         </div>
       )}
 
-      <div className="console-wheel-wrap" style={{ height: VISIBLE_ROWS * ITEM_H }} data-vaul-no-drag>
-        <div
-          ref={scrollRef}
-          className="console-wheel"
-          role="listbox"
-          aria-label={title}
-          aria-activedescendant={`${wheelId}-${selectedIndex}`}
-          tabIndex={0}
-          onScroll={handleScroll}
-          onKeyDown={handleKeyDown}
-        >
-          <div style={{ height: PAD }} aria-hidden="true" />
-          {values.map((option, index) => (
-            <div
-              key={option}
-              id={`${wheelId}-${index}`}
-              role="option"
-              aria-selected={index === selectedIndex}
-              className={`console-wheel-item ${index === selectedIndex ? 'is-selected' : ''}`}
-              onClick={() => chooseValue(option)}
-            >
-              {formatNumber(option)}
-              {index === selectedIndex && unit && <span className="console-wheel-unit">{unit}</span>}
-            </div>
-          ))}
-          <div style={{ height: PAD }} aria-hidden="true" />
-        </div>
-        <div className="console-wheel-band" style={{ top: PAD }} aria-hidden="true" />
-      </div>
+      <ScrollWheel
+        open={open}
+        values={values}
+        selectedIndex={selectedIndex}
+        onSelectIndex={(idx) => setDraft(values[idx])}
+        formatOption={formatNumber}
+        unit={unit}
+        ariaLabel={title}
+        onEnter={commit}
+      />
 
       {stepOptions.length > 0 && onStepChange && (
-        <div className="flex items-center gap-2.5 border-t border-[var(--console-line)] pt-4">
-          <span className="mr-auto text-[11px] font-semibold text-[var(--console-steel)]">
+        <div className="mt-3 flex items-center gap-2.5 border-t border-[var(--console-line)] pt-4">
+          <span className="mr-auto text-[11px] font-medium text-[var(--console-steel)]">
             Step{unit ? ` (${unit})` : ''}
           </span>
           {stepOptions.map((option) => (

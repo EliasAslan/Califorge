@@ -1,9 +1,18 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.8.0';
+export const CURRENT_VERSION = '2.8.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.1',
+    date: '01 Jan 2027',
+    type: 'fix',
+    title: 'Smoother tactile scroll wheel & precision steppers',
+    changes: [
+      { label: 'Upgraded number & weight scroll wheel', detail: 'Replaced layout-shifting font jumps with smooth GPU-composited drum scaling, added pointer drag and single-notch mouse-wheel stepping, and placed tactile −/+ buttons beside the readout for effortless fine tuning.' },
+    ],
+  },
   {
     version: '2.8.0',
     date: '01 Jan 2027',
