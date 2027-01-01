@@ -1,4 +1,4 @@
-import { loadSettings } from './storage';
+import { loadSettings, loadTrainingDays } from './storage';
 import { ACCENTS } from './appearance';
 import {
   ADDITIONAL_EXERCISES,
@@ -646,7 +646,29 @@ export const getActiveProgramId = () => {
   return (USER_PROGRAMS[id] || PROGRAMS[id]) ? id : 'skill';
 };
 export const getActiveProgram = () => getProgramById(getActiveProgramId()) || PROGRAMS.skill;
-export const getSchedule = (programId) => (getProgramById(programId || getActiveProgramId()) || PROGRAMS.skill).schedule;
+export const getSchedule = (programId) => {
+  const pid = programId || getActiveProgramId();
+  const baseSchedule = (getProgramById(pid) || PROGRAMS.skill).schedule;
+  const customDays = loadTrainingDays(pid);
+  if (!customDays || !customDays.length || !Array.isArray(baseSchedule)) {
+    return baseSchedule;
+  }
+  // Collect the program's ordered workout IDs and map them cleanly onto the
+  // athlete's chosen available weekdays while marking all other days as Rest.
+  const workoutIds = baseSchedule.map((slot) => slot.workoutId).filter(Boolean);
+  if (!workoutIds.length) return baseSchedule;
+  const chosenSet = new Set(customDays);
+  let cursor = 0;
+  return baseSchedule.map((slot) => {
+    const key = String(slot.short || slot.day || '').toLowerCase().slice(0, 3);
+    if (chosenSet.has(key)) {
+      const assignedId = workoutIds[cursor % workoutIds.length];
+      cursor += 1;
+      return { ...slot, workoutId: assignedId, rest: false };
+    }
+    return { ...slot, workoutId: null, rest: true };
+  });
+};
 export const getWeeks = (programId) => (getProgramById(programId || getActiveProgramId()) || PROGRAMS.skill).weeks;
 export const getProgramWorkouts = (programId) => (getProgramById(programId || getActiveProgramId()) || PROGRAMS.skill).workouts;
 

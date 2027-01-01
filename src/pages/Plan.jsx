@@ -6,7 +6,7 @@ import { getPhaseForWeek, getWeekMeta, isDeloadWeek, isTestWeek, buildSession, g
 import { planSessionForTimeBudget, getWarmupPlan } from '@/lib/routines';
 import {
   loadCurrentWeek, saveCurrentWeek, startNewCycle, loadActiveSession, saveActiveSession, getEnjoyment, loadSettings,
-  loadTimeBudget, loadWeekdayBudgets,
+  loadTimeBudget, loadWeekdayBudgets, saveWeekdayBudget, loadTrainingDays, saveTrainingDays, clearTrainingDays, TIME_PRESETS,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
 import { useWeeklyProgression } from '@/hooks/useWeeklyProgression';
@@ -21,7 +21,7 @@ import ConfirmSheet from '@/components/ConfirmSheet';
 import ProgramManagerSheet from '@/components/ProgramManagerSheet';
 import ExerciseVisual from '@/components/ExerciseVisual';
 import SettingsButton from '@/components/SettingsButton';
-import { Check, ChevronDown, ChevronRight, Copy, Dumbbell, Layers, Moon, Play, Plus, SkipForward } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, Dumbbell, Layers, Moon, Play, Plus, RotateCcw, SkipForward, SlidersHorizontal } from 'lucide-react';
 
 const DOW_TO_SCHED = [6, 0, 1, 2, 3, 4, 5];
 
@@ -33,6 +33,8 @@ export default function Plan() {
   // Session length is chosen on Home; the plan just follows it.
   const [availableMinutes, setAvailableMinutes] = useState(loadTimeBudget);
   const [weekdayBudgets, setWeekdayBudgets] = useState(loadWeekdayBudgets);
+  const [customDays, setCustomDays] = useState(() => loadTrainingDays(getActiveProgram().id));
+  const [editingDays, setEditingDays] = useState(false);
   const [selectedDay, setSelectedDay] = useState(null);
   const [warmupPreviewDay, setWarmupPreviewDay] = useState(null);
   const [confirmNewCycle, setConfirmNewCycle] = useState(false);
@@ -116,6 +118,7 @@ export default function Plan() {
       setActive(loadActiveSession());
       setAvailableMinutes(loadTimeBudget());
       setWeekdayBudgets(loadWeekdayBudgets());
+      setCustomDays(loadTrainingDays(nextProgramId));
     };
     sync();
     window.addEventListener('califorge:settings-changed', sync);
@@ -164,6 +167,30 @@ export default function Plan() {
 
   const phase = getPhaseForWeek(week, programId);
   const todayIdx = DOW_TO_SCHED[new Date().getDay()];
+  const currentSchedule = getSchedule(programId);
+  const activeDayKeys = currentSchedule
+    .filter((slot) => Boolean(slot.workoutId))
+    .map((slot) => String(slot.short || slot.day || '').toLowerCase().slice(0, 3));
+
+  const toggleAvailableDay = (dayKey) => {
+    triggerFeedback('selection');
+    const isCurrentlyOn = activeDayKeys.includes(dayKey);
+    if (isCurrentlyOn && activeDayKeys.length <= 1) {
+      toast({ title: 'Keep at least 1 training day', description: 'Select another day first if you want to take this one off.' });
+      return;
+    }
+    const next = isCurrentlyOn
+      ? activeDayKeys.filter((k) => k !== dayKey)
+      : [...activeDayKeys, dayKey];
+    saveTrainingDays(programId, next);
+    setCustomDays(loadTrainingDays(programId));
+  };
+
+  const resetAvailableDays = () => {
+    triggerFeedback('selection');
+    clearTrainingDays(programId);
+    setCustomDays(null);
+  };
 
   return (
     <div className="cf-page-wide animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -267,9 +294,128 @@ export default function Plan() {
       </section>
 
       <section className="mt-8 lg:mt-0">
-        <h2 className="cf-label mb-4 px-0.5 tabular-nums">This week · {availableMinutes} min sessions</h2>
+        <div className="mb-4 flex items-center justify-between gap-3 px-0.5">
+          <h2 className="cf-label tabular-nums">
+            This week · {activeDayKeys.length} {activeDayKeys.length === 1 ? 'day' : 'days'}
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              triggerFeedback('selection');
+              setEditingDays((v) => !v);
+            }}
+            aria-expanded={editingDays}
+            className={`cf-press inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
+              editingDays
+                ? 'bg-brand-soft text-[var(--brand)]'
+                : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
+            }`}
+          >
+            <SlidersHorizontal size={13} strokeWidth={1.85} aria-hidden="true" />
+            <span>{editingDays ? 'Done' : 'Edit days'}</span>
+          </button>
+        </div>
+
+        {editingDays && (
+          <div className="surface animate-drawer mb-4 rounded-3xl p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13.5px] font-semibold text-foreground">
+                Pick the days you have time
+              </p>
+              {customDays && (
+                <button
+                  type="button"
+                  onClick={resetAvailableDays}
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <RotateCcw size={12} strokeWidth={1.8} aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">
+              Tap days on or off. Unselected days become rest days automatically.
+            </p>
+
+            <div className="mt-3.5 grid grid-cols-7 gap-1.5" role="group" aria-label="Available training days">
+              {currentSchedule.map((slot) => {
+                const key = String(slot.short || slot.day || '').toLowerCase().slice(0, 3);
+                const on = activeDayKeys.includes(key);
+                return (
+                  <button
+                    key={slot.day}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${slot.day}: ${on ? 'training day' : 'rest day'}`}
+                    onClick={() => toggleAvailableDay(key)}
+                    className={`cf-press flex h-11 flex-col items-center justify-center rounded-xl text-[12.5px] font-semibold transition-colors ${
+                      on
+                        ? ''
+                        : 'bg-secondary/55 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                    }`}
+                    style={on ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
+                  >
+                    <span>{slot.short.slice(0, 2)}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeDayKeys.length > 0 && (
+              <div className="mt-4 space-y-2 border-t border-border/50 pt-3.5">
+                <p className="text-[12px] font-medium text-muted-foreground">
+                  Time per training day
+                </p>
+                {currentSchedule
+                  .filter((slot) => Boolean(slot.workoutId))
+                  .map((slot) => {
+                    const key = String(slot.short || slot.day || '').toLowerCase().slice(0, 3);
+                    const workout = getWorkout(slot.workoutId);
+                    const dayBudget = weekdayBudgets[key] ?? availableMinutes;
+                    return (
+                      <div key={slot.day} className="flex items-center justify-between gap-2 py-1">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[13px] font-semibold text-foreground">{slot.short}</span>
+                          {workout && (
+                            <span className="ml-2 truncate text-[12px] text-muted-foreground">
+                              {workout.name}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`${slot.day} session length`}>
+                          {TIME_PRESETS.map((minutes) => {
+                            const selected = dayBudget === minutes;
+                            return (
+                              <button
+                                key={minutes}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  triggerFeedback('selection');
+                                  saveWeekdayBudget(key, minutes);
+                                  setWeekdayBudgets(loadWeekdayBudgets());
+                                }}
+                                className={`cf-press h-8 min-w-[38px] rounded-lg px-2 text-[12px] font-semibold tabular-nums transition-colors ${
+                                  selected
+                                    ? 'bg-brand-soft text-[var(--brand)]'
+                                    : 'bg-secondary/55 text-muted-foreground hover:bg-secondary hover:text-foreground'
+                                }`}
+                              >
+                                {minutes}′
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="space-y-2">
-          {getSchedule().map((d, i) => {
+          {currentSchedule.map((d, i) => {
             const isToday = i === todayIdx;
             const workout = d.workoutId ? getWorkout(d.workoutId) : null;
             const isActiveWorkout = active && workout && active.workoutId === workout.id;

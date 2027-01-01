@@ -194,6 +194,46 @@ export const getWeekdayBudget = (date = new Date()) => {
   return stored != null ? clampTimeBudget(stored) : loadTimeBudget();
 };
 
+// ── Per-program custom training days (which weekdays the athlete has time) ───
+const MONDAY_FIRST_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export const loadAllTrainingDays = () => {
+  const stored = get('trainingDaysByProgram', {});
+  return stored && typeof stored === 'object' ? stored : {};
+};
+
+export const loadTrainingDays = (programId) => {
+  const pid = programId || get('settings', {}).activeProgram || 'skill';
+  const raw = loadAllTrainingDays()[pid];
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const cleaned = MONDAY_FIRST_KEYS.filter((k) => raw.includes(k));
+  return cleaned.length > 0 ? cleaned : null;
+};
+
+export const saveTrainingDays = (programId, days) => {
+  const pid = programId || get('settings', {}).activeProgram || 'skill';
+  const cleaned = MONDAY_FIRST_KEYS.filter((k) => (Array.isArray(days) ? days : []).includes(k));
+  const all = loadAllTrainingDays();
+  if (cleaned.length === 0) {
+    delete all[pid];
+  } else {
+    all[pid] = cleaned;
+  }
+  const ok = set('trainingDaysByProgram', all);
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
+  return ok;
+};
+
+export const clearTrainingDays = (programId) => {
+  const pid = programId || get('settings', {}).activeProgram || 'skill';
+  const all = loadAllTrainingDays();
+  if (pid in all) {
+    delete all[pid];
+    set('trainingDaysByProgram', all);
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
+  }
+};
+
 export const loadTodayTimeOverride = (now = new Date()) => {
   const saved = get('todayTimeOverride', null);
   if (!saved || typeof saved !== 'object') return null;
@@ -343,6 +383,7 @@ export const clearLocalData = () => {
   remove('onboardingDraft');
   remove('timeBudget');
   remove('weekdayBudgets');
+  remove('trainingDaysByProgram');
   remove('todayTimeOverride');
   remove('exerciseIncrements');
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('califorge:settings-changed'));
