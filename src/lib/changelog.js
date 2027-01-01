@@ -1,9 +1,19 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.8.2';
+export const CURRENT_VERSION = '2.8.3';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.3',
+    date: '01 Jan 2027',
+    type: 'fix',
+    title: 'Minimal typographic Effort scale & crisper tactile feedback',
+    changes: [
+      { label: 'Pure typographic Effort selector', detail: 'Replaced boxed effort controls with a hairline-separated tabular scale, quiet target underlines, and a gliding accent indicator that reveals Smooth, Solid, Hard, or Max inline.' },
+      { label: 'Crisper tactile feedback', detail: 'Added whisper-quiet mechanical detent clicks for scroll wheels and selections, zero-latency AudioContext pre-warming, and instant 55 ms press-down response.' },
+    ],
+  },
   {
     version: '2.8.2',
     date: '01 Jan 2027',

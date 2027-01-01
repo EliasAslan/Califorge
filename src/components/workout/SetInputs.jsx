@@ -848,15 +848,27 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
   const stops = kind === 'rpe' ? RPE_STOPS : RIR_STOPS;
   const rawTarget = kind === 'rpe' ? exercise.rpe : exercise.rir;
   const targetValues = parseTargetStops(rawTarget);
-  const targetHint = `Target ${kind.toUpperCase()} ${rawTarget}`;
+  const activeIdx = stops.findIndex((s) => set[kind] === s.value);
+  const activeStop = activeIdx >= 0 ? stops[activeIdx] : null;
 
   return (
     <div className="console-effort-block">
       <div className="console-effort-head">
         <span className="console-effort-label">Effort</span>
-        <span className="console-effort-target tnum">{targetHint}</span>
+        <span className={`console-effort-meta tnum ${activeStop ? 'is-active' : ''}`}>
+          {activeStop ? activeStop.label : `${kind.toUpperCase()} ${rawTarget}`}
+        </span>
       </div>
-      <div className="console-effort-bar" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
+
+      <div className="console-effort-scale" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
+        <span
+          aria-hidden="true"
+          className="console-effort-indicator"
+          style={{
+            opacity: activeIdx >= 0 ? 1 : 0,
+            transform: `translate3d(${Math.max(0, activeIdx) * 40}px, 0, 0)`,
+          }}
+        />
         {stops.map((stop) => {
           const on = set[kind] === stop.value;
           const isTarget = targetValues.has(stop.value);
@@ -872,10 +884,10 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
                 triggerFeedback('selection');
                 update({ [kind]: on ? null : stop.value });
               }}
-              className={`console-effort-seg disabled:opacity-40 ${on ? 'is-on' : ''} ${isTarget ? 'is-target' : ''}`}
+              className={`console-effort-num tnum disabled:opacity-35 ${on ? 'is-on' : ''} ${isTarget ? 'is-target' : ''}`}
             >
-              <span className="console-effort-seg-label">{stop.label}</span>
-              <span className="console-effort-seg-sub tnum">{stop.sub}</span>
+              <span>{stop.sub}</span>
+              {isTarget && !on && <span className="console-effort-rule" aria-hidden="true" />}
             </button>
           );
         })}

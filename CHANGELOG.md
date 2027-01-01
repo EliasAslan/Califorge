@@ -4,6 +4,13 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.3
+
+_01.01.2027_
+
+- **Typografische Effort-Skala:** Die Effort-Auswahl im aktiven Training ist jetzt eine ruhige, kartenlose Zahlenreihe (`7  8  9  10` bzw. RIR) mit feiner Ziel-Markierung, gleitendem Akzent-Indikator und klarer Klartext-Anzeige links (`Smooth`, `Solid`, `Hard`, `Max`).
+- **Spürbareres taktiles Feedback:** Ultrakurze mechanische Klicks für Scrollrad und Auswahl, vorab aktivierter AudioContext ohne Verzögerung und sofortige 55 ms-Druckreaktion mit sanftem Rückfedern.
+
 ## 2.8.2
 
 _01.01.2027_
