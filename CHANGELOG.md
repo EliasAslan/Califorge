@@ -4,6 +4,14 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.2
+
+_01.01.2027_
+
+- **Wochentage direkt im Onboarding wählen:** Statt nur einer Tagesanzahl tippst du im Onboarding direkt die Wochentage (Mo–So) an, an denen du Zeit hast – alle anderen bleiben automatisch frei.
+- **Präziserer Hold-Timer & größere Übungs-Icons:** Der Halte-Timer nutzt jetzt eine flüssige 60/120fps-Zielzonen-Leiste, wechselt bei erreichtem Ziel sauber auf Grün und bekommt eine symmetrische „Stop & log“-Steuerung. Übungs-Silhouetten im Workout-Header sind deutlich größer und besser erkennbar.
+- **Ruhigere `−`/`+`-Tasten & neuer Effort-Regler:** Die `−`/`+`-Stepper sind jetzt dezent und rahmenlos; die Effort-Auswahl sitzt in einer klaren Segment-Leiste mit gleitendem Aktiv-Indikator und dezentem Zielpunkt.
+
 ## 2.8.1
 
 _01.01.2027_

@@ -1,9 +1,20 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.8.1';
+export const CURRENT_VERSION = '2.8.2';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.2',
+    date: '01 Jan 2027',
+    type: 'feature',
+    title: 'Weekday picker in Onboarding & refined workout controls',
+    changes: [
+      { label: 'Pick your exact training days in Onboarding', detail: 'Tap the Mon–Sun weekdays you have time to train right inside setup—your rest days stay free across your preview, Home, and Plan.' },
+      { label: 'Precision Hold chrono & larger exercise badges', detail: 'Upgraded the hold stopwatch with a 60/120fps target-zone rail, green target-reached state, balanced Stop & log layout, and larger 92–112px exercise silhouettes.' },
+      { label: 'Quieter −/+ steppers & gliding Effort control', detail: 'Made −/+ buttons borderless and calm, and rebuilt the Effort selector as a recessed segmented control with a smoothly sliding active thumb.' },
+    ],
+  },
   {
     version: '2.8.1',
     date: '01 Jan 2027',

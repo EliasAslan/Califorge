@@ -111,7 +111,7 @@ function Readout({
             onClick={() => onStep(-step)}
             className="console-ghost-step"
           >
-            <Minus size={19} strokeWidth={2} />
+            <Minus size={18} strokeWidth={1.5} />
           </button>
         ) : (
           <span className="console-ghost-step-spacer" aria-hidden="true" />
@@ -144,7 +144,7 @@ function Readout({
             onClick={() => onStep(step)}
             className="console-ghost-step"
           >
-            <Plus size={19} strokeWidth={2} />
+            <Plus size={18} strokeWidth={1.5} />
           </button>
         ) : (
           <span className="console-ghost-step-spacer" aria-hidden="true" />
@@ -216,11 +216,10 @@ function SecondaryRow({ label, value, unit = '', onOpen, inline = false, prefix 
   );
 }
 
-// Unified centered hold readout + live hands-free stopwatch.
-// When idle, displays the target/logged seconds with -/+ steppers and a quiet
-// "Hold timer" trigger. When prepping or running, the giant centered numeral
-// itself transforms into the live countdown / stopwatch so the user never has
-// to squint at a tiny sub-row while holding a position.
+// Unified centered hold readout + live hands-free Califorge chrono instrument.
+// Uses requestAnimationFrame to drive the target-zone progress rail directly via
+// ref (composite scaleX, 0 React re-renders per frame) and updates the 0.1s
+// readout only when the displayed tenth changes.
 function HoldReadout({
   setKey,
   value,
@@ -238,18 +237,30 @@ function HoldReadout({
   const [status, setStatus] = useState('idle'); // 'idle' | 'prep' | 'running'
   const [usePrep, setUsePrep] = useState(true);
   const [prepLeft, setPrepLeft] = useState(3);
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [tenths, setTenths] = useState(0);
   const startedAtRef = useRef(null);
   const prepEndsAtRef = useRef(null);
   const lastPrepBeepRef = useRef(null);
+  const lastTenthRef = useRef(0);
+  const barFillRef = useRef(null);
+  const prepFillRef = useRef(null);
+
+  const goalText = formatRange(target);
+  const targetMinSec = Array.isArray(target)
+    ? (Number(target[0]) || 10)
+    : (Number(target) || 15);
+  const targetMaxSec = Array.isArray(target)
+    ? (Number(target[1] ?? target[0]) || 15)
+    : (Number(target) || 15);
 
   useEffect(() => {
     setStatus('idle');
-    setElapsedMs(0);
+    setTenths(0);
     setPrepLeft(3);
     startedAtRef.current = null;
     prepEndsAtRef.current = null;
     lastPrepBeepRef.current = null;
+    lastTenthRef.current = 0;
   }, [setKey, disabled]);
 
   useEffect(() => {
@@ -259,27 +270,47 @@ function HoldReadout({
 
   useEffect(() => {
     if (status === 'idle' || disabled) return undefined;
-    const id = window.setInterval(() => {
+    let frameId = 0;
+    const tick = () => {
       const now = Date.now();
       if (status === 'prep') {
-        const left = Math.max(0, Math.ceil((prepEndsAtRef.current - now) / 1000));
-        setPrepLeft(left);
-        if (left >= 1 && left <= 3 && left !== lastPrepBeepRef.current) {
-          lastPrepBeepRef.current = left;
-          playRestCountdownSound(left);
+        const remainingMs = Math.max(0, prepEndsAtRef.current - now);
+        const left = Math.max(0, Math.ceil(remainingMs / 1000));
+        if (prepFillRef.current) {
+          prepFillRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, remainingMs / 3000))})`;
         }
-        if (now >= prepEndsAtRef.current) {
+        if (left !== lastPrepBeepRef.current) {
+          setPrepLeft(left);
+          if (left >= 1 && left <= 3) {
+            lastPrepBeepRef.current = left;
+            playRestCountdownSound(left);
+          }
+        }
+        if (remainingMs <= 0) {
           startedAtRef.current = now;
-          setElapsedMs(0);
+          lastTenthRef.current = 0;
+          setTenths(0);
           setStatus('running');
           triggerFeedback('confirm');
+          return;
         }
       } else if (status === 'running') {
-        setElapsedMs(Math.max(0, now - startedAtRef.current));
+        const elapsedMs = Math.max(0, now - startedAtRef.current);
+        const ratio = targetMaxSec > 0 ? Math.min(1, elapsedMs / (targetMaxSec * 1000)) : 0;
+        if (barFillRef.current) {
+          barFillRef.current.style.transform = `scaleX(${ratio})`;
+        }
+        const nextTenth = Math.floor(elapsedMs / 100);
+        if (nextTenth !== lastTenthRef.current) {
+          lastTenthRef.current = nextTenth;
+          setTenths(nextTenth);
+        }
       }
-    }, 80);
-    return () => window.clearInterval(id);
-  }, [status, disabled]);
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [status, disabled, targetMaxSec]);
 
   const start = () => {
     if (disabled) return;
@@ -291,7 +322,8 @@ function HoldReadout({
       setStatus('prep');
     } else {
       startedAtRef.current = Date.now();
-      setElapsedMs(0);
+      lastTenthRef.current = 0;
+      setTenths(0);
       setStatus('running');
     }
   };
@@ -299,10 +331,10 @@ function HoldReadout({
   const stopAndLog = () => {
     if (disabled) return;
     const now = Date.now();
-    const totalMs = startedAtRef.current ? Math.max(0, now - startedAtRef.current) : elapsedMs;
+    const totalMs = startedAtRef.current ? Math.max(0, now - startedAtRef.current) : tenths * 100;
     const seconds = Math.max(1, Math.round(totalMs / 1000));
     setStatus('idle');
-    setElapsedMs(0);
+    setTenths(0);
     startedAtRef.current = null;
     triggerFeedback('confirm');
     onCommit(seconds);
@@ -311,28 +343,32 @@ function HoldReadout({
   const cancel = () => {
     triggerFeedback('selection');
     setStatus('idle');
-    setElapsedMs(0);
+    setTenths(0);
     startedAtRef.current = null;
     prepEndsAtRef.current = null;
   };
 
-  const goalText = formatRange(target);
-  const targetMaxSec = Array.isArray(target)
-    ? (target[1] ?? target[0] ?? 15)
-    : (Number(target) || 15);
-
   if (status === 'prep') {
     return (
-      <div className="console-readout-centered">
+      <div className="console-hold-stage console-hold-enter">
         <span className="sr-only" aria-live="assertive">Get set, {prepLeft}</span>
-        <span className="console-field-label console-field-label-centered">
-          Get set{goalText ? ` · Target ${goalText}s` : ''}
-        </span>
-        <div className="mt-2">
-          <span className="console-value" style={{ color: 'var(--brand)' }}>{prepLeft}</span>
+        <div className="console-hold-meta">
+          <span className="console-hold-dot is-prep" aria-hidden="true" />
+          <span>Get set{goalText ? ` · Target ${goalText}s` : ''}</span>
         </div>
-        <div className="mt-5 flex items-center justify-center">
-          <button type="button" onClick={cancel} className="console-stopwatch-ghost">
+
+        <div className="console-hold-clock">
+          <span key={prepLeft} className="console-hold-beat console-value" style={{ color: 'var(--brand)' }}>
+            {prepLeft}
+          </span>
+        </div>
+
+        <div className="console-hold-rail" aria-hidden="true">
+          <div ref={prepFillRef} className="console-hold-rail-fill" style={{ transform: 'scaleX(1)' }} />
+        </div>
+
+        <div className="console-hold-actions">
+          <button type="button" onClick={cancel} className="console-hold-reset">
             Cancel
           </button>
         </div>
@@ -341,38 +377,59 @@ function HoldReadout({
   }
 
   if (status === 'running') {
-    const display = (elapsedMs / 1000).toFixed(1);
-    const pct = targetMaxSec > 0 ? Math.min(100, (elapsedMs / (targetMaxSec * 1000)) * 100) : 0;
+    const elapsedSec = tenths / 10;
+    const display = elapsedSec.toFixed(1);
+    const inTarget = elapsedSec >= targetMinSec;
+    const zoneStartPct = targetMaxSec > 0 ? Math.min(92, (targetMinSec / targetMaxSec) * 100) : 75;
+    const zoneWidthPct = Math.max(8, 100 - zoneStartPct);
+
     return (
-      <div className="console-readout-centered">
+      <div className="console-hold-stage console-hold-enter">
         <span className="sr-only" aria-live="assertive">Hold timer running</span>
-        <span className="console-field-label console-field-label-centered">
-          Holding{goalText ? ` · Target ${goalText}s` : ''}
-        </span>
-        <div className="mt-2">
+        <div className="console-hold-meta">
+          <span className={`console-hold-dot ${inTarget ? 'is-target' : 'is-live'}`} aria-hidden="true" />
+          <span>
+            {inTarget ? 'Target reached' : 'Holding'}
+            {goalText ? ` · ${goalText}s` : ''}
+          </span>
+        </div>
+
+        <div className="console-hold-clock">
           <span className="console-value">
             {display}
             <span className="console-value-unit">s</span>
           </span>
         </div>
-        <div className="console-rest-track mt-4 w-full max-w-[220px]">
-          <div
-            className="console-rest-fill"
-            style={{ transform: `scaleX(${pct / 100})` }}
-          />
+
+        {/* Precision target-zone rail (60/120fps composite scaleX) */}
+        <div className="console-hold-rail-wrap">
+          <div className="console-hold-rail" aria-hidden="true">
+            {targetMinSec < targetMaxSec && (
+              <span
+                className="console-hold-zone"
+                style={{ left: `${zoneStartPct}%`, width: `${zoneWidthPct}%` }}
+              />
+            )}
+            <div
+              ref={barFillRef}
+              className={`console-hold-rail-fill ${inTarget ? 'is-target' : ''}`}
+              style={{ transform: 'scaleX(0)' }}
+            />
+          </div>
+          <div className="console-hold-ticks tnum" aria-hidden="true">
+            <span>0s</span>
+            <span>{goalText ? `${goalText}s` : `${targetMaxSec}s`}</span>
+          </div>
         </div>
-        <div className="mt-5 flex items-center justify-center gap-2.5">
-          <button
-            type="button"
-            onClick={cancel}
-            aria-label="Reset hold timer"
-            className="console-stopwatch-icon"
-          >
-            <RotateCcw size={16} />
-          </button>
-          <button type="button" onClick={stopAndLog} className="console-stopwatch-stop">
-            <Square size={10} fill="currentColor" />
+
+        <div className="console-hold-actions">
+          <button type="button" onClick={stopAndLog} className="console-hold-stop">
+            <Square size={11} fill="currentColor" aria-hidden="true" />
             Stop &amp; log
+          </button>
+          <button type="button" onClick={cancel} className="console-hold-reset">
+            <RotateCcw size={13} strokeWidth={1.75} aria-hidden="true" />
+            Reset
           </button>
         </div>
       </div>
@@ -792,6 +849,7 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
   const rawTarget = kind === 'rpe' ? exercise.rpe : exercise.rir;
   const targetValues = parseTargetStops(rawTarget);
   const targetHint = `${kind.toUpperCase()} ${rawTarget}`;
+  const activeIdx = stops.findIndex((s) => set[kind] === s.value);
 
   return (
     <div className="console-effort-block">
@@ -800,6 +858,14 @@ export function EffortRow({ exercise, set, update, disabled = false }) {
         <span className="console-effort-target tnum">{targetHint}</span>
       </div>
       <div className="console-effort-bar" role="group" aria-label={`Effort (${kind.toUpperCase()})`}>
+        <span
+          aria-hidden="true"
+          className="console-effort-thumb"
+          style={{
+            opacity: activeIdx >= 0 ? 1 : 0,
+            transform: `translate3d(${Math.max(0, activeIdx) * 100}%, 0, 0)`,
+          }}
+        />
         {stops.map((stop) => {
           const on = set[kind] === stop.value;
           const isTarget = targetValues.has(stop.value);

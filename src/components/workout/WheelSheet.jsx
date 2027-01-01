@@ -163,7 +163,7 @@ export default function WheelSheet({
           aria-label={`Decrease ${title} by ${formatNumber(effectiveStep)}${unit ? ` ${unit}` : ''}`}
           className="console-wheel-step-btn"
         >
-          <Minus size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Minus size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
 
         <div className="min-w-0 flex-1 text-center">
@@ -209,7 +209,7 @@ export default function WheelSheet({
           aria-label={`Increase ${title} by ${formatNumber(effectiveStep)}${unit ? ` ${unit}` : ''}`}
           className="console-wheel-step-btn"
         >
-          <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Plus size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
 

@@ -80,7 +80,7 @@ export default function WeightWheelSheet({ open, onOpenChange, value, unit = 'kg
           aria-label={`Decrease bodyweight by 0.1 ${unit}`}
           className="console-wheel-step-btn"
         >
-          <Minus size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Minus size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
 
         <div className="flex items-baseline justify-center gap-0.5 text-[40px] font-semibold leading-none tracking-[-0.04em] text-[var(--console-chalk)] tabular-nums">
@@ -97,7 +97,7 @@ export default function WeightWheelSheet({ open, onOpenChange, value, unit = 'kg
           aria-label={`Increase bodyweight by 0.1 ${unit}`}
           className="console-wheel-step-btn"
         >
-          <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Plus size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
 

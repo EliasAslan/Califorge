@@ -16,6 +16,7 @@ import {
   loadSettings,
   saveSettings,
   saveTimeBudget,
+  saveTrainingDays,
   saveWeekdayBudget,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
@@ -44,6 +45,49 @@ const EQUIPMENT_PRESETS = {
     location: 'gym',
   },
 };
+
+const WEEKDAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+const WEEKDAY_OPTIONS = [
+  { value: 'mon', label: 'Mon', short: 'M', full: 'Monday' },
+  { value: 'tue', label: 'Tue', short: 'T', full: 'Tuesday' },
+  { value: 'wed', label: 'Wed', short: 'W', full: 'Wednesday' },
+  { value: 'thu', label: 'Thu', short: 'T', full: 'Thursday' },
+  { value: 'fri', label: 'Fri', short: 'F', full: 'Friday' },
+  { value: 'sat', label: 'Sat', short: 'S', full: 'Saturday' },
+  { value: 'sun', label: 'Sun', short: 'S', full: 'Sunday' },
+];
+
+function resolveTrainingDays(answers) {
+  const raw = Array.isArray(answers?.availableDays) ? answers.availableDays : [];
+  const ordered = WEEKDAY_ORDER.filter((d) => raw.includes(d));
+  if (ordered.length > 0) return ordered;
+  const fallback = DAYS_CONFIG[answers?.daysPerWeek] || DAYS_CONFIG[3];
+  return fallback.days;
+}
+
+function resolveDaysConfig(answers) {
+  const count = resolveTrainingDays(answers).length;
+  const clamped = Math.max(2, Math.min(5, count));
+  return DAYS_CONFIG[clamped] || DAYS_CONFIG[3];
+}
+
+function mapScheduleToDays(schedule, chosenDays) {
+  if (!Array.isArray(schedule) || !chosenDays?.length) return schedule;
+  const workoutIds = schedule.map((slot) => slot.workoutId).filter(Boolean);
+  if (!workoutIds.length) return schedule;
+  const chosenSet = new Set(chosenDays);
+  let cursor = 0;
+  return schedule.map((slot) => {
+    const key = String(slot.short || slot.day || '').toLowerCase().slice(0, 3);
+    if (chosenSet.has(key)) {
+      const assignedId = workoutIds[cursor % workoutIds.length];
+      cursor += 1;
+      return { ...slot, workoutId: assignedId, rest: false };
+    }
+    return { ...slot, workoutId: null, rest: true };
+  });
+}
 
 const DAYS_CONFIG = {
   2: {
@@ -249,15 +293,21 @@ function buildQuestionSequence(answers, context = {}) {
       ],
     },
     {
-      id: 'daysPerWeek',
-      multi: false,
-      prompt: 'How many days a week feels realistic for you?',
-      options: [
-        { value: 2, label: '2 days / wk', reaction: 'Two days is plenty if we make them count. Full body both days, loads of recovery.' },
-        { value: 3, label: '3 days / wk', reaction: 'Three days is the sweet spot. Full body, rest days in between, super easy to stick to.' },
-        { value: 4, label: '4 days / wk', reaction: 'Four days is great—we can split upper and lower so nothing feels beat up.' },
-        { value: 5, label: '5 days / wk', reaction: 'Five days, love the commitment. Push, pull, legs will fit nicely here.' },
-      ],
+      id: 'availableDays',
+      multi: true,
+      layout: 'weekdays',
+      maxSelect: 7,
+      prompt: 'Which days of the week do you have time to train? Pick the days that work—the rest stay free.',
+      options: WEEKDAY_OPTIONS,
+      buildReaction: (vals) => {
+        const count = vals.length;
+        if (count === 1) return "One focused day a week—we'll make it a complete full-body session.";
+        if (count === 2) return 'Two days is plenty if we make them count. Full body both days, loads of recovery.';
+        if (count === 3) return 'Three days is the sweet spot. Full body, rest days in between, super easy to stick to.';
+        if (count === 4) return 'Four days is great—we can split upper and lower so nothing feels beat up.';
+        if (count === 5) return 'Five days, love the commitment. Push, pull, legs will fit nicely here.';
+        return `${count} days a week—we'll balance intensity carefully so you recover well between sessions.`;
+      },
     },
     {
       id: 'sessionMinutes',
@@ -317,7 +367,11 @@ function prefersReducedMotion() {
 }
 
 function buildBlueprintExplanation(answers) {
-  const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+  const daysMeta = resolveDaysConfig(answers);
+  const chosenDays = resolveTrainingDays(answers);
+  const daysText = chosenDays
+    .map((key) => WEEKDAY_OPTIONS.find((w) => w.value === key)?.label || key)
+    .join(', ');
   const eqMeta = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
   const details = Array.isArray(answers.focusDetail) ? answers.focusDetail : [];
   const detailLabels = details
@@ -331,17 +385,17 @@ function buildBlueprintExplanation(answers) {
     ? "I'll also put a lighter deload week in Week 4 so you recover and finish strong."
     : "We'll ramp up gradually over the 8 weeks so everything feels natural.";
 
-  return `Alright, here's what I'm thinking: ${daysMeta.splitWhy}. I'll fit everything to your ${eqMeta.label.toLowerCase()} and ~${answers.sessionMinutes} min sessions${focusClause}. ${deloadLine}`;
+  return `Alright, here's what I'm thinking: ${daysMeta.splitWhy}, scheduled on ${daysText}. I'll fit everything to your ${eqMeta.label.toLowerCase()} and ~${answers.sessionMinutes} min sessions${focusClause}. ${deloadLine}`;
 }
 
 function buildProfileFromAnswers(answers, existingProfile = null, goalOverride = null) {
   const goal = goalOverride || answers.goal || 'skills';
   const experience = answers.experience || 'Intermediate';
   const eqPreset = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
-  const daysNum = Number(answers.daysPerWeek) || 3;
-  const daysMeta = DAYS_CONFIG[daysNum] || DAYS_CONFIG[3];
+  const chosenDays = resolveTrainingDays(answers);
+  const daysNum = Math.max(2, Math.min(5, chosenDays.length));
   const sessionMinutes = Number(answers.sessionMinutes) || 30;
-  const weekdayMinutes = Object.fromEntries(daysMeta.days.map((d) => [d, sessionMinutes]));
+  const weekdayMinutes = Object.fromEntries(chosenDays.map((d) => [d, sessionMinutes]));
 
   const details = !goalOverride && Array.isArray(answers.focusDetail) ? answers.focusDetail : [];
   const skillFocus = goal === 'skills'
@@ -381,7 +435,7 @@ function buildProfileFromAnswers(answers, existingProfile = null, goalOverride =
     benchmarks: existingProfile?.setupContext?.benchmarks || {},
     currentBenchmarks: existingProfile?.setupContext?.currentBenchmarks || [],
     trainingPace: 'balanced',
-    trainingDays: daysMeta.days,
+    trainingDays: chosenDays,
     weekdayMinutes,
     preferredDaysPerWeek: daysNum,
     preferredMinutesPerSession: sessionMinutes,
@@ -405,7 +459,7 @@ function buildProfileFromAnswers(answers, existingProfile = null, goalOverride =
   });
 }
 
-function createNamedProgram(profile, goalId, sessions, programId, nowIso) {
+function createNamedProgram(profile, goalId, sessions, programId, nowIso, chosenDays = null) {
   const adapted = adaptProgramForAthlete({
     athleteProfile: profile,
     durationWeeks: 8,
@@ -414,7 +468,10 @@ function createNamedProgram(profile, goalId, sessions, programId, nowIso) {
     nowIso,
   });
   const name = PROGRAM_NAMES[goalId] || adapted.program.name;
-  const program = { ...adapted.program, name };
+  const schedule = chosenDays?.length
+    ? mapScheduleToDays(adapted.program.schedule, chosenDays)
+    : adapted.program.schedule;
+  const program = { ...adapted.program, name, schedule };
   return {
     ...adapted,
     program,
@@ -567,14 +624,16 @@ export default function Onboarding() {
 
   const program1Plan = useMemo(() => {
     if (!showProgram1 && phaseStage !== 'build1') return null;
+    const chosenDays = resolveTrainingDays(answers);
     const profile = buildProfileFromAnswers(answers, null);
-    return createNamedProgram(profile, answers.goal, sessions, `prog_p1_preview_${answers.daysPerWeek || 3}d`);
+    return createNamedProgram(profile, answers.goal, sessions, `prog_p1_preview_${chosenDays.length}d`, undefined, chosenDays);
   }, [answers, phaseStage, sessions, showProgram1]);
 
   const program2Plan = useMemo(() => {
     if (!program2Goal || (!showProgram2 && phaseStage !== 'build2')) return null;
+    const chosenDays = resolveTrainingDays(answers);
     const profile = buildProfileFromAnswers(answers, null, program2Goal);
-    return createNamedProgram(profile, program2Goal, sessions, `prog_p2_preview_${answers.daysPerWeek || 3}d`);
+    return createNamedProgram(profile, program2Goal, sessions, `prog_p2_preview_${chosenDays.length}d`, undefined, chosenDays);
   }, [answers, phaseStage, program2Goal, sessions, showProgram2]);
 
   const handleToggleOption = (option) => {
@@ -585,15 +644,24 @@ export default function Onboarding() {
     }
     const exclusives = activeQuestion.exclusiveValues || [];
     const maxSelect = activeQuestion.maxSelect || 5;
+    const isWeekdays = activeQuestion.layout === 'weekdays';
     setPendingOptions((prev) => {
       const exists = prev.some((item) => item.value === option.value);
-      if (exists) return prev.filter((item) => item.value !== option.value);
-      if (exclusives.includes(option.value)) return [option];
-      const withoutExclusives = prev.filter((item) => !exclusives.includes(item.value));
-      if (withoutExclusives.length >= maxSelect) {
-        return [...withoutExclusives.slice(1), option];
+      let next;
+      if (exists) {
+        next = prev.filter((item) => item.value !== option.value);
+      } else if (exclusives.includes(option.value)) {
+        next = [option];
+      } else {
+        const withoutExclusives = prev.filter((item) => !exclusives.includes(item.value));
+        next = withoutExclusives.length >= maxSelect
+          ? [...withoutExclusives.slice(1), option]
+          : [...withoutExclusives, option];
       }
-      return [...withoutExclusives, option];
+      if (isWeekdays) {
+        next.sort((a, b) => WEEKDAY_ORDER.indexOf(a.value) - WEEKDAY_ORDER.indexOf(b.value));
+      }
+      return next;
     });
   };
 
@@ -780,22 +848,24 @@ export default function Onboarding() {
       });
 
       const sessionMins = Number(answers.sessionMinutes) || 30;
-      const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+      const chosenDays = resolveTrainingDays(answers);
       saveTimeBudget(sessionMins);
-      daysMeta.days.forEach((dayKey) => saveWeekdayBudget(dayKey, sessionMins));
+      chosenDays.forEach((dayKey) => saveWeekdayBudget(dayKey, sessionMins));
 
       // 1) Save & activate Program 1 (Phase 1)
       const p1Id = `prog_adapted_${Date.now()}`;
-      const finalP1 = createNamedProgram(updatedProfile, answers.goal, sessions, p1Id, nowIso);
+      const finalP1 = createNamedProgram(updatedProfile, answers.goal, sessions, p1Id, nowIso, chosenDays);
       await saveProgramDraft({ program: finalP1.program, versionRecord: finalP1.versionRecord });
+      saveTrainingDays(finalP1.program.id, chosenDays);
       await activateProgram({ targetProgram: finalP1.program });
 
       // 2) If user also built Program 2 (Phase 2), save it as a separate ready program in library
       if (program2Goal && showProgram2) {
         const p2Profile = buildProfileFromAnswers(answers, updatedProfile, program2Goal);
         const p2Id = `prog_adapted_p2_${Date.now() + 1}`;
-        const finalP2 = createNamedProgram(p2Profile, program2Goal, sessions, p2Id, nowIso);
+        const finalP2 = createNamedProgram(p2Profile, program2Goal, sessions, p2Id, nowIso, chosenDays);
         await saveProgramDraft({ program: finalP2.program, versionRecord: finalP2.versionRecord });
+        saveTrainingDays(finalP2.program.id, chosenDays);
       }
 
       const prevRelease = await getMeta('release_state');
@@ -1023,24 +1093,70 @@ export default function Onboarding() {
               </div>
             )}
 
-            {/* Inline draft reply options (supports single & multi-select cleanly) */}
+            {/* Inline draft reply options (supports single, multi-select, and Mon–Sun weekday strip) */}
             {showComposer && choicesVisible && activeQuestion && (
-              <div
-                role={activeQuestion.multi ? 'group' : 'radiogroup'}
-                aria-label={activeQuestion.prompt}
-                className="flex flex-col items-end gap-2.5 pt-4"
-              >
-                {activeQuestion.options.map((option, idx) => (
-                  <DraftOptionBubble
-                    key={String(option.value)}
-                    option={option}
-                    index={idx}
-                    multi={Boolean(activeQuestion.multi)}
-                    selected={pendingOptions.some((item) => item.value === option.value)}
-                    onSelect={() => handleToggleOption(option)}
-                  />
-                ))}
-              </div>
+              activeQuestion.layout === 'weekdays' ? (
+                <div
+                  role="group"
+                  aria-label={activeQuestion.prompt}
+                  className="cf-chat-enter pl-10 pt-4"
+                >
+                  <div className="surface rounded-[22px] p-4">
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {activeQuestion.options.map((option) => {
+                        const selected = pendingOptions.some((item) => item.value === option.value);
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={selected}
+                            aria-label={option.full}
+                            onClick={() => handleToggleOption(option)}
+                            className="cf-press flex h-14 flex-col items-center justify-center rounded-2xl text-[13px] font-semibold transition-colors"
+                            style={{
+                              background: selected ? 'var(--chat-user-bg)' : 'var(--chat-draft-bg)',
+                              color: selected ? 'var(--chat-user-fg)' : 'var(--chat-draft-fg)',
+                            }}
+                          >
+                            <span>{option.label}</span>
+                            <span
+                              aria-hidden="true"
+                              className="mt-1.5 h-1 w-1 rounded-full"
+                              style={{
+                                background: selected ? 'currentColor' : 'transparent',
+                                opacity: selected ? 0.75 : 0,
+                              }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-3 text-center text-[12px] text-muted-foreground tabular-nums">
+                      {pendingOptions.length > 0
+                        ? `${pendingOptions.length} training ${pendingOptions.length === 1 ? 'day' : 'days'} · ${7 - pendingOptions.length} ${7 - pendingOptions.length === 1 ? 'day' : 'days'} off`
+                        : 'Tap the days you have time to train'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  role={activeQuestion.multi ? 'group' : 'radiogroup'}
+                  aria-label={activeQuestion.prompt}
+                  className="flex flex-col items-end gap-2.5 pt-4"
+                >
+                  {activeQuestion.options.map((option, idx) => (
+                    <DraftOptionBubble
+                      key={String(option.value)}
+                      option={option}
+                      index={idx}
+                      multi={Boolean(activeQuestion.multi)}
+                      selected={pendingOptions.some((item) => item.value === option.value)}
+                      onSelect={() => handleToggleOption(option)}
+                    />
+                  ))}
+                </div>
+              )
             )}
 
             {/* Program 2 building loader */}
@@ -1224,7 +1340,7 @@ function DraftOptionBubble({ option, index = 0, multi = false, selected, onSelec
 // ── Thoughtful pencil-drafting workout generation card ──────────────────────
 
 function PlanBuildingCard({ stage, answers, goalOverride = null, title = 'Drafting your 8-week program' }) {
-  const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+  const daysMeta = resolveDaysConfig(answers);
   const eqMeta = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
   const rawInj = Array.isArray(answers.injuries) ? answers.injuries.filter((i) => i !== 'none') : [];
   const jointLabel = rawInj.length > 0
@@ -1310,7 +1426,8 @@ function PlanBuildingCard({ stage, answers, goalOverride = null, title = 'Drafti
 
 function ProgramPreviewCard({ badge, plan, answers, goalId }) {
   const { program } = plan;
-  const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+  const daysMeta = resolveDaysConfig(answers);
+  const chosenDays = resolveTrainingDays(answers);
   const eqMeta = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
   const goalLabel = GOAL_LABELS[goalId] || 'Balanced';
   const rawInj = Array.isArray(answers.injuries) ? answers.injuries.filter((i) => i !== 'none') : [];
@@ -1355,7 +1472,7 @@ function ProgramPreviewCard({ badge, plan, answers, goalId }) {
               className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums"
               style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              {answers.daysPerWeek}d · {answers.sessionMinutes}m
+              {chosenDays.length}d · {answers.sessionMinutes}m
             </span>
           </div>
 

@@ -740,16 +740,16 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   gap: clamp(12px, 3.4vw, 18px);
 }
 .console-hero-badge {
-  width: clamp(64px, 17vw, 80px);
-  height: clamp(64px, 17vw, 80px);
+  width: clamp(92px, 24vw, 112px);
+  height: clamp(92px, 24vw, 112px);
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 5px;
-  border: 0;
-  border-radius: 16px;
+  padding: 4px;
+  border: 1px solid var(--console-line);
+  border-radius: 20px;
   background: var(--console-surface);
   box-shadow: none;
 }
@@ -1027,65 +1027,71 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   opacity: 0.85;
 }
 .console-effort-bar {
+  position: relative;
   display: grid;
   flex: 1 1 auto;
-  max-width: 268px;
+  max-width: 280px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  padding: 3px;
+  border: 1px solid var(--console-line);
+  border-radius: 14px;
+  background: var(--console-surface);
+}
+.console-effort-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 4);
+  border-radius: 11px;
+  background: var(--console-chalk);
+  pointer-events: none;
+  transition: transform 200ms var(--ease-out), opacity 150ms ease;
 }
 .console-effort-seg {
   position: relative;
+  z-index: 1;
   display: inline-flex;
-  min-height: 44px;
-  height: 44px;
+  min-height: 38px;
+  height: 38px;
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 9999px;
+  border-radius: 11px;
   background: transparent;
   color: var(--console-steel);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
-  transition: background-color 150ms var(--ease-out), color 150ms ease, transform 140ms var(--ease-out);
+  transition: color 150ms ease, transform 110ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .console-effort-seg:hover:not(.is-on) {
     color: var(--console-chalk);
-    background: var(--console-press-fill);
   }
 }
-.console-effort-seg.is-target {
-  color: var(--console-chalk);
+.console-effort-seg:active:not(:disabled) {
+  transform: scale(0.96);
 }
 .console-effort-seg.is-on {
-  background: var(--console-chalk);
   color: var(--console-bg);
-  font-weight: 700;
-}
-html.theme-light .console-effort-seg.is-on {
-  background: var(--console-chalk);
-  color: var(--console-bg);
-  box-shadow: none;
+  font-weight: 600;
 }
 .console-effort-target-dot {
   position: absolute;
-  bottom: 8px;
+  bottom: 5px;
   left: 50%;
-  width: 12px;
-  height: 1.5px;
+  width: 4px;
+  height: 4px;
   transform: translateX(-50%);
-  border-radius: 999px;
+  border-radius: 9999px;
   background: var(--brand);
-  opacity: 0.9;
+  opacity: 0.7;
+  transition: background-color 150ms ease, opacity 150ms ease;
 }
 .console-effort-seg.is-on .console-effort-target-dot {
   background: var(--console-bg);
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 .console-action {
@@ -1397,17 +1403,25 @@ html.theme-light .console-effort-seg.is-on {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--console-line);
-  border-radius: 14px;
-  background: var(--console-surface-2);
-  color: var(--console-chalk);
-  transition: transform 110ms var(--ease-out), background-color 140ms ease, opacity 140ms ease;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--console-steel);
+  transition: transform 110ms var(--ease-out), background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .console-wheel-step-btn:hover:not(:disabled) {
+    background: var(--console-press-fill);
+    color: var(--console-chalk);
+  }
 }
 .console-wheel-step-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  background: var(--console-press-fill);
+  color: var(--console-chalk);
+  transform: scale(0.92);
 }
 .console-wheel-step-btn:disabled {
-  opacity: 0.32;
+  opacity: 0.22;
 }
 .console-wheel-footer {
   display: grid;
@@ -2018,20 +2032,21 @@ html[data-reduce-motion='true'] .cf-pose-breathe {
   justify-content: center;
   border: 0;
   border-radius: 9999px;
-  background: var(--console-press-fill);
+  background: transparent;
   color: var(--console-steel);
   transition: color 140ms ease, background-color 140ms ease, transform 140ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .console-ghost-step:hover:not(:disabled) {
-    background: var(--console-surface-2);
+    background: var(--console-press-fill);
     color: var(--console-chalk);
   }
 }
 .console-ghost-step:active:not(:disabled) {
+  background: var(--console-press-fill);
   color: var(--console-chalk);
   opacity: 1;
-  transform: scale(0.93);
+  transform: scale(0.92);
 }
 .console-ghost-step:disabled {
   opacity: 0.22;
@@ -2158,6 +2173,150 @@ html[data-reduce-motion='true'] .cf-pose-breathe {
 }
 .console-stopwatch-ghost:hover {
   color: var(--console-chalk);
+}
+
+/* ── Califorge Precision Hold Chrono Instrument ─────────────────────────────── */
+@keyframes hold-enter {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes hold-beat {
+  from { opacity: 0.35; transform: scale(1.12); }
+  to { opacity: 1; transform: scale(1); }
+}
+.console-hold-enter {
+  animation: hold-enter 200ms var(--ease-out) both;
+}
+.console-hold-beat {
+  display: inline-block;
+  animation: hold-beat 220ms var(--ease-out) both;
+}
+.console-hold-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 4px 0;
+}
+.console-hold-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--console-steel);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.console-hold-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--brand);
+  transition: background-color 200ms ease;
+}
+.console-hold-dot.is-target {
+  background: var(--success);
+}
+.console-hold-clock {
+  margin-top: 8px;
+}
+.console-hold-rail-wrap {
+  width: 100%;
+  max-width: 280px;
+  margin-top: 18px;
+}
+.console-hold-rail {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+  height: 4px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--console-surface-2);
+}
+.console-hold-rail-wrap .console-hold-rail {
+  margin-top: 0;
+}
+.console-hold-zone {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--brand) 28%, transparent);
+}
+.console-hold-rail-fill {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  border-radius: 9999px;
+  background: var(--brand);
+  transition: background-color 220ms ease;
+}
+.console-hold-rail-fill.is-target {
+  background: var(--success);
+}
+.console-hold-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--console-steel);
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.console-hold-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 280px;
+  margin-top: 20px;
+}
+.console-hold-stop {
+  display: inline-flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--brand);
+  color: var(--brand-fg);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 110ms var(--ease-out), opacity 140ms ease;
+}
+.console-hold-stop:active {
+  transform: scale(0.97);
+}
+.console-hold-reset {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--console-steel);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color 140ms ease, background-color 140ms ease, transform 110ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .console-hold-reset:hover {
+    color: var(--console-chalk);
+    background: var(--console-press-fill);
+  }
+}
+.console-hold-reset:active {
+  transform: scale(0.96);
 }
 
 .console-tags-row {
