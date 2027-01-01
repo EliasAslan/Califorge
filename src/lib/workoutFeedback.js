@@ -4,6 +4,7 @@ import { loadSettings } from './storage.js';
 
 let audioContext = null;
 const waveCache = new WeakMap();
+let lastTickSoundAt = 0;
 
 const getAudioContext = () => {
   if (typeof window === 'undefined') return null;
@@ -20,6 +21,12 @@ const getAudioContext = () => {
     return null;
   }
 };
+
+// Pre-warm AudioContext on the first pointerdown so visual, audio, and haptic
+// feedback land on the exact same frame with zero autoplay-resume latency.
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('pointerdown', () => { getAudioContext(); }, { once: true, passive: true });
+}
 
 // Build reusable acoustic PeriodicWaves per AudioContext so a single oscillator
 // carries warm wooden/chime overtones without spawning extra nodes.
@@ -110,9 +117,15 @@ const playTones = (notes) => {
   }
 };
 
-// Subtle, restrained acoustic chimes for meaningful training moments.
-// Minor taps (tick / selection) stay haptic-only so navigating never feels noisy.
+// Subtle, restrained acoustic chimes + whisper-quiet mechanical detent clicks
+// so tactile controls feel crisp even on devices without navigator.vibrate.
 const UI_CUES = {
+  tick: [
+    { frequency: 680, endFrequency: 310, duration: 0.015, attack: 0.002, volume: 0.016, timbre: 'tactile', cutoff: 1450 },
+  ],
+  selection: [
+    { frequency: 540, endFrequency: 280, duration: 0.02, attack: 0.002, volume: 0.02, timbre: 'tactile', cutoff: 1550 },
+  ],
   check: [
     { frequency: 440, endFrequency: 240, duration: 0.032, attack: 0.004, volume: 0.034, timbre: 'woodblock', cutoff: 1600 },
   ],
@@ -168,6 +181,11 @@ const scaleHapticPattern = (pattern, intensityId) => {
 
 export const playUiSound = (cue = 'selection') => {
   if (!loadSettings().interfaceSound) return;
+  if (cue === 'tick') {
+    const now = Date.now();
+    if (now - lastTickSoundAt < 28) return;
+    lastTickSoundAt = now;
+  }
   const notes = UI_CUES[cue];
   if (notes) playTones(notes);
 };

@@ -1042,7 +1042,9 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   border-radius: 14px;
   background: var(--console-surface);
   color: var(--console-steel);
-  transition: background-color 150ms ease, color 150ms ease, transform 110ms var(--ease-out);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease, color 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (hover: hover) and (pointer: fine) {
   .console-effort-seg:hover:not(.is-on) {
@@ -1051,7 +1053,8 @@ html.theme-light .console-watermark { opacity: calc(var(--wm-opacity, 0.58) * 0.
   }
 }
 .console-effort-seg:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.95);
+  transition-duration: 55ms;
 }
 .console-effort-seg-label {
   font-size: 12.5px;
@@ -1820,10 +1823,14 @@ html.theme-light .cf-pastel-pill {
 .animate-drawer { animation: drawer-reveal 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 .cf-press {
-  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, background-color 150ms ease, border-color 150ms ease;
+  touch-action: manipulation;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, background-color 150ms ease, border-color 150ms ease;
   -webkit-tap-highlight-color: transparent;
 }
-.cf-press:active { transform: scale(0.97); }
+.cf-press:active {
+  transform: scale(0.965);
+  transition-duration: 55ms;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-stagger > *,

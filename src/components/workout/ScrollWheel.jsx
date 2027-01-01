@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
-import { haptic } from '@/lib/workoutFeedback';
+import { triggerFeedback } from '@/lib/workoutFeedback';
 
 export const WHEEL_ITEM_H = 44;
 export const WHEEL_VISIBLE_ROWS = 5;
@@ -110,7 +110,7 @@ export default function ScrollWheel({
     const idx = clampIndex(Math.round(el.scrollTop / WHEEL_ITEM_H));
     if (idx !== lastIndexRef.current) {
       lastIndexRef.current = idx;
-      haptic('tick');
+      triggerFeedback('tick');
       onSelectIndex?.(idx);
     }
 
@@ -145,7 +145,7 @@ export default function ScrollWheel({
       const nextIdx = clampIndex(selectedIndexRef.current + (steps > 0 ? 1 : -1));
       if (nextIdx !== selectedIndexRef.current) {
         lastIndexRef.current = nextIdx;
-        haptic('tick');
+        triggerFeedback('tick');
         onSelectIndex?.(nextIdx);
         jumpToIndex(nextIdx, true);
       }
@@ -195,28 +195,28 @@ export default function ScrollWheel({
       event.preventDefault();
       const next = clampIndex(idx + 1);
       lastIndexRef.current = next;
-      haptic('tick');
+      triggerFeedback('tick');
       onSelectIndex?.(next);
       jumpToIndex(next, true);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       const next = clampIndex(idx - 1);
       lastIndexRef.current = next;
-      haptic('tick');
+      triggerFeedback('tick');
       onSelectIndex?.(next);
       jumpToIndex(next, true);
     } else if (event.key === 'PageDown') {
       event.preventDefault();
       const next = clampIndex(idx + 5);
       lastIndexRef.current = next;
-      haptic('selection');
+      triggerFeedback('selection');
       onSelectIndex?.(next);
       jumpToIndex(next, true);
     } else if (event.key === 'PageUp') {
       event.preventDefault();
       const next = clampIndex(idx - 5);
       lastIndexRef.current = next;
-      haptic('selection');
+      triggerFeedback('selection');
       onSelectIndex?.(next);
       jumpToIndex(next, true);
     } else if (event.key === 'Enter' && onEnter) {
@@ -262,7 +262,7 @@ export default function ScrollWheel({
               onClick={() => {
                 if (dragRef.current.moved) return;
                 lastIndexRef.current = index;
-                haptic('selection');
+                triggerFeedback('selection');
                 onSelectIndex?.(index);
                 jumpToIndex(index, true);
               }}
