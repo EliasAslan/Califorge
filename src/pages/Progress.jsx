@@ -6,22 +6,34 @@ import { getActiveProgramId } from '@/lib/programData';
 import { getPhaseForWeek } from '@/lib/trainingLogic';
 import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 import SettingsButton from '@/components/SettingsButton';
-import OverviewWidget from '@/components/progress/OverviewWidget';
-import TrainingLoadChart from '@/components/progress/TrainingLoadChart';
+import CycleLoadTile from '@/components/progress/CycleLoadTile';
+import {
+  BodyweightTile,
+  RecordsTile,
+  StreakTile,
+} from '@/components/progress/BentoStatTiles';
 import BalanceHealthWidget from '@/components/progress/BalanceHealthWidget';
-import SkillsWidget from '@/components/progress/SkillsWidget';
-import PRsWidget from '@/components/progress/PRsWidget';
-import AttendanceWidget from '@/components/progress/AttendanceWidget';
-import WeightWidget from '@/components/progress/WeightWidget';
 import EpistemicInsightsCard from '@/components/progress/EpistemicInsightsCard';
+import SkillsWidget from '@/components/progress/SkillsWidget';
+import {
+  ActivitySheet,
+  BodyweightSheet,
+  CycleWeekSheet,
+  RecordsSheet,
+} from '@/components/progress/ProgressSheets';
 
-// Calm, spacious single-column Progress hub:
-// - Full-width modules for rich visuals (hero cycle, 8-week load, interactive body map,
-//   horizontal skill pose cards, 14-week activity heatmap)
-// - Compact 2-up row only for lightweight scannable cards (PRs + Bodyweight)
+// Low-cognitive-load Bento Progress hub:
+// - Row 1: Hero Cycle & Load (8 cols) + Next Focus coaching cues (4 cols)
+// - Row 2: 3 quiet single-number KPI tiles (Streak, Records, Weight)
+// - Row 3: Muscle Map (6 cols) + Skill Tracks (6 cols)
+// All detailed calendars, session logs, PR lists, and weigh-in controls live
+// one tap away inside vaul bottom sheets.
 export default function Progress() {
   const navigate = useNavigate();
   const [, setSettingsTick] = useState(0);
+  const [activeSheet, setActiveSheet] = useState(null);
+  const [selectedWeek, setSelectedWeek] = useState(null);
+
   const {
     data: sessions = [],
     isLoading: sessionsLoading,
@@ -51,9 +63,14 @@ export default function Progress() {
   const currentWeek = loadCurrentWeek(programId);
   const phase = getPhaseForWeek(currentWeek, programId);
 
+  const openWeekSheet = (week) => {
+    setSelectedWeek(week || currentWeek);
+    setActiveSheet('week');
+  };
+
   return (
-    <div className="cf-page-wide pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <header className="flex items-center justify-between gap-3 pb-5">
+    <div className="cf-page-wide pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <header className="flex items-center justify-between gap-3 pb-6">
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Progress</h1>
         <SettingsButton />
       </header>
@@ -65,79 +82,96 @@ export default function Progress() {
             if (sessionsError) refetchSessions();
             if (weightError) refetchWeight();
           }}
-          className="mb-4"
+          className="mb-5"
         />
       )}
 
       {sessionsLoading && sessions.length === 0 ? (
         <DataLoadingCard label="Loading training progress…" />
       ) : (
-      <div className="space-y-6 animate-stagger lg:grid lg:grid-cols-2 lg:items-start lg:gap-7 lg:space-y-0">
-        {/* Column 1: This Week, Load & Consistency */}
-        <div className="space-y-6">
-          <div className="space-y-3.5">
-            <OverviewWidget
-              sessions={sessions}
-              currentWeek={currentWeek}
-              programId={programId}
-              phase={phase}
-              onClick={() => navigate('/progress/week')}
-            />
-
-            <TrainingLoadChart
-              sessions={sessions}
-              currentWeek={currentWeek}
-              programId={programId}
-              onWeekClick={(week) => navigate(`/progress/phase?week=${week}`)}
-              onOpenDetail={() => navigate('/progress/phase')}
-              showPhaseBands
-            />
-          </div>
-
-          <section aria-label="Consistency and records" className="space-y-3.5">
-            <AttendanceWidget
-              sessions={sessions}
-              programId={programId}
-              onClick={() => navigate('/progress/habits')}
-            />
-
-            <div className="grid grid-cols-2 gap-3">
-              <PRsWidget
-                sessions={sessions}
-                onClick={() => navigate('/progress/records')}
-              />
-              <WeightWidget
-                entries={bodyweightEntries}
-                unit={units}
-                onClick={() => navigate('/progress/weight')}
-              />
-            </div>
-          </section>
-        </div>
-
-        {/* Column 2: Body, Skills & Insights */}
-        <div className="space-y-6">
-          <section aria-label="Body and strength" className="space-y-3.5">
-            <BalanceHealthWidget
-              sessions={sessions}
-              onOpenDetail={() => navigate('/progress/muscle-balance')}
-            />
-
-            <SkillsWidget
-              sessions={sessions}
-              onOpenAll={() => navigate('/progress/skills')}
-              onSelectExercise={(exerciseId) => navigate(`/progress/exercise/${exerciseId}`)}
-            />
-          </section>
+        <div className="grid grid-cols-12 gap-5">
+          {/* Row 1: Primary Chart + Actionable Next Focus */}
+          <CycleLoadTile
+            sessions={sessions}
+            currentWeek={currentWeek}
+            programId={programId}
+            phase={phase}
+            onSelectWeek={openWeekSheet}
+            className="col-span-12 lg:col-span-8"
+          />
 
           <EpistemicInsightsCard
             sessions={sessions}
             bodyweightEntries={bodyweightEntries}
             onSelectExercise={(exerciseId) => navigate(`/progress/exercise/${exerciseId}`)}
+            className="col-span-12 lg:col-span-4"
+          />
+
+          {/* Row 2: 3 quiet single-number KPI tiles */}
+          <div className="col-span-12 grid grid-cols-3 gap-3 sm:gap-5">
+            <StreakTile
+              sessions={sessions}
+              onClick={() => setActiveSheet('activity')}
+            />
+            <RecordsTile
+              sessions={sessions}
+              onClick={() => setActiveSheet('records')}
+            />
+            <BodyweightTile
+              entries={bodyweightEntries}
+              unit={units}
+              onClick={() => setActiveSheet('weight')}
+            />
+          </div>
+
+          {/* Row 3: Muscle Map + Skill Tracks */}
+          <BalanceHealthWidget
+            sessions={sessions}
+            onOpenDetail={() => navigate('/progress/muscle-balance')}
+            className="col-span-12 lg:col-span-6"
+          />
+
+          <SkillsWidget
+            sessions={sessions}
+            onOpenAll={() => navigate('/progress/skills')}
+            onSelectExercise={(exerciseId) => navigate(`/progress/exercise/${exerciseId}`)}
+            className="col-span-12 lg:col-span-6"
           />
         </div>
-      </div>
       )}
+
+      {/* Contextual vaul bottom sheets */}
+      <CycleWeekSheet
+        open={activeSheet === 'week'}
+        onOpenChange={(open) => setActiveSheet(open ? 'week' : null)}
+        sessions={sessions}
+        currentWeek={currentWeek}
+        programId={programId}
+        initialWeek={selectedWeek}
+        onSelectSession={(sessionId) => navigate(`/history/${sessionId}`)}
+      />
+
+      <ActivitySheet
+        open={activeSheet === 'activity'}
+        onOpenChange={(open) => setActiveSheet(open ? 'activity' : null)}
+        sessions={sessions}
+        currentWeek={currentWeek}
+        programId={programId}
+      />
+
+      <RecordsSheet
+        open={activeSheet === 'records'}
+        onOpenChange={(open) => setActiveSheet(open ? 'records' : null)}
+        sessions={sessions}
+        onSelectExercise={(exerciseId) => navigate(`/progress/exercise/${exerciseId}`)}
+      />
+
+      <BodyweightSheet
+        open={activeSheet === 'weight'}
+        onOpenChange={(open) => setActiveSheet(open ? 'weight' : null)}
+        entries={bodyweightEntries}
+        unit={units}
+      />
     </div>
   );
 }

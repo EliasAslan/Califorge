@@ -4,6 +4,14 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.0
+
+_01.01.2027_
+
+- **Ruhiges Bento-Layout für Progress:** Die Fortschrittsseite ist jetzt klar in drei ruhige Bereiche gegliedert – Trainingslast & nächster Fokus oben, drei kompakte Kennzahlen (Streak, Rekorde, Gewicht) in der Mitte sowie Muskelkarte & Skill-Tracks unten.
+- **Kontextuelle Sheets statt Seiten-Labyrinth:** Wochen-Details, 16-Wochen-Aktivitätskalender, persönliche Rekorde und das Körpergewicht-Log öffnen direkt als flüssige Bottom-Sheets, ohne den Kontext zu verlassen.
+- **Entschlackte Charts & klare Hinweise:** Das 8-Wochen-Diagramm verzichtet auf visuelle Unruhe und morpht flüssig zwischen Sätzen und Zeit; die Coaching-Hinweise zeigen maximal zwei verständliche nächste Schritte statt Fachjargon.
+
 ## 2.7.0
 
 _01.01.2027_

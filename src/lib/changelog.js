@@ -1,9 +1,20 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.7.0';
+export const CURRENT_VERSION = '2.8.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.0',
+    date: '01 Jan 2027',
+    type: 'feature',
+    title: 'Calm Bento Progress hub & contextual bottom sheets',
+    changes: [
+      { label: 'Low-cognitive-load Bento layout', detail: 'Consolidated Progress into three calm bands: a unified Cycle & Load hero alongside Next Focus cues, three crisp single-number KPI tiles (Streak, Records, Weight), and a clean Muscle Map paired with a 6-track Skills grid.' },
+      { label: 'Bottom sheets instead of page-hopping', detail: 'Inspecting any cycle week, browsing the 16-week activity heatmap, filtering personal records, or logging bodyweight now opens in smooth drag-to-dismiss sheets right over Progress.' },
+      { label: 'Cleaner charts & plain coaching cues', detail: 'Stripped redundant gridlines, overlays, and clinical jargon so the 8-week chart smoothly morphs between Sets and Time and your next training steps read in plain language.' },
+    ],
+  },
   {
     version: '2.7.0',
     date: '01 Jan 2027',

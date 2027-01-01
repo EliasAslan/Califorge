@@ -20,7 +20,7 @@ export default function SkillTree() {
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Skill tracks</h1>
+        <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Skill tracks</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Live progression tiers, personal bests, and benchmark mastery across every skill tree.
         </p>

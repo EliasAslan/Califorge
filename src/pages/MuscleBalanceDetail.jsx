@@ -88,9 +88,9 @@ export default function MuscleBalanceDetail() {
       <BackButton fallback="/progress" label="Progress" />
 
       <header>
-        <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Balance &amp; volume</h1>
+        <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Balance &amp; volume</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Tap any individual muscle on the figure to inspect its 14-day effective sets and exercises.
+          Tap any individual muscle on the figure to inspect its 14-day sets and exercises.
         </p>
       </header>
 
