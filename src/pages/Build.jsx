@@ -25,6 +25,7 @@ export default function Build() {
   const [building, setBuilding] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [pendingStart, setPendingStart] = useState(null);
+  const [showUnavailable, setShowUnavailable] = useState(false);
   const [equipment, setEquipment] = useState(() => loadSettings().equipment || []);
   const { data: custom = [] } = useCustomWorkouts();
   const { mutate: deleteWorkout } = useDeleteCustomWorkout();
@@ -46,10 +47,10 @@ export default function Build() {
 
   const filtered = useMemo(() => {
     return searchExercises(LIBRARY_EXERCISES.filter((exercise) => {
-      if (!isExerciseEquipmentAvailable(exercise.id, equipment)) return false;
+      if (!showUnavailable && !isExerciseEquipmentAvailable(exercise.id, equipment)) return false;
       return cat === 'all' || exercise.category === cat;
     }), query);
-  }, [cat, query, equipment]);
+  }, [cat, query, equipment, showUnavailable]);
 
   const launchCustom = (workout) => {
     const programId = getActiveProgramId();
@@ -81,7 +82,7 @@ export default function Build() {
   };
 
   return (
-    <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
+    <div className="cf-page-wide animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
       <BackButton fallback="/profile" label="Settings" />
 
       <header className="flex items-end justify-between gap-3 pb-5">
@@ -163,43 +164,67 @@ export default function Build() {
           )}
         </div>
 
-        <div className="no-scrollbar -mx-5 mb-3 overflow-x-auto px-5">
-          <div className="flex gap-2">
-            <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" />
-            {LIBRARY_CATEGORIES.map((category) => (
-              <Chip key={category} active={cat === category} onClick={() => setCat(category)} label={CATEGORIES[category].label} color={categoryColor(category)} />
-            ))}
+        <div className="relative -mx-5 mb-3">
+          <div className="no-scrollbar overflow-x-auto px-5 pr-10">
+            <div className="flex gap-2">
+              <Chip active={cat === 'all'} onClick={() => setCat('all')} label="All" />
+              {LIBRARY_CATEGORIES.map((category) => (
+                <Chip key={category} active={cat === category} onClick={() => setCat(category)} label={CATEGORIES[category].label} color={categoryColor(category)} />
+              ))}
+            </div>
           </div>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent" />
         </div>
 
         {hiddenByEquipmentCount > 0 && (
-          <p className="mb-3 px-0.5 text-xs text-muted-foreground">
-            {hiddenByEquipmentCount} {hiddenByEquipmentCount === 1 ? 'movement' : 'movements'} hidden by your equipment setup.{' '}
-            <Link to="/profile" className="font-semibold text-foreground underline underline-offset-4">
-              Update equipment
-            </Link>
-          </p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+            <span>
+              {showUnavailable
+                ? `Showing ${hiddenByEquipmentCount} unavailable ${hiddenByEquipmentCount === 1 ? 'movement' : 'movements'}.`
+                : `${hiddenByEquipmentCount} ${hiddenByEquipmentCount === 1 ? 'movement' : 'movements'} hidden by your gear.`}
+            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                aria-pressed={showUnavailable}
+                onClick={() => setShowUnavailable((v) => !v)}
+                className="font-semibold text-foreground underline underline-offset-4"
+              >
+                {showUnavailable ? 'Hide unavailable' : 'Show unavailable'}
+              </button>
+              <Link to="/profile#section-profile" className="text-muted-foreground hover:text-foreground">
+                Edit gear
+              </Link>
+            </div>
+          </div>
         )}
 
         {filtered.length ? (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {filtered.map((exercise) => (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((exercise) => {
+              const available = isExerciseEquipmentAvailable(exercise.id, equipment);
+              return (
               <button
                 key={exercise.id}
                 type="button"
                 onClick={() => navigate(`/build/exercise/${exercise.id}`)}
-                className="surface cf-press flex w-full items-center gap-3 rounded-2xl p-3 text-left"
+                className={`surface cf-press flex w-full items-center gap-3 rounded-2xl p-3 text-left ${available ? '' : 'opacity-70'}`}
               >
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-1">
                   <ExerciseVisual visualId={exercise.visualId} category={exercise.category} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{exercise.name}</p>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{exercise.variation} · {exercise.difficulty}</p>
+                  <p className="line-clamp-2 text-sm font-semibold leading-snug">{exercise.name}</p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {available
+                      ? `${exercise.variation} · ${exercise.difficulty}`
+                      : `Needs: ${(exercise.equipment || []).join(', ') || 'equipment'}`}
+                  </p>
                 </div>
                 <ChevronRight size={15} className="shrink-0 text-muted-foreground" />
               </button>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-border px-5 py-10 text-center">

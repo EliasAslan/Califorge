@@ -151,7 +151,7 @@ export default function BackupSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="cf-sheet w-full max-w-[460px] max-h-[88dvh] overflow-y-auto rounded-t-[24px] px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-scale-in sm:rounded-[24px] sm:p-5"
+        className="cf-sheet w-full max-w-[460px] max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-[24px] px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-scale-in sm:rounded-[24px] sm:p-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border sm:hidden" aria-hidden="true" />

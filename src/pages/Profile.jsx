@@ -38,6 +38,7 @@ import { toast } from '@/components/ui/use-toast';
 import ConfirmSheet from '@/components/ConfirmSheet';
 import BackupSheet from '@/components/BackupSheet';
 import AiExportImportSheet from '@/components/AiExportImportSheet';
+import { BackButton } from '@/components/DataState';
 import { CURRENT_VERSION } from '@/lib/changelog';
 
 const EQUIPMENT_OPTIONS = ['Parallettes', 'Rings', 'Pull-up bar', 'Door / doorframe', 'Towel', 'Resistance bands', 'Dumbbells', 'Backpack', 'Weight belt', 'Wall', 'Bench / stable chair', 'Step / box'];
@@ -323,12 +324,15 @@ export default function Profile() {
   const visualMode = settings.workoutVisualMode || 'badge';
 
   return (
-    <div className="cf-page animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
-      <header className="pb-6">
+    <div className="cf-page-wide animate-stagger pt-[max(1.5rem,env(safe-area-inset-top))] pb-8">
+      <BackButton fallback="/" label="Back" />
+      <header className="pb-5">
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Settings</h1>
       </header>
 
-      <Group label="Profile">
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-7">
+      <div className="min-w-0">
+      <Group id="section-profile" label="Profile">
         <label className="cf-row">
           <span className="cf-row-label">Name</span>
           <input
@@ -359,15 +363,17 @@ export default function Profile() {
           />
         </div>
         <button type="button" onClick={() => navigate('/onboarding?mode=edit&returnTo=/profile')} className="cf-row">
-          <span className="cf-row-label">
-            Guided athlete setup
-            <span className="cf-row-hint">Edit goals, focus, experience, schedule, and equipment</span>
-          </span>
+          <span className="cf-row-label">Guided setup</span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <DisclosureRow
           label="Training preferences"
-          summary={`${(settings.equipment || []).length} equipment · ${athleteProfile.goals.primary.length + athleteProfile.goals.secondary.length} goals · ${athleteProfile.restrictions.avoidJoints.length} joints`}
+          summary={(() => {
+            const eq = (settings.equipment || []).length;
+            const goals = athleteProfile.goals.primary.length + athleteProfile.goals.secondary.length;
+            const joints = athleteProfile.restrictions.avoidJoints.length;
+            return `${eq} gear · ${goals} ${goals === 1 ? 'goal' : 'goals'} · ${joints} ${joints === 1 ? 'joint' : 'joints'}`;
+          })()}
           open={openSection.trainingPrefs}
           onToggle={() => toggleSection('trainingPrefs')}
         >
@@ -450,16 +456,13 @@ export default function Profile() {
         </DisclosureRow>
       </Group>
 
-      <Group label="Program">
+      <Group id="section-program" label="Program">
         <button type="button" onClick={() => navigate('/programs/create')} className="cf-row">
-          <span className="cf-row-label">
-            Create or import a program
-            <span className="cf-row-hint">Build a personalized plan or use External AI</span>
-          </span>
+          <span className="cf-row-label">Create or import program</span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <button type="button" onClick={() => navigate('/plan')} className="cf-row">
-          <span className="cf-row-label">Weekly schedule &amp; saved plans</span>
+          <span className="cf-row-label">Training plan &amp; saved programs</span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <DisclosureRow
@@ -485,7 +488,9 @@ export default function Profile() {
         </DisclosureRow>
       </Group>
 
-      <Group label="Reminders &amp; feedback">
+      </div>
+      <div className="min-w-0">
+      <Group id="section-reminders" label="Reminders &amp; feedback">
         <ToggleRow label="Session reminders" value={settings.notifications} onChange={toggleNotifications} />
         {settings.notifications && (
           <>
@@ -556,7 +561,7 @@ export default function Profile() {
         </DisclosureRow>
       </Group>
 
-      <Group label="Appearance">
+      <Group id="section-appearance" label="Appearance">
         <div className="cf-row">
           <span className="cf-row-label">Theme</span>
           <Segment
@@ -579,7 +584,7 @@ export default function Profile() {
                   aria-pressed={selected}
                   title={accent.label}
                   onClick={() => update({ accent: accent.key })}
-                  className="cf-press grid h-7 w-7 place-items-center rounded-full"
+                  className="cf-press grid h-8 w-8 place-items-center rounded-full"
                   style={{
                     background: accent.color,
                     boxShadow: selected ? '0 0 0 2px hsl(var(--card)), 0 0 0 3.5px hsl(var(--foreground) / 0.7)' : 'none',
@@ -610,7 +615,7 @@ export default function Profile() {
         </DisclosureRow>
       </Group>
 
-      <Group label="Data &amp; tools" footer="Everything stays on this device. Export a backup before switching browsers or clearing site data.">
+      <Group id="section-data" label="Data">
         <button type="button" onClick={() => setBackupSheetMode('export')} className="cf-row">
           <span className="cf-row-label">
             Export backup
@@ -618,20 +623,14 @@ export default function Profile() {
               {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'} · {formatLastBackup(settings.lastBackupAt)}
             </span>
           </span>
-          <Download size={15} className="text-muted-foreground" aria-hidden="true" />
+          <Download size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <button type="button" onClick={() => setBackupSheetMode('restore')} className="cf-row">
-          <span className="cf-row-label">
-            Restore backup
-            <span className="cf-row-hint">JSON file or pasted backup</span>
-          </span>
-          <Upload size={15} className="text-muted-foreground" aria-hidden="true" />
+          <span className="cf-row-label">Restore backup</span>
+          <Upload size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <button type="button" onClick={() => setAiSheetOpen(true)} className="cf-row">
-          <span className="cf-row-label">
-            Quick External AI export &amp; import
-            <span className="cf-row-hint">Copy coaching prompt or paste JSON</span>
-          </span>
+          <span className="cf-row-label">External AI export &amp; import</span>
           <ChevronRight size={16} className="text-muted-foreground" aria-hidden="true" />
         </button>
         <button type="button" onClick={() => navigate('/build')} className="cf-row">
@@ -652,8 +651,10 @@ export default function Profile() {
           <span className="cf-row-label">{clearing ? 'Clearing data…' : 'Clear all local data'}</span>
         </button>
       </Group>
+      </div>
+      </div>
 
-      <p className="mt-2 text-center text-xs text-muted-foreground/70">Califorge v{CURRENT_VERSION} · Personal Calisthenics · Offline-first</p>
+      <p className="mt-2 text-center text-xs text-muted-foreground/60 tnum">Califorge v{CURRENT_VERSION}</p>
 
       <BackupSheet
         mode={backupSheetMode}
@@ -710,9 +711,9 @@ export default function Profile() {
   );
 }
 
-function Group({ label, footer, children }) {
+function Group({ id, label, footer, children }) {
   return (
-    <section className="cf-group">
+    <section id={id} className="cf-group scroll-mt-4">
       {label && <h2 className="cf-group-label">{label}</h2>}
       <div className="cf-group-card">{children}</div>
       {footer && <p className="cf-group-footer">{footer}</p>}

@@ -69,7 +69,7 @@ export default function TrainingLoadChart({
   return (
     <section className={`surface flex w-full flex-col rounded-3xl p-5 ${className}`}>
       <div className="flex items-center justify-between gap-2">
-        <p className="cf-label">8-week training load</p>
+        <p className="cf-label">{items.length}-week training load</p>
         {onOpenDetail && (
           <button
             type="button"
@@ -122,7 +122,7 @@ export default function TrainingLoadChart({
                 }}
                 className={`min-h-[32px] whitespace-nowrap rounded-lg px-3 text-[12px] font-medium transition-colors ${
                   on
-                    ? 'bg-foreground text-background'
+                    ? 'border border-[var(--border-strong)] bg-card text-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -133,7 +133,26 @@ export default function TrainingLoadChart({
         </div>
       </div>
 
-      {/* Bar chart viewport with average guide line */}
+      {/* Bar chart viewport with calm empty state when cycle has no sets yet */}
+      {totalCycleSets === 0 && totalCycleSec === 0 ? (
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border/80 bg-secondary/20 px-4 py-4">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Finish your first workout to populate weekly {metric === 'sets' ? 'sets' : 'time'} across this {items.length}-week block.
+          </p>
+          <div className="flex shrink-0 items-end gap-1" aria-hidden="true">
+            {items.map((item) => (
+              <span
+                key={item.week}
+                className="h-2 w-2 rounded-full"
+                style={{
+                  background: item.isCurrent ? 'var(--brand)' : 'hsl(var(--border))',
+                  opacity: item.isCurrent ? 0.9 : 0.7,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      ) : (
       <div className="relative mt-5 h-[136px] w-full pt-4">
         <div className="pointer-events-none absolute inset-x-0 bottom-[24px] top-4 flex flex-col justify-between" aria-hidden="true">
           <span className="block border-t border-dashed border-border/50" />
@@ -202,6 +221,7 @@ export default function TrainingLoadChart({
           })}
         </div>
       </div>
+      )}
 
       {showPhaseBands && items.length > 0 && (
         <div

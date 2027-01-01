@@ -64,12 +64,12 @@ function pluralize(count, singular, plural = `${singular}s`) {
 }
 
 const PHASE_TINTS = {
-  accumulation: 'var(--pastel-mint)',
+  accumulation: 'var(--brand)',
   consolidation: 'var(--pastel-sky)',
-  deload: 'var(--pastel-butter)',
-  intensification: 'var(--pastel-lavender)',
-  test: 'var(--pastel-pink)',
-  comparison: 'var(--pastel-pink)',
+  deload: 'var(--phase-deload)',
+  intensification: 'var(--brand)',
+  test: 'var(--phase-test)',
+  comparison: 'var(--phase-test)',
 };
 
 export default function ProgramCreate() {
@@ -533,7 +533,7 @@ export default function ProgramCreate() {
                 Personalize your plan
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Built deterministically from your profile ({profileSummaryLine}). Adjust the structure below, then inspect every phase and workout before saving.
+                Built on your device from your profile ({profileSummaryLine}). Adjust the structure below, then inspect every phase and workout before saving.
               </p>
             </div>
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check, Play, ArrowUp, ArrowDown, Plus, Trash2, Info, Minus, Flag, StickyNote, ArrowLeftRight, Pencil, ListPlus,
 } from 'lucide-react';
@@ -7,6 +7,7 @@ import SetInputs, { missingFields, EffortRow } from '@/components/workout/SetInp
 import { getExercise, categoryColor } from '@/lib/programData';
 import { getSetTagMeta, kgToDisplayWeight } from '@/lib/trainingLogic';
 import { haptic } from '@/lib/workoutFeedback';
+import useScrollEdges from '@/hooks/useScrollEdges';
 
 // Which number a set row logs directly; the rest live in the expanded editor.
 const isTimed = (type) => type === 'hold' || type === 'skill' || type === 'prehab';
@@ -83,10 +84,35 @@ export default function WorkoutListLayout({
   const activeEi = session.cursor.exerciseIndex;
   const activeSi = session.cursor.setIndex;
   const [expandedKey, setExpandedKey] = useState(`${activeEi}-${activeSi}`);
+  const listScrollRef = useRef(null);
+  const topFadeRef = useRef(null);
+  const bottomFadeRef = useRef(null);
 
   useEffect(() => {
     setExpandedKey(`${session.cursor.exerciseIndex}-${session.cursor.setIndex}`);
   }, [session.cursor.exerciseIndex, session.cursor.setIndex]);
+
+  useScrollEdges(
+    listScrollRef,
+    topFadeRef,
+    bottomFadeRef,
+    [session.exercises.length, expandedKey, reorderMode, session.phase],
+  );
+
+  // On opening List view, gently bring the active exercise into view so the
+  // user immediately sees where they are in the session.
+  useEffect(() => {
+    const container = listScrollRef.current;
+    if (!container) return undefined;
+    const raf = requestAnimationFrame(() => {
+      const activeEl = container.querySelector('[data-active-exercise="true"]');
+      if (!activeEl) return;
+      const reduced = document.documentElement.dataset.reduceMotion === 'true'
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      activeEl.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const handleRow = (exerciseIndex, setIndex) => {
     const key = `${exerciseIndex}-${setIndex}`;
@@ -124,7 +150,9 @@ export default function WorkoutListLayout({
       </div>
 
       <div className={`console-stage ${animate ? 'console-stage-enter' : ''}`}>
-        <div className="min-h-0 flex-1 overflow-y-auto pt-2 pb-4">
+        <div className="cf-scroll-wrap">
+          <div ref={topFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-top" />
+          <div ref={listScrollRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 ${showRestBar ? 'pb-10' : 'pb-5'}`}>
           {reorderMode ? (
             <div className="console-edit-banner" role="status">
               <Pencil size={14} className="shrink-0 text-[var(--console-steel)]" aria-hidden="true" />
@@ -163,6 +191,7 @@ export default function WorkoutListLayout({
             return (
               <section
                 key={`${exercise.exerciseId}-${exerciseIndex}`}
+                data-active-exercise={isExerciseCurrent ? 'true' : undefined}
                 style={{ '--console-signal': accent }}
                 className={`console-list-exercise ${isExerciseCurrent ? 'is-current' : ''} ${reorderMode ? 'is-editing' : ''}`}
               >
@@ -415,13 +444,15 @@ export default function WorkoutListLayout({
                               )}
 
                               {!paused && !rowSet.completed && !isSkill && (
-                                <button
-                                  type="button"
-                                  onClick={() => onSkipAt(exerciseIndex, setIndex)}
-                                  className="console-text-action mt-1"
-                                >
-                                  Skip this set
-                                </button>
+                                <div className="mt-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => onSkipAt(exerciseIndex, setIndex)}
+                                    className="console-text-action"
+                                  >
+                                    Skip this set
+                                  </button>
+                                </div>
                               )}
                             </div>
                           </div>
@@ -453,6 +484,8 @@ export default function WorkoutListLayout({
               <ListPlus size={16} /> Add exercise
             </button>
           )}
+          </div>
+          <div ref={bottomFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-bottom" />
         </div>
 
         {showRestBar && (
@@ -520,7 +553,7 @@ export default function WorkoutListLayout({
                 <button
                   type="button"
                   onClick={onFinishWorkout}
-                  className="console-secondary-button w-full !min-h-[48px] gap-2"
+                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--console-surface-2)] text-[13.5px] font-semibold text-[var(--console-chalk)] transition-colors hover:bg-[var(--console-press-fill)]"
                 >
                   <Flag size={14} /> Finish early ({doneSets}/{totalSets})
                 </button>

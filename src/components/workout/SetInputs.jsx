@@ -60,12 +60,11 @@ function Readout({
     && prevValue != null
     && value !== prevValue
     && onMatchPrev;
-  const unitLabel = unit ? unit : (label === 'Reps' ? ' reps' : '');
   const fieldLabel = !goal
     ? label
     : value == null
-      ? `${targetBadge} · ${label.toLowerCase()}`
-      : `Completed · target ${goal}${unitLabel}`;
+      ? targetBadge
+      : `Logged · target ${goal}${unit}`;
   const triggerAriaLabel = value != null
     ? `${label}: ${value}${unit} completed. Target ${goal || 'none'}${unit}. Tap to edit`
     : goal
@@ -214,6 +213,206 @@ function SecondaryRow({ label, value, unit = '', onOpen, inline = false, prefix 
         <ChevronRight size={15} className="text-[var(--console-steel)]" aria-hidden="true" />
       </span>
     </button>
+  );
+}
+
+// Unified centered hold readout + live hands-free stopwatch.
+// When idle, displays the target/logged seconds with -/+ steppers and a quiet
+// "Hold timer" trigger. When prepping or running, the giant centered numeral
+// itself transforms into the live countdown / stopwatch so the user never has
+// to squint at a tiny sub-row while holding a position.
+function HoldReadout({
+  setKey,
+  value,
+  target,
+  targetBadge,
+  onOpen,
+  onStep,
+  step,
+  prevValue,
+  onMatchPrev,
+  onCommit,
+  onTimerActiveChange = null,
+  disabled = false,
+}) {
+  const [status, setStatus] = useState('idle'); // 'idle' | 'prep' | 'running'
+  const [usePrep, setUsePrep] = useState(true);
+  const [prepLeft, setPrepLeft] = useState(3);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const startedAtRef = useRef(null);
+  const prepEndsAtRef = useRef(null);
+  const lastPrepBeepRef = useRef(null);
+
+  useEffect(() => {
+    setStatus('idle');
+    setElapsedMs(0);
+    setPrepLeft(3);
+    startedAtRef.current = null;
+    prepEndsAtRef.current = null;
+    lastPrepBeepRef.current = null;
+  }, [setKey, disabled]);
+
+  useEffect(() => {
+    onTimerActiveChange?.(status !== 'idle');
+    return () => onTimerActiveChange?.(false);
+  }, [status, onTimerActiveChange]);
+
+  useEffect(() => {
+    if (status === 'idle' || disabled) return undefined;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      if (status === 'prep') {
+        const left = Math.max(0, Math.ceil((prepEndsAtRef.current - now) / 1000));
+        setPrepLeft(left);
+        if (left >= 1 && left <= 3 && left !== lastPrepBeepRef.current) {
+          lastPrepBeepRef.current = left;
+          playRestCountdownSound(left);
+        }
+        if (now >= prepEndsAtRef.current) {
+          startedAtRef.current = now;
+          setElapsedMs(0);
+          setStatus('running');
+          triggerFeedback('confirm');
+        }
+      } else if (status === 'running') {
+        setElapsedMs(Math.max(0, now - startedAtRef.current));
+      }
+    }, 80);
+    return () => window.clearInterval(id);
+  }, [status, disabled]);
+
+  const start = () => {
+    if (disabled) return;
+    triggerFeedback('selection');
+    if (usePrep) {
+      prepEndsAtRef.current = Date.now() + 3000;
+      lastPrepBeepRef.current = null;
+      setPrepLeft(3);
+      setStatus('prep');
+    } else {
+      startedAtRef.current = Date.now();
+      setElapsedMs(0);
+      setStatus('running');
+    }
+  };
+
+  const stopAndLog = () => {
+    if (disabled) return;
+    const now = Date.now();
+    const totalMs = startedAtRef.current ? Math.max(0, now - startedAtRef.current) : elapsedMs;
+    const seconds = Math.max(1, Math.round(totalMs / 1000));
+    setStatus('idle');
+    setElapsedMs(0);
+    startedAtRef.current = null;
+    triggerFeedback('confirm');
+    onCommit(seconds);
+  };
+
+  const cancel = () => {
+    triggerFeedback('selection');
+    setStatus('idle');
+    setElapsedMs(0);
+    startedAtRef.current = null;
+    prepEndsAtRef.current = null;
+  };
+
+  const goalText = formatRange(target);
+  const targetMaxSec = Array.isArray(target)
+    ? (target[1] ?? target[0] ?? 15)
+    : (Number(target) || 15);
+
+  if (status === 'prep') {
+    return (
+      <div className="console-readout-centered">
+        <span className="sr-only" aria-live="assertive">Get set, {prepLeft}</span>
+        <span className="console-field-label console-field-label-centered">
+          Get set{goalText ? ` · Target ${goalText}s` : ''}
+        </span>
+        <div className="mt-2">
+          <span className="console-value" style={{ color: 'var(--brand)' }}>{prepLeft}</span>
+        </div>
+        <div className="mt-5 flex items-center justify-center">
+          <button type="button" onClick={cancel} className="console-stopwatch-ghost">
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'running') {
+    const display = (elapsedMs / 1000).toFixed(1);
+    const pct = targetMaxSec > 0 ? Math.min(100, (elapsedMs / (targetMaxSec * 1000)) * 100) : 0;
+    return (
+      <div className="console-readout-centered">
+        <span className="sr-only" aria-live="assertive">Hold timer running</span>
+        <span className="console-field-label console-field-label-centered">
+          Holding{goalText ? ` · Target ${goalText}s` : ''}
+        </span>
+        <div className="mt-2">
+          <span className="console-value">
+            {display}
+            <span className="console-value-unit">s</span>
+          </span>
+        </div>
+        <div className="console-rest-track mt-4 w-full max-w-[220px]">
+          <div
+            className="console-rest-fill"
+            style={{ transform: `scaleX(${pct / 100})` }}
+          />
+        </div>
+        <div className="mt-5 flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={cancel}
+            aria-label="Reset hold timer"
+            className="console-stopwatch-icon"
+          >
+            <RotateCcw size={16} />
+          </button>
+          <button type="button" onClick={stopAndLog} className="console-stopwatch-stop">
+            <Square size={10} fill="currentColor" />
+            Stop &amp; log
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <Readout
+        label="Hold"
+        value={value}
+        target={target}
+        targetBadge={targetBadge}
+        unit="s"
+        onOpen={onOpen}
+        onStep={onStep}
+        step={step}
+        prevValue={prevValue}
+        onMatchPrev={onMatchPrev}
+        disabled={disabled}
+      />
+      <div className="mt-3 flex items-center justify-center gap-4">
+        <button type="button" disabled={disabled} onClick={start} className="console-stopwatch-start">
+          <Play size={12} fill="currentColor" />
+          Hold timer
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={usePrep}
+          onClick={() => {
+            triggerFeedback('selection');
+            setUsePrep((prev) => !prev);
+          }}
+          className={`console-stopwatch-prep ${usePrep ? 'is-on' : ''}`}
+        >
+          3s prep {usePrep ? '· On' : '· Off'}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -374,6 +573,7 @@ export default function SetInputs({
   prevValue = null,
   onMatchPrev = null,
   onCommitHold = null,
+  onTimerActiveChange = null,
   disabled = false,
 }) {
   const type = exercise.type;
@@ -494,6 +694,27 @@ export default function SetInputs({
   }
 
   if (type === 'hold') {
+    if (!compact && onCommitHold) {
+      return (
+        <div>
+          <HoldReadout
+            setKey={setKey}
+            value={set.actualSec}
+            target={holdTarget}
+            targetBadge={targetBadge}
+            onOpen={() => onOpen('hold')}
+            onStep={onStep ? (delta) => onStep('hold', delta) : null}
+            step={step}
+            prevValue={prevValue}
+            onMatchPrev={onMatchPrev ? (val) => onMatchPrev('hold', val) : null}
+            onCommit={onCommitHold}
+            onTimerActiveChange={onTimerActiveChange}
+            disabled={disabled}
+          />
+          {weightRow}
+        </div>
+      );
+    }
     return (
       <div>
         <Readout
@@ -512,9 +733,6 @@ export default function SetInputs({
           onMatchPrev={onMatchPrev ? (val) => onMatchPrev('hold', val) : null}
           disabled={disabled}
         />
-        {!compact && onCommitHold && (
-          <HoldStopwatch setKey={setKey} onCommit={onCommitHold} disabled={disabled} />
-        )}
         {weightRow}
       </div>
     );

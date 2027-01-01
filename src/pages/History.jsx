@@ -5,6 +5,7 @@ import { categoryColor } from '@/lib/programData';
 import { formatDuration } from '@/lib/trainingLogic';
 import { useSessions } from '@/hooks/useTrainingData';
 import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
+import SettingsButton from '@/components/SettingsButton';
 
 export default function History() {
   const navigate = useNavigate();
@@ -45,9 +46,9 @@ export default function History() {
 
   return (
     <div className="cf-page pt-[max(1.5rem,env(safe-area-inset-top))] pb-8 animate-stagger">
-      <header className="pb-4">
+      <header className="flex items-center justify-between gap-3 pb-5">
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">History</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">Your logged sessions and workout notes</p>
+        <SettingsButton />
       </header>
 
       {/* tabs */}
@@ -132,7 +133,7 @@ function TabBtn({ active, onClick, icon: Icon, label, count }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`cf-press flex-1 h-10 rounded-xl text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
+      className={`cf-press flex-1 h-12 rounded-xl text-[15px] font-medium inline-flex items-center justify-center gap-2 transition-colors ${
         active
           ? 'bg-[var(--brand)] text-[var(--accent-ink)]'
           : 'text-muted-foreground hover:text-foreground'
@@ -151,18 +152,18 @@ function Empty({ icon: Icon, title, text, primaryTo, primaryLabel, secondaryTo, 
       </div>
       <p className="text-base font-semibold">{title}</p>
       <p className="mx-auto mt-1.5 max-w-xs text-sm leading-relaxed text-muted-foreground">{text}</p>
-      <div className="mt-5 flex items-center justify-center gap-3">
+      <div className="mt-5 flex flex-col items-center gap-2">
         <Link
           to={primaryTo}
-          className="cf-press inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-xs font-semibold text-[var(--accent-ink)]"
+          className="cf-press inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--brand)] px-5 text-sm font-semibold text-[var(--accent-ink)]"
         >
-          <HomeIcon size={16} strokeWidth={1.5} /> {primaryLabel}
+          <HomeIcon size={16} strokeWidth={1.7} /> {primaryLabel}
         </Link>
         <Link
           to={secondaryTo}
-          className="surface-subtle cf-press inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-medium text-foreground"
+          className="inline-flex h-9 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         >
-          <CalendarDays size={16} strokeWidth={1.5} /> {secondaryLabel}
+          <CalendarDays size={14} strokeWidth={1.5} /> {secondaryLabel}
         </Link>
       </div>
     </div>
@@ -180,18 +181,18 @@ function SessionRow({ session, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className="surface cf-press w-full flex items-center gap-3.5 p-3.5 rounded-2xl text-left"
+      className="surface cf-press w-full flex items-center gap-3.5 p-4 rounded-2xl text-left"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
-        <Dumbbell size={16} strokeWidth={1.5} />
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground/85">
+        <Dumbbell size={20} strokeWidth={1.9} />
       </span>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} aria-hidden="true" />
-          <p className="truncate text-sm font-medium">{session.workoutName}</p>
+          <p className="truncate text-[15px] font-semibold">{session.workoutName}</p>
         </div>
-        <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
-          {formatDate(session.date)} · {sets} sets{dur ? ` · ${dur}` : ''}{session.timeBudgetMin ? ` · ${session.timeBudgetMin} min planned` : (session.mode && session.mode !== 'full' ? ` · ${cap(session.mode)}` : '')}
+        <p className="text-[13px] text-muted-foreground mt-0.5 tabular-nums">
+          {formatDate(session.date)} · {sets} sets{dur ? ` · ${dur}` : ''}
         </p>
         {note && (
           <div className="flex items-center gap-1.5 mt-1 min-w-0">
@@ -211,10 +212,10 @@ function CommentRow({ comment, onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      className="surface cf-press w-full flex items-start gap-3.5 p-3.5 rounded-2xl text-left"
+      className="surface cf-press w-full flex items-start gap-3.5 p-4 rounded-2xl text-left"
     >
-      <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-muted-foreground">
-        <StickyNote size={16} strokeWidth={1.5} />
+      <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary text-foreground/85">
+        <StickyNote size={19} strokeWidth={1.85} />
       </span>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground/90 line-clamp-3">{comment.text}</p>

@@ -66,13 +66,21 @@ export function DataLoadingCard({ label = 'Loading training data…', className 
     <div
       role="status"
       aria-live="polite"
-      className={`surface flex items-center gap-3 rounded-2xl p-5 text-sm text-muted-foreground ${className}`}
+      className={`surface rounded-3xl p-5 ${className}`}
     >
-      <span
-        aria-hidden="true"
-        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-border border-t-foreground"
-      />
-      <span>{label}</span>
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="h-2 w-2 shrink-0 animate-pulse rounded-full"
+          style={{ background: 'var(--brand)' }}
+        />
+        <span className="text-[13.5px] font-medium text-muted-foreground">{label}</span>
+      </div>
+      <div className="mt-4 space-y-2.5" aria-hidden="true">
+        <div className="cf-shimmer-bar h-3.5 w-3/5 rounded-full" />
+        <div className="cf-shimmer-bar h-3 w-4/5 rounded-full" />
+        <div className="cf-shimmer-bar h-3 w-2/5 rounded-full" />
+      </div>
     </div>
   );
 }

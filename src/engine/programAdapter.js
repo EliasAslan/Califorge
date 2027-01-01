@@ -52,7 +52,7 @@ const GOAL_TO_EXERCISE_IDS = {
 
 /** @type {Record<string, string[]>} */
 const JOINT_HIGH_STRESS_IDS = {
-  wrist: ['pl_lean', 'pl_tuck', 'pl_adv_tuck', 'pl_straddle', 'pl_full', 'hs_freestanding', 'hs_wall_chest', 'pppu'],
+  wrist: ['pl_lean', 'pl_tuck', 'pl_adv_tuck', 'pl_straddle', 'pl_full', 'hs_wall_back', 'hs_freestanding', 'hs_wall_chest', 'pppu'],
   elbow: ['pl_straddle', 'pl_full', 'fl_straddle', 'fl_full', 'bl_tuck', 'skin_the_cat', 'ring_dips'],
   shoulder: ['skin_the_cat', 'bl_tuck', 'hspu_wall_chest', 'hspu_freestanding', 'ring_dips'],
   lower_back: ['db_rdl', 'dragon_flag_tuck'],
@@ -70,6 +70,7 @@ const STRAIGHT_ARM_GOAL_IDS = new Set(['front_lever', 'planche', 'back_lever']);
 
 /** @type {Record<string, string[]>} */
 const MUSCLE_REGION_KEYWORDS = {
+  // Legacy broad keys (backward compatibility)
   chest: ['chest', 'pec'],
   shoulders: ['shoulder', 'delt', 'serratus'],
   triceps: ['tricep'],
@@ -79,6 +80,17 @@ const MUSCLE_REGION_KEYWORDS = {
   core: ['core', 'hip flexor'],
   legs: ['quad', 'glute', 'hamstring', 'adductor'],
   calves: ['calv', 'soleus'],
+  // 15 sculpted anatomical MuscleBodyMap IDs
+  front_delts: ['shoulder', 'delt', 'serratus'],
+  rear_delts: ['rear delt', 'shoulder', 'upper back'],
+  upper_back: ['upper back', 'trap', 'rhomboid', 'back'],
+  lats: ['lat', 'back'],
+  abs: ['core', 'ab', 'hip flexor'],
+  obliques: ['oblique', 'core'],
+  lower_back: ['lower back', 'erector', 'posterior', 'glute'],
+  glutes: ['glute'],
+  quads: ['quad'],
+  hamstrings: ['hamstring', 'posterior'],
 };
 
 /** @type {Record<string, number>} */
@@ -104,7 +116,7 @@ const DEFAULT_WEEKDAYS_BY_COUNT = {
 
 /**
  * Resolve unified generation inputs from an AthleteProfile plus optional UI overrides.
- * Shared by Onboarding, /programs/create, and ProgramAdapterSheet.
+ * Shared by Onboarding and /programs/create.
  *
  * @param {Partial<AthleteProfileRecord> | null | undefined} athleteProfile
  * @param {{
@@ -745,7 +757,11 @@ export function adaptProgramForAthlete({
     workouts[tpl.id] = {
       id: tpl.id,
       name: tpl.name,
-      subtitle: `~${estimatedMinutes} min · tailored to your setup`,
+      subtitle: tpl.category === 'legs'
+        ? 'Lower body & core focus'
+        : tpl.category === 'pull'
+          ? 'Pulling strength & control'
+          : 'Pushing strength & skill',
       category: tpl.category,
       exercises,
       estimatedMinutes,

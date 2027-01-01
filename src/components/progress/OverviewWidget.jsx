@@ -1,5 +1,5 @@
 import React from 'react';
-import { formatDuration, getCycleConsistency, getProgramSessions, isSameDay } from '@/lib/trainingLogic';
+import { formatDuration, getCycleConsistency, getProgramDurationWeeks, getProgramSessions, isSameDay } from '@/lib/trainingLogic';
 import Widget from '@/components/progress/Widget';
 
 const DAY_SHORT = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -16,6 +16,7 @@ const doneSets = (session) => (session.exercises || []).reduce((count, exercise)
 
 // Hero current-week & cycle consistency card with Mon–Sun day rhythm and weekly trio.
 export default function OverviewWidget({ sessions, currentWeek, programId, phase, onClick, className = '' }) {
+  const totalWeeks = getProgramDurationWeeks(programId);
   const today = new Date();
   const consistency = getCycleConsistency(sessions, currentWeek, programId);
   const start = startOfCurrentWeek(today);
@@ -55,14 +56,14 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
   ];
 
   return (
-    <Widget label={`This week · Week ${currentWeek} of 8`} onClick={onClick} className={`p-5 ${className}`}>
+    <Widget label={`Week ${currentWeek} of ${totalWeeks}`} onClick={onClick} className={`p-5 ${className}`}>
       <div className="mt-2.5 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em] text-foreground">
             {phase.label}
           </h2>
           <p className="mt-1.5 text-[12.5px] text-muted-foreground tabular-nums">
-            {consistency.completed} of {consistency.planned} planned cycle sessions
+            {consistency.completed} / {consistency.planned} sessions
           </p>
         </div>
 
@@ -80,6 +81,7 @@ export default function OverviewWidget({ sessions, currentWeek, programId, phase
               strokeLinecap="round"
               strokeDasharray={circ}
               strokeDashoffset={dashOffset}
+              className="transition-[stroke-dashoffset] duration-500 ease-out"
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">

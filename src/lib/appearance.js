@@ -27,6 +27,27 @@ export const applyAppearance = ({ theme = 'dark', accent = 'stone' } = {}) => {
   root.style.setProperty('--brand', isLight ? a.light : a.color);
   root.style.setProperty('--brand-fg', isLight ? (a.lightFg || a.fg) : a.fg);
   root.style.setProperty('--page-bg', isLight ? THEME_COLOR.light : THEME_COLOR.dark);
+
+  // Semantic phase tokens stay cleanly separated from every selectable accent:
+  // Deload uses cool desaturated slate-blue (falling back to muted lavender-slate when Sky is active);
+  // Test uses calm muted sage (falling back to warm terracotta when Mint is active)
+  // so Build, Deload, and Test remain unmistakably distinct even at 6px dot size.
+  const isSky = a.key === 'cyan';
+  const isMint = a.key === 'green';
+  const deloadColor = isLight
+    ? (isSky ? '#645E85' : '#4C6F91')
+    : (isSky ? '#A9A4C9' : '#8EB2D4');
+  const deloadFg = isLight ? '#FFFFFF' : '#111214';
+  const testColor = isLight
+    ? (isMint ? '#A86443' : '#2F7A5E')
+    : (isMint ? '#E0A689' : '#8ECBAE');
+  const testFg = isLight ? '#FFFFFF' : '#111214';
+
+  root.style.setProperty('--phase-deload', deloadColor);
+  root.style.setProperty('--phase-deload-fg', deloadFg);
+  root.style.setProperty('--phase-test', testColor);
+  root.style.setProperty('--phase-test-fg', testFg);
+
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', isLight ? THEME_COLOR.light : THEME_COLOR.dark);
 };

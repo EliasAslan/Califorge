@@ -1,520 +1,836 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, Check, PenLine, Plus, Undo2 } from 'lucide-react';
 import {
-  JOINT_RESTRICTION_OPTIONS,
   mapSetupToCanonicalGoals,
   normalizeAthleteProfile,
-  normalizeTrainingPace,
-  parseValidBodyweightKg,
   sanitizeSetupContext,
 } from '@/domain/athleteProfile';
-import { buildBuiltinProgramTemplates } from '@/domain/programs';
 import { buildAcknowledgedReleaseState } from '@/domain/releases';
 import { adaptProgramForAthlete } from '@/engine/programAdapter';
 import { getAthleteProfile, getMeta, putAthleteProfile, putMeta } from '@/lib/localDatabase';
 import { getExercise } from '@/lib/programData';
-import { applyAppearance } from '@/lib/appearance';
 import { activateProgram, saveProgramDraft } from '@/lib/programEnrollment';
 import {
-  TIME_PRESETS,
-  clearOnboardingDraft,
-  loadOnboardingDraft,
+  dismissEquipmentNudge,
   loadSettings,
-  loadTimeBudget,
-  saveOnboardingDraft,
   saveSettings,
   saveTimeBudget,
   saveWeekdayBudget,
 } from '@/lib/storage';
 import { useSessions } from '@/hooks/useTrainingData';
+import useScrollEdges from '@/hooks/useScrollEdges';
 import { triggerFeedback } from '@/lib/workoutFeedback';
 import { toast } from '@/components/ui/use-toast';
-import ExerciseVisual from '@/components/ExerciseVisual';
-import AnatomyMap, { ANATOMY_REGIONS } from '@/components/onboarding/AnatomyMap';
 
-// ── Domain-mapped onboarding options ──────────────────────────────────────────
+// ── Canonical option catalogs mapped 1:1 to athleteProfile & programAdapter ──
 
-const GOALS = [
-  {
-    id: 'skills',
-    label: 'Learn skills',
-    desc: 'Handstands, levers, muscle-ups, and clean control.',
-    visualId: 'hs_freestanding',
-    category: 'skill',
-    directionMode: 'skills',
+const EQUIPMENT_PRESETS = {
+  bodyweight: { label: 'Floor & wall only', items: ['Wall'], location: 'home' },
+  bar: { label: 'Pull-up bar', items: ['Pull-up bar', 'Wall'], location: 'home' },
+  bar_rings: { label: 'Bar & rings', items: ['Pull-up bar', 'Rings', 'Parallettes', 'Wall'], location: 'home' },
+  full_kit: {
+    label: 'Full kit',
+    items: [
+      'Pull-up bar',
+      'Rings',
+      'Parallettes',
+      'Resistance bands',
+      'Dumbbells',
+      'Weight belt',
+      'Bench / stable chair',
+      'Wall',
+    ],
+    location: 'gym',
   },
-  {
-    id: 'hypertrophy',
-    label: 'Build muscle',
-    desc: 'Progressive bodyweight hypertrophy and steady volume.',
-    visualId: 'ringdip',
-    category: 'push',
-    directionMode: 'muscles',
-  },
-  {
-    id: 'strength',
-    label: 'Get stronger',
-    desc: 'High-tension progressions and weighted basics.',
-    visualId: 'pullup',
-    category: 'pull',
-    directionMode: 'skills',
-  },
-  {
-    id: 'fat_loss',
-    label: 'Lean & athletic',
-    desc: 'Balanced physique, conditioning, and steady output.',
-    visualId: 'lsit_full',
-    category: 'core',
-    directionMode: 'muscles',
-  },
-  {
-    id: 'general_fitness',
-    label: 'General fitness',
-    desc: 'Consistent full-body movement, strength, and pain-free mobility.',
-    visualId: 'pushup',
-    category: 'push',
-    directionMode: 'skip',
-  },
-];
-
-const SKILL_CARDS = [
-  { id: 'handstand', label: 'Handstand', visualId: 'hs_freestanding', category: 'skill', sub: 'Balance & overhead line' },
-  { id: 'front_lever', label: 'Front Lever', visualId: 'fl_tuck', category: 'pull', sub: 'Straight-arm pulling' },
-  { id: 'planche', label: 'Planche', visualId: 'pl_tuck', category: 'push', sub: 'Straight-arm pushing' },
-  { id: 'l_sit', label: 'L-Sit', visualId: 'lsit_full', category: 'core', sub: 'Core & compression' },
-  { id: 'muscle_up', label: 'Muscle-Up', visualId: 'muscleup', category: 'pull', sub: 'Explosive transition' },
-  { id: 'back_lever', label: 'Back Lever', visualId: 'bl_tuck', category: 'pull', sub: 'Shoulder extension' },
-];
-
-// Uses Califorge's canonical equipment strings so exerciseAdaptations.js & programAdapter.js filter accurately.
-const GEAR_PRESETS = [
-  { id: 'bodyweight', label: 'Bodyweight', sub: 'Floor & wall', items: ['Wall'] },
-  { id: 'home_bar', label: 'Bar & rings', sub: 'Classic calisthenics', items: ['Pull-up bar', 'Rings', 'Parallettes', 'Wall'] },
-  {
-    id: 'full_kit',
-    label: 'Full setup',
-    sub: 'Bars & weights',
-    items: ['Pull-up bar', 'Rings', 'Parallettes', 'Resistance bands', 'Dumbbells', 'Weight belt', 'Bench / stable chair', 'Wall'],
-  },
-];
-
-const ALL_EQUIPMENT = [
-  'Pull-up bar',
-  'Rings',
-  'Parallettes',
-  'Resistance bands',
-  'Dumbbells',
-  'Weight belt',
-  'Bench / stable chair',
-  'Wall',
-  'Door / doorframe',
-  'Towel',
-  'Backpack',
-  'Step / box',
-];
-
-const EXPERIENCE_TIERS = [
-  { id: 'new', domain: 'Beginner', label: 'New', desc: 'Starting out with structured bodyweight training.' },
-  { id: 'beginner', domain: 'Beginner', label: 'Beginner', desc: 'Under 6 months of consistent training.' },
-  { id: 'intermediate', domain: 'Intermediate', label: 'Intermediate', desc: '6 months–2 years · solid fundamentals.' },
-  { id: 'experienced', domain: 'Advanced', label: 'Experienced', desc: '2+ years · ready for harder leverage & skills.' },
-];
-
-const REP_BANDS = ['Learning', '1–5', '6–12', '13–20', '20+', 'Unsure'];
-const HOLD_BANDS = ['Not yet', '< 15s', '15–30s', '30s+', 'Unsure'];
-
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-// Maps Mon..Sun indices to storage.js WEEKDAY_KEYS ('mon'..'sun')
-const DAY_TO_WEEKDAY_KEY = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-
-const RHYTHM_PRESETS = [
-  { label: '3 days', mask: [1, 0, 1, 0, 1, 0, 0] },
-  { label: '4 days', mask: [1, 1, 0, 1, 1, 0, 0] },
-  { label: '5 days', mask: [1, 1, 1, 0, 1, 1, 0] },
-];
-
-const PACE_LEVELS = [
-  { id: 'Sustainable', rir: 'RIR 2–3', desc: 'Steady progress with generous recovery.' },
-  { id: 'Balanced', rir: 'RIR 1–2', desc: 'Crisp working sets and reliable progression.' },
-  { id: 'Challenging', rir: 'RIR 0–1', desc: 'High-effort sessions for faster adaptation.' },
-];
-
-const JOINT_RULES = {
-  wrist: 'Filters high-extension wrist moves and favors neutral grips.',
-  elbow: 'Limits straight-arm tendon stress and favors controlled tempos.',
-  shoulder: 'Prioritizes scapular stability and avoids harsh overhead strain.',
-  lower_back: 'Avoids heavy spinal-shear drills and favors hollow bracing.',
-  knee: 'Filters deep unilateral knee-stress progressions.',
 };
 
-function ExerciseThumb({ visualId, category = 'push', size = 'sm' }) {
-  const dims = size === 'md' ? 'h-11 w-11 rounded-[12px]' : 'h-9 w-9 rounded-[10px]';
-  return (
-    <div
-      className={`${dims} flex shrink-0 items-center justify-center overflow-hidden border border-border bg-secondary p-1`}
-      aria-hidden="true"
-    >
-      <ExerciseVisual visualId={visualId} category={category} animate={false} className="h-full w-full" />
-    </div>
-  );
-}
+const DAYS_CONFIG = {
+  2: {
+    label: '2 days / wk',
+    splitName: 'Full Body A / B',
+    days: ['mon', 'thu'],
+    daysLabel: 'Mon, Thu',
+    splitWhy: 'two full-body days make the most sense so every workout counts and you recover well in between',
+  },
+  3: {
+    label: '3 days / wk',
+    splitName: 'Full Body',
+    days: ['mon', 'wed', 'fri'],
+    daysLabel: 'Mon, Wed, Fri',
+    splitWhy: 'three full-body days give you a great rhythm with a rest day between every session',
+  },
+  4: {
+    label: '4 days / wk',
+    splitName: 'Upper / Lower',
+    days: ['mon', 'tue', 'thu', 'sat'],
+    daysLabel: 'Mon, Tue, Thu, Sat',
+    splitWhy: 'an Upper / Lower split works best here so you can train hard without feeling worn down',
+  },
+  5: {
+    label: '5 days / wk',
+    splitName: 'Push / Pull / Legs',
+    days: ['mon', 'tue', 'thu', 'fri', 'sat'],
+    daysLabel: 'Mon, Tue, Thu, Fri, Sat',
+    splitWhy: 'a Push / Pull / Legs split keeps each session focused while giving muscles time to bounce back',
+  },
+};
 
-function mapMuscleLevelsToGroups(focusLevels = {}, isFullBody = false) {
-  if (isFullBody) return [];
-  const groups = new Set();
-  Object.entries(focusLevels).forEach(([regionId, lvl]) => {
-    if (lvl > 0) {
-      const region = ANATOMY_REGIONS.find((r) => r.id === regionId);
-      if (region) groups.add(region.group);
+const GOAL_LABELS = {
+  skills: 'Calisthenics skills',
+  hypertrophy: 'Build muscle',
+  strength: 'Build strength',
+  fat_loss: 'Lose fat & lean out',
+  general_fitness: 'Move better',
+};
+
+const PROGRAM_NAMES = {
+  skills: 'Skill Focus Block',
+  hypertrophy: 'Hypertrophy Block',
+  strength: 'Strength Block',
+  fat_loss: 'Lean & Conditioned Block',
+  general_fitness: 'Balanced Calisthenics Block',
+};
+
+const SKILL_DETAIL_MAP = {
+  handstand: { label: 'Handstand', skillFocus: ['handstand'] },
+  front_lever: { label: 'Front lever', skillFocus: ['front_lever'] },
+  planche: { label: 'Planche', skillFocus: ['planche'] },
+  muscle_up: { label: 'Muscle-up', skillFocus: ['muscle_up'] },
+  l_sit: { label: 'L-sit', skillFocus: ['l_sit'] },
+  mix: { label: 'A mix of skills', skillFocus: ['handstand', 'l_sit'] },
+};
+
+const MUSCLE_DETAIL_MAP = {
+  push_arms: { label: 'Chest, shoulders & arms', muscleGroups: ['upper_push'], specificMuscles: ['chest', 'front_delts', 'triceps'] },
+  back_pull: { label: 'Back & pulling', muscleGroups: ['upper_pull'], specificMuscles: ['lats', 'upper_back', 'biceps'] },
+  core_abs: { label: 'Core & abs', muscleGroups: ['core'], specificMuscles: ['abs', 'obliques'] },
+  legs_glutes: { label: 'Legs & glutes', muscleGroups: ['lower_body'], specificMuscles: ['quads', 'glutes', 'hamstrings'] },
+  full_body: { label: 'Balanced full body', muscleGroups: ['upper_push', 'upper_pull', 'core', 'lower_body'], specificMuscles: [] },
+};
+
+const INJURY_LABELS = {
+  none: 'All clear',
+  wrist: 'Wrists',
+  shoulder: 'Shoulders',
+  elbow: 'Elbows',
+  knee: 'Knees',
+  lower_back: 'Lower back',
+};
+
+const PHASE_DOT_COLOR = {
+  accumulation: 'var(--brand)',
+  intensification: 'var(--brand)',
+  consolidation: 'var(--brand)',
+  deload: 'var(--phase-deload)',
+  test: 'var(--phase-test)',
+  comparison: 'var(--phase-test)',
+};
+
+const PHASE_SHORT_LABEL = {
+  accumulation: 'Build',
+  intensification: 'Intensify',
+  consolidation: 'Hold',
+  deload: 'Deload',
+  test: 'Test',
+  comparison: 'Test',
+};
+
+function buildQuestionSequence(answers, context = {}) {
+  const {
+    isEditMode = false,
+    isUpgradeMode = false,
+    isExistingUser = false,
+    athleteName = null,
+    sessionCount = 0,
+  } = typeof context === 'boolean' ? { isEditMode: context } : (context || {});
+  const goal = answers.goal || null;
+  const cleanName = athleteName && athleteName !== 'Athlete' ? athleteName.trim() : null;
+  const firstPrompt = (() => {
+    if (isEditMode) {
+      return cleanName
+        ? `Hey ${cleanName}! Want to tweak your plan? What are you mainly training for right now?`
+        : 'Hey! Want to tweak your plan? What are you mainly training for right now?';
     }
-  });
-  return [...groups];
-}
-
-function buildInitialDraft(existingProfile, settings, storedDraft, isEditMode) {
-  if (!isEditMode && storedDraft && typeof storedDraft === 'object' && storedDraft.v === 3) {
-    return {
-      ...storedDraft,
-      resumed: Boolean(storedDraft.route && storedDraft.route !== 'entry'),
-    };
-  }
-
-  const sc = existingProfile?.setupContext;
-  const expId = sc?.experience === 'Advanced'
-    ? 'experienced'
-    : sc?.experience === 'Intermediate'
-      ? 'intermediate'
-      : 'beginner';
-  const defaultMins = TIME_PRESETS.includes(sc?.preferredMinutesPerSession)
-    ? sc.preferredMinutesPerSession
-    : (TIME_PRESETS.includes(loadTimeBudget()) ? loadTimeBudget() : 30);
-
-  // Restore explicit trainingDays + per-day minutes if saved, else derive clean preset mask
-  let initialSchedule;
-  if (Array.isArray(sc?.trainingDays) && sc.trainingDays.length >= 2) {
-    initialSchedule = DAY_TO_WEEKDAY_KEY.map((dayKey) => {
-      if (!sc.trainingDays.includes(dayKey)) return 0;
-      return sc.weekdayMinutes?.[dayKey] || defaultMins;
-    });
-  } else {
-    const daysCount = sc?.preferredDaysPerWeek || 3;
-    const presetMask = daysCount >= 5
-      ? [1, 1, 1, 0, 1, 1, 0]
-      : daysCount === 4
-        ? [1, 1, 0, 1, 1, 0, 0]
-        : [1, 0, 1, 0, 1, 0, 0];
-    initialSchedule = presetMask.map((on) => (on ? defaultMins : 0));
-  }
-
-  const skillMap = {};
-  (sc?.skillFocus || []).forEach((id) => {
-    skillMap[id] = sc?.skillStates?.[id] === 'active' ? 'active' : 'learn';
-  });
-
-  const focusLevels = {};
-  (sc?.specificMuscles || []).forEach((id) => {
-    if (ANATOMY_REGIONS.some((r) => r.id === id)) {
-      focusLevels[id] = sc?.muscleFocusLevels?.[id] === 2 ? 2 : 1;
+    if (isUpgradeMode || isExistingUser) {
+      if (sessionCount > 0) {
+        return cleanName
+          ? `Welcome back, ${cleanName}! I can see your ${sessionCount} logged ${sessionCount === 1 ? 'workout' : 'workouts'}—all your history stays untouched. Let's build a personalized 8-week plan around how you train. What's your main focus right now?`
+          : `Welcome back! I can see your ${sessionCount} logged ${sessionCount === 1 ? 'workout' : 'workouts'}—all your history stays untouched. Let's build a personalized 8-week plan around how you train. What's your main focus right now?`;
+      }
+      return cleanName
+        ? `Welcome back, ${cleanName}! Your existing data stays right where it is. Let's personalize an 8-week plan for you—what's your main focus right now?`
+        : "Welcome back! Your existing data stays right where it is. Let's personalize an 8-week plan for you—what's your main focus right now?";
     }
-  });
+    return "Hey! Let's put your first 8-week program together. What are you mainly training for right now?";
+  })();
 
-  const displayName = settings?.athleteName && settings.athleteName !== 'Athlete'
-    ? settings.athleteName
-    : existingProfile?.displayName && existingProfile.displayName !== 'Athlete'
-      ? existingProfile.displayName
-      : '';
-
-  const paceLabel = sc?.trainingPace === 'sustainable'
-    ? 'Sustainable'
-    : sc?.trainingPace === 'challenging'
-      ? 'Challenging'
-      : 'Balanced';
-
-  const savedBenchmarks = sc?.benchmarks || {};
-  const existingBwDisplay = settings?.bodyweight != null && settings.bodyweight !== ''
-    ? String(settings.bodyweight)
-    : existingProfile?.bodyweightKg != null
-      ? String(settings?.units === 'lb'
-          ? Number((existingProfile.bodyweightKg * 2.2046226218).toFixed(1))
-          : existingProfile.bodyweightKg)
-      : '';
-
-  return {
-    v: 3,
-    route: isEditMode ? 'personalize' : 'entry',
-    stepIdx: 0,
-    presetStep: 0,
-    goal: GOALS.some((g) => g.id === sc?.primaryIntent) ? sc.primaryIntent : 'skills',
-    secondaryGoal: sc?.secondaryIntent || null,
-    skills: Object.keys(skillMap).length ? skillMap : {},
-    focusLevels,
-    isFullBody: false,
-    gearPreset: 'home_bar',
-    equipment: Array.isArray(settings?.equipment) && settings.equipment.length > 0
-      ? settings.equipment
-      : ['Pull-up bar', 'Rings', 'Parallettes', 'Wall'],
-    experienceId: expId,
-    // Unknown benchmarks default to 'Unsure' so unconfirmed defaults are never fabricated as athlete facts.
-    benchmarks: {
-      pushups: savedBenchmarks.pushups || 'Unsure',
-      pullups: savedBenchmarks.pullups || 'Unsure',
-      rows: savedBenchmarks.rows || 'Unsure',
-      dips: savedBenchmarks.dips || 'Unsure',
-      squats: savedBenchmarks.squats || 'Unsure',
-      wall_handstand: savedBenchmarks.wall_handstand || 'Unsure',
+  const list = [
+    {
+      id: 'goal',
+      multi: false,
+      prompt: firstPrompt,
+      options: [
+        { value: 'skills', label: 'Calisthenics skills', reaction: "Nice, skills are the fun part. I'll put them right at the start while you're fresh." },
+        { value: 'hypertrophy', label: 'Build muscle', reaction: "Love that. We'll keep the reps clean and build solid weekly volume." },
+        { value: 'strength', label: 'Build strength', reaction: 'Good call. Tough basics, clean form, and steady progress every week.' },
+        { value: 'fat_loss', label: 'Lose fat & lean out', reaction: "Got it. We'll keep the workouts moving so you burn energy without losing strength." },
+        { value: 'general_fitness', label: 'Move better', reaction: 'Honestly the best goal. A good mix so you feel strong and move well.' },
+      ],
     },
-    schedule: initialSchedule,
-    defaultDuration: defaultMins,
-    pace: paceLabel,
-    hasLimitation: (existingProfile?.restrictions?.avoidJoints || []).length > 0,
-    avoidJoints: existingProfile?.restrictions?.avoidJoints || [],
-    displayName,
-    units: settings?.units === 'lb' ? 'lb' : 'kg',
-    bodyweight: isEditMode ? existingBwDisplay : '',
-    selectedBuiltinId: settings?.activeProgram && ['skill', 'ppl', 'upper_lower'].includes(settings.activeProgram)
-      ? settings.activeProgram
-      : 'skill',
-    resumed: false,
+  ];
+
+  // Dynamic multi-select follow-up tailored to the chosen goal
+  if (goal === 'skills') {
+    list.push({
+      id: 'focusDetail',
+      multi: true,
+      maxSelect: 2,
+      exclusiveValues: ['mix'],
+      prompt: 'Cool—which skills do you want to work on? Pick one or two.',
+      options: [
+        { value: 'handstand', label: 'Handstand' },
+        { value: 'front_lever', label: 'Front lever' },
+        { value: 'planche', label: 'Planche' },
+        { value: 'muscle_up', label: 'Muscle-up' },
+        { value: 'l_sit', label: 'L-sit' },
+        { value: 'mix', label: 'A mix of skills' },
+      ],
+      buildReaction: (vals) => {
+        if (vals.includes('mix')) return "Nice—we'll pair handstand balance with L-sit core work for a strong skill base.";
+        const names = vals.map((v) => SKILL_DETAIL_MAP[v]?.label || v).join(' & ');
+        return `Awesome—I'll build ${names.toLowerCase()} right into your sessions while you're fresh.`;
+      },
+    });
+  } else if (goal === 'hypertrophy' || goal === 'strength' || goal === 'fat_loss') {
+    list.push({
+      id: 'focusDetail',
+      multi: true,
+      maxSelect: 3,
+      exclusiveValues: ['full_body'],
+      prompt: goal === 'fat_loss'
+        ? 'Any areas you want extra focus on while leaning out? Pick as many as you like.'
+        : 'Which areas do you want to focus on most? Pick one or more.',
+      options: [
+        { value: 'push_arms', label: 'Chest, shoulders & arms' },
+        { value: 'back_pull', label: 'Back & pulling' },
+        { value: 'core_abs', label: 'Core & abs' },
+        { value: 'legs_glutes', label: 'Legs & glutes' },
+        { value: 'full_body', label: 'Balanced full body' },
+      ],
+      buildReaction: (vals) => {
+        if (vals.includes('full_body')) return "Clean and balanced—we'll hit everything evenly across the week.";
+        const names = vals.map((v) => MUSCLE_DETAIL_MAP[v]?.label || v).join(' + ');
+        return `Got it—I'll give ${names.toLowerCase()} extra priority in your workouts.`;
+      },
+    });
+  }
+
+  list.push(
+    {
+      id: 'experience',
+      multi: false,
+      prompt: 'How long have you been doing bodyweight stuff?',
+      options: [
+        { value: 'Beginner', label: 'Beginner', reaction: "Awesome, everyone starts here. We'll stick to the basics so you build a real base." },
+        { value: 'Intermediate', label: 'Intermediate', reaction: "Nice, you've already got a solid base. We'll push things a bit and add a lighter week halfway through." },
+        { value: 'Advanced', label: 'Advanced', reaction: "Respect. I'll give you tougher variations and make sure your joints don't get cooked." },
+      ],
+    },
+    {
+      id: 'equipment',
+      multi: false,
+      prompt: 'What gear do you have around?',
+      options: [
+        { value: 'bodyweight', label: 'Floor & wall only', reaction: "Easy, floor and a wall is plenty. You don't need fancy gear to get strong." },
+        { value: 'bar', label: 'Pull-up bar', reaction: "A pull-up bar changes everything. We'll build around that and floor work." },
+        { value: 'bar_rings', label: 'Bar & rings', reaction: "Bar and rings is the dream setup. We're gonna make good use of those." },
+        { value: 'full_kit', label: 'Full kit', reaction: "Oh nice, you're set. We can mix bodyweight work with weighted stuff too." },
+      ],
+    },
+    {
+      id: 'daysPerWeek',
+      multi: false,
+      prompt: 'How many days a week feels realistic for you?',
+      options: [
+        { value: 2, label: '2 days / wk', reaction: 'Two days is plenty if we make them count. Full body both days, loads of recovery.' },
+        { value: 3, label: '3 days / wk', reaction: 'Three days is the sweet spot. Full body, rest days in between, super easy to stick to.' },
+        { value: 4, label: '4 days / wk', reaction: 'Four days is great—we can split upper and lower so nothing feels beat up.' },
+        { value: 5, label: '5 days / wk', reaction: 'Five days, love the commitment. Push, pull, legs will fit nicely here.' },
+      ],
+    },
+    {
+      id: 'sessionMinutes',
+      multi: false,
+      prompt: 'How long do you want each workout to be?',
+      options: [
+        { value: 20, label: '20 min', reaction: 'Short and sweet. Just the moves that matter, no fluff.' },
+        { value: 30, label: '30 min', reaction: "30 minutes is super doable. Warm up, hit the main work, and you're done." },
+        { value: 45, label: '45 min', reaction: '45 minutes is a great window. Enough time for the main stuff plus extra work.' },
+        { value: 60, label: '60 min', reaction: 'A full hour gives us room to do it properly—skills, strength, and joint prep.' },
+      ],
+    },
+    {
+      id: 'injuries',
+      multi: true,
+      maxSelect: 5,
+      exclusiveValues: ['none'],
+      prompt: 'Does that sound good? Before I write it out, any cranky joints or injuries I should work around? (Pick all that apply)',
+      options: [
+        { value: 'none', label: 'Looks good, no injuries' },
+        { value: 'wrist', label: 'Wrists' },
+        { value: 'shoulder', label: 'Shoulders' },
+        { value: 'elbow', label: 'Elbows' },
+        { value: 'knee', label: 'Knees' },
+        { value: 'lower_back', label: 'Lower back' },
+      ],
+      buildReaction: (vals) => {
+        if (!vals.length || vals.includes('none')) return 'Awesome, let me write up your first 8-week program now.';
+        const names = vals.map((v) => (INJURY_LABELS[v] || v).toLowerCase()).join(' & ');
+        return `Good thing you told me—I'll protect your ${names} and write up your program now.`;
+      },
+    },
+  );
+
+  return list;
+}
+
+function buildSecondProgramGoalQuestion(primaryGoal) {
+  return {
+    id: 'program2Goal',
+    multi: false,
+    prompt: 'What do you want your second 8-week program (Phase 2) to focus on?',
+    options: [
+      { value: 'hypertrophy', label: 'Build muscle', reaction: "Great follow-up—I'll write up a Hypertrophy program to follow your first block." },
+      { value: 'strength', label: 'Build strength', reaction: "Nice—I'll write up a Strength program so you can push heavier next." },
+      { value: 'skills', label: 'Calisthenics skills', reaction: "Fun next step—I'll write up a Skill Focus program for Phase 2." },
+      { value: 'fat_loss', label: 'Lose fat & lean out', reaction: "Got it—I'll write up a leaner conditioning program for Phase 2." },
+      { value: 'general_fitness', label: 'Move better', reaction: "Clean choice—I'll write up a balanced movement program for Phase 2." },
+    ].filter((opt) => opt.value !== primaryGoal),
+  };
+}
+
+function prefersReducedMotion() {
+  if (typeof window === 'undefined') return false;
+  if (loadSettings().reduceMotion) return true;
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+}
+
+function buildBlueprintExplanation(answers) {
+  const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+  const eqMeta = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
+  const details = Array.isArray(answers.focusDetail) ? answers.focusDetail : [];
+  const detailLabels = details
+    .map((id) => (answers.goal === 'skills' ? SKILL_DETAIL_MAP[id]?.label : MUSCLE_DETAIL_MAP[id]?.label))
+    .filter(Boolean);
+  const focusClause = detailLabels.length > 0 && !details.includes('full_body') && !details.includes('mix')
+    ? ` with extra focus on ${detailLabels.join(' & ').toLowerCase()}`
+    : '';
+  const hasDeload = answers.experience !== 'Beginner';
+  const deloadLine = hasDeload
+    ? "I'll also put a lighter deload week in Week 4 so you recover and finish strong."
+    : "We'll ramp up gradually over the 8 weeks so everything feels natural.";
+
+  return `Alright, here's what I'm thinking: ${daysMeta.splitWhy}. I'll fit everything to your ${eqMeta.label.toLowerCase()} and ~${answers.sessionMinutes} min sessions${focusClause}. ${deloadLine}`;
+}
+
+function buildProfileFromAnswers(answers, existingProfile = null, goalOverride = null) {
+  const goal = goalOverride || answers.goal || 'skills';
+  const experience = answers.experience || 'Intermediate';
+  const eqPreset = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
+  const daysNum = Number(answers.daysPerWeek) || 3;
+  const daysMeta = DAYS_CONFIG[daysNum] || DAYS_CONFIG[3];
+  const sessionMinutes = Number(answers.sessionMinutes) || 30;
+  const weekdayMinutes = Object.fromEntries(daysMeta.days.map((d) => [d, sessionMinutes]));
+
+  const details = !goalOverride && Array.isArray(answers.focusDetail) ? answers.focusDetail : [];
+  const skillFocus = goal === 'skills'
+    ? (details.length > 0
+        ? [...new Set(details.flatMap((id) => SKILL_DETAIL_MAP[id]?.skillFocus || []))]
+        : ['handstand', 'l_sit'])
+    : [];
+
+  const muscleGroups = goal !== 'skills' && goal !== 'general_fitness'
+    ? (details.length > 0
+        ? [...new Set(details.flatMap((id) => MUSCLE_DETAIL_MAP[id]?.muscleGroups || []))]
+        : ['upper_push', 'upper_pull', 'core', 'lower_body'])
+    : [];
+  const specificMuscles = goal !== 'skills' && goal !== 'general_fitness'
+    ? [...new Set(details.flatMap((id) => MUSCLE_DETAIL_MAP[id]?.specificMuscles || []))]
+    : [];
+  const muscleFocusLevels = Object.fromEntries(specificMuscles.map((id) => [id, 2]));
+
+  const canonicalGoals = mapSetupToCanonicalGoals({
+    primaryIntent: goal,
+    secondaryIntent: null,
+    muscleGroups,
+    skillFocus,
+  });
+
+  const setupContext = sanitizeSetupContext({
+    primaryIntent: goal,
+    secondaryIntent: null,
+    muscleGroups,
+    specificMuscles,
+    muscleFocusLevels,
+    skillFocus,
+    skillStates: Object.fromEntries(skillFocus.map((id) => [id, 'learn'])),
+    experience,
+    experienceConfirmed: true,
+    consistency: experience === 'Beginner' ? 'starting' : 'consistent',
+    benchmarks: existingProfile?.setupContext?.benchmarks || {},
+    currentBenchmarks: existingProfile?.setupContext?.currentBenchmarks || [],
+    trainingPace: 'balanced',
+    trainingDays: daysMeta.days,
+    weekdayMinutes,
+    preferredDaysPerWeek: daysNum,
+    preferredMinutesPerSession: sessionMinutes,
+    preferredMinutesConfirmed: true,
+    trainingLocation: eqPreset.location,
+  });
+
+  const rawInjuries = Array.isArray(answers.injuries) ? answers.injuries : [];
+  const avoidJoints = rawInjuries.filter((id) => id && id !== 'none');
+
+  return normalizeAthleteProfile({
+    ...(existingProfile || {}),
+    equipment: eqPreset.items,
+    goals: canonicalGoals,
+    restrictions: {
+      avoidJoints,
+      avoidExerciseIds: existingProfile?.restrictions?.avoidExerciseIds || [],
+    },
+    setupContext,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+function createNamedProgram(profile, goalId, sessions, programId, nowIso) {
+  const adapted = adaptProgramForAthlete({
+    athleteProfile: profile,
+    durationWeeks: 8,
+    sessions,
+    programId,
+    nowIso,
+  });
+  const name = PROGRAM_NAMES[goalId] || adapted.program.name;
+  const program = { ...adapted.program, name };
+  return {
+    ...adapted,
+    program,
+    versionRecord: adapted.versionRecord
+      ? { ...adapted.versionRecord, snapshot: program }
+      : adapted.versionRecord,
   };
 }
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const isEditMode = searchParams.get('mode') === 'edit';
-  const returnTo = searchParams.get('returnTo') || '/profile';
-
-  const { data: sessions = [] } = useSessions();
-  const [ready, setReady] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [theme, setTheme] = useState(() => loadSettings().theme || 'dark');
-  const [showPersonalDetails, setShowPersonalDetails] = useState(false);
-  const [selectedBlueprintDayIdx, setSelectedBlueprintDayIdx] = useState(null);
-  const [draft, setDraft] = useState(() => buildInitialDraft(null, loadSettings(), loadOnboardingDraft(), isEditMode));
-
-  const builtinPrograms = useMemo(() => Object.values(buildBuiltinProgramTemplates()), []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const storedProfile = await getAthleteProfile('default');
-        if (cancelled) return;
-        const settings = loadSettings();
-        setTheme(settings.theme || 'dark');
-        setDraft(buildInitialDraft(storedProfile, settings, loadOnboardingDraft(), isEditMode));
-      } finally {
-        if (!cancelled) setReady(true);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [isEditMode]);
-
-  useEffect(() => {
-    if (!ready || isEditMode) return;
-    const { resumed: _ignored, ...persistable } = draft;
-    saveOnboardingDraft(persistable);
-  }, [draft, isEditMode, ready]);
-
-  const patch = useCallback((updates) => {
-    setDraft((prev) => ({ ...prev, ...updates, resumed: false }));
+  const modeParam = searchParams.get('mode');
+  const isEditMode = modeParam === 'edit';
+  const isUpgradeMode = modeParam === 'upgrade';
+  const returnTo = searchParams.get('returnTo') || (isEditMode ? '/profile' : '/');
+  const { data: sessions = [], isLoading: sessionsLoading } = useSessions();
+  const athleteName = useMemo(() => {
+    const name = loadSettings().athleteName;
+    return name && name !== 'Athlete' ? name.trim() : null;
   }, []);
-
-  const toggleTheme = () => {
-    const nextTheme = theme === 'light' ? 'dark' : 'light';
-    setTheme(nextTheme);
-    const current = loadSettings();
-    const nextSettings = { ...current, theme: nextTheme };
-    saveSettings(nextSettings);
-    applyAppearance(nextSettings);
-  };
-
-  const goalObj = useMemo(() => GOALS.find((g) => g.id === draft.goal) || GOALS[0], [draft.goal]);
-
-  const adaptiveSteps = useMemo(() => {
-    const list = [{ id: 'goal', label: 'Goal', optional: false }];
-    if (goalObj.directionMode !== 'skip') {
-      list.push({
-        id: 'direction',
-        label: goalObj.directionMode === 'skills' ? 'Skills' : 'Focus',
-        optional: false,
-      });
-    }
-    list.push(
-      { id: 'gear', label: 'Gear', optional: false },
-      { id: 'baseline', label: 'Baseline', optional: false },
-      { id: 'rhythm', label: 'Rhythm', optional: false },
-      { id: 'joints', label: 'Joint care', optional: true },
-    );
-    return list;
-  }, [goalObj.directionMode]);
-
-  const safeStepIdx = Math.min(draft.stepIdx, Math.max(0, adaptiveSteps.length - 1));
-  const currentStep = adaptiveSteps[safeStepIdx];
-
-  const weeklyStats = useMemo(() => {
-    const activeDays = draft.schedule.filter((m) => m > 0).length;
-    const totalMins = draft.schedule.reduce((sum, m) => sum + m, 0);
-    const hrs = Math.floor(totalMins / 60);
-    const mins = totalMins % 60;
-    return {
-      activeDays,
-      totalMins,
-      formatted: hrs > 0 ? `${hrs}h ${String(mins).padStart(2, '0')}m` : `${mins}m`,
-    };
-  }, [draft.schedule]);
-
-  const experienceTier = useMemo(
-    () => EXPERIENCE_TIERS.find((e) => e.id === draft.experienceId) || EXPERIENCE_TIERS[1],
-    [draft.experienceId],
+  const isExistingUser = isUpgradeMode || isEditMode || sessions.length > 0 || Boolean(athleteName);
+  const questionContext = useMemo(
+    () => ({
+      isEditMode,
+      isUpgradeMode,
+      isExistingUser,
+      athleteName,
+      sessionCount: sessions.length,
+    }),
+    [isEditMode, isUpgradeMode, isExistingUser, athleteName, sessions.length],
   );
 
-  const adaptiveBenchmarks = useMemo(() => {
-    const isNew = draft.experienceId === 'new';
-    const list = [
-      { key: 'pushups', label: 'Push-ups', visualId: 'pushup', category: 'push', bands: REP_BANDS },
-      isNew
-        ? { key: 'rows', label: 'Bodyweight Rows', visualId: 'ringrow', category: 'pull', bands: REP_BANDS }
-        : { key: 'pullups', label: 'Pull-ups', visualId: 'pullup', category: 'pull', bands: REP_BANDS },
-    ];
-    if (draft.goal === 'hypertrophy' || draft.goal === 'strength') {
-      list.push({ key: 'dips', label: 'Dips', visualId: 'ringdip', category: 'push', bands: REP_BANDS });
-    } else {
-      list.push({ key: 'squats', label: 'Squats', visualId: 'squat', category: 'legs', bands: REP_BANDS });
-    }
-    if (draft.goal === 'skills') {
-      list.push({ key: 'wall_handstand', label: 'Wall Handstand Hold', visualId: 'hs_wall_back', category: 'skill', bands: HOLD_BANDS });
-    }
-    return list;
-  }, [draft.experienceId, draft.goal]);
+  const [messages, setMessages] = useState([]);
+  const [questionIdx, setQuestionIdx] = useState(0);
+  const [isTyping, setIsTyping] = useState(false);
+  const [choicesVisible, setChoicesVisible] = useState(false);
+  const [pendingOptions, setPendingOptions] = useState([]);
+  const [answers, setAnswers] = useState({});
+  const [stepHistory, setStepHistory] = useState([]);
+  // phaseStage:
+  // 'q1'       -> answering Program 1 questions
+  // 'build1'   -> drafting Program 1 (buildStep 1..4)
+  // 'reveal1'  -> Program 1 presented; user can Start Week 1 OR Build Program 2
+  // 'q2'       -> picking Program 2 goal
+  // 'build2'   -> drafting Program 2 (buildStep 1..4)
+  // 'reveal2'  -> both Program 1 & Program 2 ready
+  const [phaseStage, setPhaseStage] = useState('q1');
+  const [buildStep, setBuildStep] = useState(0);
+  const [program2Goal, setProgram2Goal] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  // Build canonical AthleteProfile preview from current draft (single source of truth)
-  const buildDraftProfile = useCallback((existingProfile = null) => {
-    const skillIds = Object.keys(draft.skills || {});
-    const muscleGroups = mapMuscleLevelsToGroups(draft.focusLevels, draft.isFullBody);
-    const specificMuscles = draft.isFullBody
-      ? []
-      : Object.entries(draft.focusLevels || {}).filter(([, lvl]) => lvl > 0).map(([id]) => id);
-    const muscleFocusLevels = draft.isFullBody
-      ? {}
-      : Object.fromEntries(
-          Object.entries(draft.focusLevels || {})
-            .filter(([, lvl]) => lvl === 1 || lvl === 2)
-            .map(([id, lvl]) => [id, lvl]),
-        );
+  const timersRef = useRef([]);
+  const scrollContainerRef = useRef(null);
+  const chatTopFadeRef = useRef(null);
+  const chatBottomFadeRef = useRef(null);
 
-    const canonicalGoals = mapSetupToCanonicalGoals({
-      primaryIntent: draft.goal,
-      secondaryIntent: draft.secondaryGoal,
-      muscleGroups,
-      skillFocus: skillIds,
-    });
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  }, []);
 
-    // Preserve unknown bodyweight as null — never fabricate 70 kg.
-    const enteredWeightKg = parseValidBodyweightKg(draft.bodyweight, draft.units);
-    const bodyweightKg = enteredWeightKg ?? existingProfile?.bodyweightKg ?? null;
-    const bodyweightSource = enteredWeightKg != null
-      ? 'confirmed'
-      : (bodyweightKg != null ? (existingProfile?.bodyweightSource || 'confirmed') : 'unknown');
-
-    const confirmedBenchmarks = Object.fromEntries(
-      Object.entries(draft.benchmarks || {}).filter(([, v]) => v && v !== 'Unsure'),
-    );
-    const benchmarkTags = Object.entries(confirmedBenchmarks).map(([k, v]) => `${k}:${v}`);
-
-    const trainingDays = [];
-    const weekdayMinutes = {};
-    (draft.schedule || []).forEach((mins, idx) => {
-      if (mins > 0) {
-        const dayKey = DAY_TO_WEEKDAY_KEY[idx];
-        trainingDays.push(dayKey);
-        weekdayMinutes[dayKey] = mins;
-      }
-    });
-
-    const setupContext = sanitizeSetupContext({
-      primaryIntent: draft.goal,
-      secondaryIntent: draft.secondaryGoal,
-      muscleGroups,
-      specificMuscles,
-      muscleFocusLevels,
-      skillFocus: skillIds,
-      skillStates: draft.skills || {},
-      experience: experienceTier.domain,
-      experienceConfirmed: true,
-      consistency: draft.experienceId === 'new' ? 'starting' : draft.experienceId === 'beginner' ? 'casual' : 'consistent',
-      benchmarks: confirmedBenchmarks,
-      currentBenchmarks: benchmarkTags,
-      trainingPace: normalizeTrainingPace(draft.pace) || 'balanced',
-      trainingDays,
-      weekdayMinutes,
-      preferredDaysPerWeek: Math.max(2, Math.min(5, weeklyStats.activeDays || 3)),
-      preferredMinutesPerSession: draft.defaultDuration || 30,
-      preferredMinutesConfirmed: true,
-      trainingLocation: draft.gearPreset === 'full_kit' ? 'gym' : 'home',
-    });
-
-    return normalizeAthleteProfile({
-      ...(existingProfile || {}),
-      displayName: draft.displayName.trim() || existingProfile?.displayName || 'Athlete',
-      units: draft.units,
-      bodyweightKg,
-      bodyweightSource,
-      equipment: draft.equipment,
-      goals: canonicalGoals,
-      restrictions: {
-        avoidJoints: draft.hasLimitation ? draft.avoidJoints : [],
-        avoidExerciseIds: existingProfile?.restrictions?.avoidExerciseIds || [],
-      },
-      setupContext,
-      updatedAt: new Date().toISOString(),
-    });
-  }, [draft, experienceTier.domain, weeklyStats.activeDays]);
-
-  // Real Week 1 Blueprint powered by Califorge's actual programAdapter.js or built-in templates!
-  const blueprintResult = useMemo(() => {
-    if (draft.route !== 'blueprint') return null;
-
-    if (draft.blueprintSource === 'preset') {
-      const template = builtinPrograms.find((p) => p.id === draft.selectedBuiltinId) || builtinPrograms[0];
-      return {
-        source: 'preset',
-        program: template,
-        versionRecord: null,
-        rationale: [
-          template.blurb || `${template.durationWeeks}-week built-in Califorge template.`,
-          `${draft.equipment.length > 0 ? `${draft.equipment.length} equipment items` : 'Bodyweight only'} configured for automatic exercise swaps.`,
-        ],
-        warnings: [],
-      };
-    }
-
-    const previewProfile = buildDraftProfile(null);
-    const adapted = adaptProgramForAthlete({
-      athleteProfile: previewProfile,
-      sessions,
-      programId: `prog_adapted_preview_${weeklyStats.activeDays}d`,
-    });
-    return {
-      source: 'personalized',
-      ...adapted,
-    };
-  }, [buildDraftProfile, builtinPrograms, draft.blueprintSource, draft.equipment.length, draft.route, draft.selectedBuiltinId, sessions, weeklyStats.activeDays]);
-
-  // ── Navigation handlers ────────────────────────────────────────────────────
-
-  const goEntry = () => {
-    triggerFeedback('selection');
-    if (isEditMode) {
-      navigate(returnTo);
+  const schedule = useCallback((fn, delayMs) => {
+    const ms = prefersReducedMotion() ? 0 : delayMs;
+    if (ms === 0) {
+      fn();
       return;
     }
-    patch({ route: 'entry', stepIdx: 0, presetStep: 0 });
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    const id = window.setTimeout(fn, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  useScrollEdges(
+    scrollContainerRef,
+    chatTopFadeRef,
+    chatBottomFadeRef,
+    [messages.length, isTyping, choicesVisible, phaseStage, buildStep],
+  );
+
+  const scrollToBottom = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
+
+  const startedRef = useRef(false);
+
+  const startConversation = useCallback((ctx) => {
+    clearTimers();
+    const initialSeq = buildQuestionSequence({}, ctx);
+    setMessages([]);
+    setQuestionIdx(0);
+    setPendingOptions([]);
+    setAnswers({});
+    setStepHistory([]);
+    setPhaseStage('q1');
+    setBuildStep(0);
+    setProgram2Goal(null);
+    setChoicesVisible(false);
+
+    if (prefersReducedMotion()) {
+      setIsTyping(false);
+      setMessages([{ id: 'q-0', sender: 'coach', text: initialSeq[0].prompt }]);
+      setChoicesVisible(true);
+      return;
+    }
+
+    setIsTyping(true);
+    schedule(() => {
+      setIsTyping(false);
+      setMessages([{ id: 'q-0', sender: 'coach', text: initialSeq[0].prompt }]);
+      schedule(() => setChoicesVisible(true), 140);
+    }, 320);
+  }, [clearTimers, schedule]);
+
+  useEffect(() => {
+    if (sessionsLoading || startedRef.current) return undefined;
+    startedRef.current = true;
+    startConversation(questionContext);
+    return clearTimers;
+  }, [sessionsLoading, startConversation, questionContext, clearTimers]);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => scrollToBottom());
+    const settle = window.setTimeout(() => scrollToBottom(), 100);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(settle);
+    };
+  }, [messages, isTyping, choicesVisible, phaseStage, buildStep, scrollToBottom]);
+
+  const questionSequence = useMemo(
+    () => buildQuestionSequence(answers, questionContext),
+    [answers, questionContext],
+  );
+  const program2Question = useMemo(
+    () => buildSecondProgramGoalQuestion(answers.goal),
+    [answers.goal],
+  );
+  const activeQuestion = phaseStage === 'q2'
+    ? program2Question
+    : phaseStage === 'q1'
+      ? (questionSequence[questionIdx] || null)
+      : null;
+
+  const isBuilding = phaseStage === 'build1' || phaseStage === 'build2';
+  const showProgram1 = phaseStage === 'reveal1' || phaseStage === 'q2' || phaseStage === 'build2' || phaseStage === 'reveal2';
+  const showProgram2 = phaseStage === 'reveal2';
+
+  const program1Plan = useMemo(() => {
+    if (!showProgram1 && phaseStage !== 'build1') return null;
+    const profile = buildProfileFromAnswers(answers, null);
+    return createNamedProgram(profile, answers.goal, sessions, `prog_p1_preview_${answers.daysPerWeek || 3}d`);
+  }, [answers, phaseStage, sessions, showProgram1]);
+
+  const program2Plan = useMemo(() => {
+    if (!program2Goal || (!showProgram2 && phaseStage !== 'build2')) return null;
+    const profile = buildProfileFromAnswers(answers, null, program2Goal);
+    return createNamedProgram(profile, program2Goal, sessions, `prog_p2_preview_${answers.daysPerWeek || 3}d`);
+  }, [answers, phaseStage, program2Goal, sessions, showProgram2]);
+
+  const handleToggleOption = (option) => {
+    triggerFeedback('selection');
+    if (!activeQuestion?.multi) {
+      setPendingOptions([option]);
+      return;
+    }
+    const exclusives = activeQuestion.exclusiveValues || [];
+    const maxSelect = activeQuestion.maxSelect || 5;
+    setPendingOptions((prev) => {
+      const exists = prev.some((item) => item.value === option.value);
+      if (exists) return prev.filter((item) => item.value !== option.value);
+      if (exclusives.includes(option.value)) return [option];
+      const withoutExclusives = prev.filter((item) => !exclusives.includes(item.value));
+      if (withoutExclusives.length >= maxSelect) {
+        return [...withoutExclusives.slice(1), option];
+      }
+      return [...withoutExclusives, option];
+    });
   };
 
-  const handleSkipToExplore = async () => {
+  const handleUndoStep = () => {
+    if (stepHistory.length === 0 || isBuilding) return;
+    triggerFeedback('selection');
+    clearTimers();
+    const prev = stepHistory[stepHistory.length - 1];
+    setStepHistory((stack) => stack.slice(0, -1));
+    setMessages(prev.messages);
+    setAnswers(prev.answers);
+    setQuestionIdx(prev.questionIdx);
+    setPhaseStage(prev.phaseStage);
+    setProgram2Goal(prev.program2Goal);
+    setPendingOptions([]);
+    setIsTyping(false);
+    setBuildStep(0);
+    setChoicesVisible(true);
+  };
+
+  const runPencilBuild = (targetBuildStage, targetRevealStage, readyMessage) => {
+    if (prefersReducedMotion()) {
+      setIsTyping(false);
+      setMessages((prev) => [...prev, { id: `ready-${Date.now()}`, sender: 'coach', text: readyMessage }]);
+      setPhaseStage(targetRevealStage);
+      return;
+    }
+    setIsTyping(false);
+    schedule(() => {
+      setPhaseStage(targetBuildStage);
+      setBuildStep(1);
+      schedule(() => {
+        setBuildStep(2);
+        schedule(() => {
+          setBuildStep(3);
+          schedule(() => {
+            setBuildStep(4);
+            schedule(() => {
+              setMessages((prev) => [...prev, { id: `ready-${Date.now()}`, sender: 'coach', text: readyMessage }]);
+              setPhaseStage(targetRevealStage);
+            }, 780);
+          }, 800);
+        }, 780);
+      }, 780);
+    }, 240);
+  };
+
+  const handleSend = () => {
+    if (!pendingOptions.length || !activeQuestion || isTyping) return;
+    triggerFeedback('confirm');
+
+    setStepHistory((stack) => [
+      ...stack,
+      { messages, answers, questionIdx, phaseStage, program2Goal },
+    ]);
+
+    const userText = pendingOptions.map((o) => o.label).join(', ');
+    const chosenValues = pendingOptions.map((o) => o.value);
+    const reactionText = activeQuestion.multi && activeQuestion.buildReaction
+      ? activeQuestion.buildReaction(chosenValues)
+      : (pendingOptions[0]?.reaction || 'Got it.');
+
+    setPendingOptions([]);
+    setChoicesVisible(false);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${activeQuestion.id}-${Date.now()}`, sender: 'user', text: userText },
+    ]);
+
+    // Branch for Program 2 goal selection
+    if (phaseStage === 'q2') {
+      const nextP2Goal = chosenValues[0];
+      setProgram2Goal(nextP2Goal);
+      setIsTyping(true);
+      schedule(() => {
+        setIsTyping(false);
+        setMessages((prev) => [
+          ...prev,
+          { id: `r-p2-${Date.now()}`, sender: 'coach', text: reactionText },
+        ]);
+        runPencilBuild('build2', 'reveal2', "Done! Both 8-week programs are ready—Phase 1 is set active and Phase 2 is saved in your library:");
+      }, 340);
+      return;
+    }
+
+    // Standard Program 1 question progression
+    const storedVal = activeQuestion.multi ? chosenValues : chosenValues[0];
+    const nextAnswers = { ...answers, [activeQuestion.id]: storedVal };
+    const nextSequence = buildQuestionSequence(nextAnswers, isEditMode);
+    const nextIdx = questionIdx + 1;
+    const isLast = nextIdx >= nextSequence.length;
+
+    setAnswers(nextAnswers);
+    setIsTyping(true);
+    schedule(() => {
+      setIsTyping(false);
+      setMessages((prev) => [
+        ...prev,
+        { id: `r-${activeQuestion.id}-${Date.now()}`, sender: 'coach', text: reactionText },
+      ]);
+
+      schedule(() => {
+        setIsTyping(true);
+
+        if (!isLast) {
+          const nextQ = nextSequence[nextIdx];
+          if (nextQ.id === 'injuries') {
+            const rationaleText = buildBlueprintExplanation(nextAnswers);
+            schedule(() => {
+              setIsTyping(false);
+              setMessages((prev) => [
+                ...prev,
+                { id: `coach-why-${Date.now()}`, sender: 'coach', text: rationaleText },
+              ]);
+              schedule(() => {
+                setIsTyping(true);
+                schedule(() => {
+                  setIsTyping(false);
+                  setQuestionIdx(nextIdx);
+                  setMessages((prev) => [
+                    ...prev,
+                    { id: `q-${nextQ.id}-${Date.now()}`, sender: 'coach', text: nextQ.prompt },
+                  ]);
+                  schedule(() => setChoicesVisible(true), 140);
+                }, 520);
+              }, 240);
+            }, 480);
+          } else {
+            schedule(() => {
+              setIsTyping(false);
+              setQuestionIdx(nextIdx);
+              setMessages((prev) => [
+                ...prev,
+                { id: `q-${nextQ.id}-${Date.now()}`, sender: 'coach', text: nextQ.prompt },
+              ]);
+              schedule(() => setChoicesVisible(true), 120);
+            }, 460);
+          }
+        } else {
+          runPencilBuild('build1', 'reveal1', "Here's your first 8-week program:");
+        }
+      }, 220);
+    }, 340);
+  };
+
+  // User opts to prepare a second 8-week program (Phase 2) right after seeing Program 1
+  const handlePrepareProgram2 = () => {
+    triggerFeedback('selection');
+    setStepHistory((stack) => [
+      ...stack,
+      { messages, answers, questionIdx, phaseStage, program2Goal },
+    ]);
+    setPhaseStage('q2');
+    setChoicesVisible(false);
+    setPendingOptions([]);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-prep-p2-${Date.now()}`, sender: 'user', text: 'Let’s prepare Phase 2 too' },
+    ]);
+    setIsTyping(true);
+    schedule(() => {
+      setIsTyping(false);
+      setMessages((prev) => [
+        ...prev,
+        { id: `q-p2-${Date.now()}`, sender: 'coach', text: program2Question.prompt },
+      ]);
+      schedule(() => setChoicesVisible(true), 120);
+    }, 420);
+  };
+
+  const handleFinishAndStart = async () => {
+    if (!program1Plan || saving) return;
+    setSaving(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const existingProfile = normalizeAthleteProfile(await getAthleteProfile('default'));
+      const updatedProfile = buildProfileFromAnswers(answers, existingProfile);
+      await putAthleteProfile(updatedProfile);
+
+      const currentSettings = loadSettings();
+      saveSettings({
+        ...currentSettings,
+        equipment: updatedProfile.equipment,
+      });
+
+      const sessionMins = Number(answers.sessionMinutes) || 30;
+      const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+      saveTimeBudget(sessionMins);
+      daysMeta.days.forEach((dayKey) => saveWeekdayBudget(dayKey, sessionMins));
+
+      // 1) Save & activate Program 1 (Phase 1)
+      const p1Id = `prog_adapted_${Date.now()}`;
+      const finalP1 = createNamedProgram(updatedProfile, answers.goal, sessions, p1Id, nowIso);
+      await saveProgramDraft({ program: finalP1.program, versionRecord: finalP1.versionRecord });
+      await activateProgram({ targetProgram: finalP1.program });
+
+      // 2) If user also built Program 2 (Phase 2), save it as a separate ready program in library
+      if (program2Goal && showProgram2) {
+        const p2Profile = buildProfileFromAnswers(answers, updatedProfile, program2Goal);
+        const p2Id = `prog_adapted_p2_${Date.now() + 1}`;
+        const finalP2 = createNamedProgram(p2Profile, program2Goal, sessions, p2Id, nowIso);
+        await saveProgramDraft({ program: finalP2.program, versionRecord: finalP2.versionRecord });
+      }
+
+      const prevRelease = await getMeta('release_state');
+      await putMeta(buildAcknowledgedReleaseState({
+        previous: prevRelease,
+        cohort: prevRelease?.userCohort || (isExistingUser ? 'existing' : 'new'),
+        action: 'completed',
+        nowIso,
+      }));
+      dismissEquipmentNudge();
+
+      triggerFeedback('confirm');
+      toast({
+        title: program2Goal && showProgram2 ? 'Both programs saved' : 'Week 1 is ready',
+        description: program2Goal && showProgram2
+          ? `${finalP1.program.name} is active now, and ${PROGRAM_NAMES[program2Goal] || 'Phase 2'} is saved in Plan → Programs.`
+          : `${finalP1.program.name} is active on Home.`,
+      });
+      navigate(isEditMode ? returnTo : '/', { replace: true });
+    } catch (error) {
+      toast({
+        title: 'Could not save plan',
+        description: error?.message || 'Try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSkip = async () => {
+    if (isEditMode) {
+      navigate(returnTo, { replace: true });
+      return;
+    }
     setSaving(true);
     try {
       const nowIso = new Date().toISOString();
@@ -525,1359 +841,652 @@ export default function Onboarding() {
         action: 'skipped',
         nowIso,
       }));
-      clearOnboardingDraft();
+      dismissEquipmentNudge();
       navigate('/', { replace: true });
-    } catch (error) {
-      toast({ title: 'Could not open Home', description: error?.message || 'Try again.', variant: 'destructive' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleOpenExternalAi = async () => {
-    setSaving(true);
-    try {
-      const nowIso = new Date().toISOString();
-      const prevRelease = await getMeta('release_state');
-      if (!prevRelease || prevRelease.onboardingStatus === 'pending') {
-        await putMeta(buildAcknowledgedReleaseState({
-          previous: prevRelease,
-          cohort: prevRelease?.userCohort || 'new',
-          action: 'completed',
-          nowIso,
-        }));
-      }
-      clearOnboardingDraft();
-      navigate('/programs/create?mode=external-ai&from=onboarding', { replace: true });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveProfileOnly = async () => {
-    setSaving(true);
-    try {
-      const existing = normalizeAthleteProfile(await getAthleteProfile('default'));
-      const updated = buildDraftProfile(existing);
-      await putAthleteProfile(updated);
-
-      const currentSettings = loadSettings();
-      const parsedWeight = Number(draft.bodyweight);
-      const validWeight = Number.isFinite(parsedWeight) && parsedWeight > 20 && parsedWeight < 350;
-      saveSettings({
-        ...currentSettings,
-        athleteName: updated.displayName,
-        units: updated.units,
-        bodyweight: validWeight ? parsedWeight : currentSettings.bodyweight,
-        equipment: updated.equipment,
-      });
-      saveTimeBudget(draft.defaultDuration || 30);
-      draft.schedule.forEach((mins, i) => {
-        if (mins > 0) saveWeekdayBudget(DAY_TO_WEEKDAY_KEY[i], mins);
-      });
-
-      triggerFeedback('confirm');
-      toast({ title: 'Athlete profile saved', description: 'Your goals, equipment, and schedule are updated.' });
-      navigate(returnTo, { replace: true });
-    } catch (error) {
-      toast({ title: 'Could not save profile', description: error?.message || 'Try again.', variant: 'destructive' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveAndFinish = async () => {
-    if (!blueprintResult) return;
-    setSaving(true);
-    try {
-      const nowIso = new Date().toISOString();
-      const existing = normalizeAthleteProfile(await getAthleteProfile('default'));
-      const updatedProfile = buildDraftProfile(existing);
-      await putAthleteProfile(updatedProfile);
-
-      const currentSettings = loadSettings();
-      const parsedWeight = Number(draft.bodyweight);
-      const validWeight = Number.isFinite(parsedWeight) && parsedWeight > 20 && parsedWeight < 350;
-      saveSettings({
-        ...currentSettings,
-        athleteName: updatedProfile.displayName,
-        units: updatedProfile.units,
-        bodyweight: validWeight ? parsedWeight : currentSettings.bodyweight,
-        equipment: updatedProfile.equipment,
-      });
-      saveTimeBudget(draft.defaultDuration || 30);
-      draft.schedule.forEach((mins, i) => {
-        if (mins > 0) saveWeekdayBudget(DAY_TO_WEEKDAY_KEY[i], mins);
-      });
-
-      if (blueprintResult.source === 'personalized') {
-        const finalId = `prog_adapted_${Date.now()}`;
-        const finalPlan = adaptProgramForAthlete({
-          athleteProfile: updatedProfile,
-          sessions,
-          programId: finalId,
-          nowIso,
-        });
-        await saveProgramDraft({ program: finalPlan.program, versionRecord: finalPlan.versionRecord });
-        await activateProgram({ targetProgram: finalPlan.program });
-      } else {
-        await activateProgram({ targetProgram: blueprintResult.program });
-      }
-
-      const prevRelease = await getMeta('release_state');
-      await putMeta(buildAcknowledgedReleaseState({
-        previous: prevRelease,
-        cohort: prevRelease?.userCohort || 'new',
-        action: 'completed',
-        nowIso,
-      }));
-      clearOnboardingDraft();
-
-      triggerFeedback('confirm');
-      toast({
-        title: 'Setup complete',
-        description: `${blueprintResult.program.name} is active on Today and Plan.`,
-      });
+    } catch {
       navigate('/', { replace: true });
-    } catch (error) {
-      toast({ title: 'Could not save setup', description: error?.message || 'Try again.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleNext = () => {
-    triggerFeedback('selection');
-    if (draft.route === 'personalize') {
-      if (safeStepIdx < adaptiveSteps.length - 1) {
-        patch({ stepIdx: safeStepIdx + 1 });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      } else if (isEditMode) {
-        handleSaveProfileOnly();
-      } else {
-        setSelectedBlueprintDayIdx(null);
-        patch({ route: 'blueprint', blueprintSource: 'personalized' });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-      return;
-    }
-    if (draft.route === 'preset') {
-      if (draft.presetStep === 0) {
-        patch({ presetStep: 1 });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      } else {
-        setSelectedBlueprintDayIdx(null);
-        patch({ route: 'blueprint', blueprintSource: 'preset' });
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-    }
-  };
+  const completedCount = Object.keys(answers).length;
+  const totalSteps = questionSequence.length;
+  const showComposer = (phaseStage === 'q1' || phaseStage === 'q2') && !isBuilding;
 
-  const handleBack = () => {
-    triggerFeedback('selection');
-    if (draft.route === 'personalize') {
-      if (safeStepIdx > 0) {
-        patch({ stepIdx: safeStepIdx - 1 });
-      } else {
-        goEntry();
-      }
-      return;
-    }
-    if (draft.route === 'preset') {
-      if (draft.presetStep > 0) patch({ presetStep: 0 });
-      else goEntry();
-      return;
-    }
-    if (draft.route === 'blueprint') {
-      if (draft.blueprintSource === 'preset') {
-        patch({ route: 'preset', presetStep: 1 });
-      } else {
-        patch({ route: 'personalize', stepIdx: adaptiveSteps.length - 1 });
-      }
-      return;
-    }
-    goEntry();
-  };
-
-  // ── Direct Selection Helpers ──────────────────────────────────────────────
-
-  const toggleSkill = (id) => {
-    triggerFeedback('selection');
-    const copy = { ...(draft.skills || {}) };
-    if (copy[id]) delete copy[id];
-    else copy[id] = 'learn';
-    patch({ skills: copy });
-  };
-
-  const setSkillMode = (id, mode) => {
-    triggerFeedback('selection');
-    patch({ skills: { ...(draft.skills || {}), [id]: mode } });
-  };
-
-  const toggleMuscleRegion = (id) => {
-    triggerFeedback('selection');
-    const cur = draft.isFullBody ? 0 : draft.focusLevels?.[id] || 0;
-    const next = (cur + 1) % 3;
-    const copy = { ...(draft.focusLevels || {}) };
-    if (next === 0) delete copy[id];
-    else copy[id] = next;
-    patch({ isFullBody: false, focusLevels: copy });
-  };
-
-  const toggleEquipmentItem = (item) => {
-    triggerFeedback('selection');
-    const current = draft.equipment || [];
-    const next = current.includes(item) ? current.filter((e) => e !== item) : [...current, item];
-    patch({ equipment: next });
-  };
-
-  const toggleDayActive = (dayIdx) => {
-    triggerFeedback('selection');
-    const arr = [...draft.schedule];
-    arr[dayIdx] = arr[dayIdx] > 0 ? 0 : (draft.defaultDuration || 30);
-    patch({ schedule: arr });
-  };
-
-  const stepDayDuration = (dayIdx, e) => {
-    e.stopPropagation();
-    triggerFeedback('selection');
-    const arr = [...draft.schedule];
-    const cur = arr[dayIdx] || draft.defaultDuration || 30;
-    const idx = TIME_PRESETS.indexOf(cur);
-    arr[dayIdx] = TIME_PRESETS[(idx + 1) % TIME_PRESETS.length];
-    patch({ schedule: arr });
-  };
-
-  const applyDefaultDuration = (mins) => {
-    triggerFeedback('selection');
-    patch({
-      defaultDuration: mins,
-      schedule: draft.schedule.map((d) => (d > 0 ? mins : 0)),
-    });
-  };
-
-  const applyRhythmPreset = (mask) => {
-    triggerFeedback('selection');
-    const mins = draft.defaultDuration || 30;
-    patch({ schedule: mask.map((on) => (on ? mins : 0)) });
-  };
-
-  const toggleJoint = (id) => {
-    triggerFeedback('selection');
-    const current = draft.avoidJoints || [];
-    const next = current.includes(id) ? current.filter((j) => j !== id) : [...current, id];
-    patch({ avoidJoints: next });
-  };
-
-  // ── Shared Equipment Checklist (Things-3 hairline style) ──────────────────
-
-  const renderEquipmentChecklist = () => (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-1.5 rounded-[14px] bg-secondary p-1">
-        {GEAR_PRESETS.map((gp) => {
-          const active = draft.gearPreset === gp.id;
-          return (
-            <button
-              key={gp.id}
-              type="button"
-              onClick={() => {
-                triggerFeedback('selection');
-                patch({ gearPreset: gp.id, equipment: [...gp.items] });
-              }}
-              className={`cf-press rounded-[10px] px-2 py-2.5 text-center transition-colors ${
-                active
-                  ? 'border border-[var(--border-strong)] bg-card text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <div className="text-[13px] font-semibold leading-tight">{gp.label}</div>
-              <div className="mt-0.5 hidden text-[11px] text-muted-foreground sm:block">{gp.sub}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 divide-border border-y border-border sm:grid-cols-2 sm:divide-x">
-        {[ALL_EQUIPMENT.slice(0, 6), ALL_EQUIPMENT.slice(6)].map((col, cIdx) => (
-          <div key={cIdx} className="divide-y divide-border">
-            {col.map((item) => {
-              const checked = (draft.equipment || []).includes(item);
-              return (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={checked}
-                  onClick={() => toggleEquipmentItem(item)}
-                  className="cf-press flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-card"
-                >
-                  <span className={`text-[14px] ${checked ? 'font-medium text-foreground' : 'text-muted-foreground'}`}>
-                    {item}
-                  </span>
-                  <span
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
-                      checked ? 'border-transparent' : 'border-[var(--border-strong)] bg-transparent'
-                    }`}
-                    style={checked ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
-                  >
-                    {checked && <Check size={11} strokeWidth={2.8} aria-hidden="true" />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
-  // ── Shared 7-Day Schedule Section ─────────────────────────────────────────
-
-  const renderScheduleSection = () => (
-    <div className="space-y-5 rounded-[18px] border border-border bg-card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
-          {RHYTHM_PRESETS.map((rp) => {
-            const active = rp.mask.every((on, i) => (on ? draft.schedule[i] > 0 : draft.schedule[i] === 0));
-            return (
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background text-foreground">
+      {/* Locked onboarding header (never scrolls) */}
+      <header className="mx-auto w-full max-w-[580px] shrink-0 bg-background px-5 pb-3.5 pt-[max(1.125rem,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {isEditMode && (
               <button
-                key={rp.label}
                 type="button"
-                aria-pressed={active}
-                onClick={() => applyRhythmPreset(rp.mask)}
-                className="cf-chip text-[12.5px]"
+                onClick={handleSkip}
+                aria-label="Back"
+                className="cf-press inline-flex h-10 w-10 items-center justify-center rounded-full bg-secondary/70 text-muted-foreground hover:text-foreground"
               >
-                {rp.label}
+                <ArrowLeft size={18} strokeWidth={2} />
               </button>
+            )}
+            <span className="text-[16px] font-semibold tracking-[-0.015em] text-foreground">
+              {isEditMode ? 'Edit setup' : 'CaliForge'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {stepHistory.length > 0 && !isBuilding && (
+              <button
+                type="button"
+                onClick={handleUndoStep}
+                aria-label="Go back one step"
+                title="Undo last answer"
+                className="cf-press inline-flex h-10 w-10 items-center justify-center rounded-full bg-transparent text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
+              >
+                <Undo2 size={17} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            )}
+            {!isEditMode && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleSkip}
+                className="cf-press inline-flex h-10 items-center rounded-full px-3 text-[13.5px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+              >
+                Skip
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Adaptive segmented onboarding progress bar */}
+        <div
+          aria-label={`Step ${Math.min(completedCount + 1, totalSteps)} of ${totalSteps}`}
+          className="mt-3.5 grid gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }}
+        >
+          {questionSequence.map((q, i) => {
+            const done = phaseStage !== 'q1' || i < completedCount;
+            const current = phaseStage === 'q1' && i === completedCount;
+            return (
+              <span
+                key={q.id}
+                className={`h-1 overflow-hidden rounded-full transition-colors duration-300 ${
+                  current ? 'bg-foreground/20' : 'bg-secondary/80'
+                }`}
+              >
+                <span
+                  className="block h-full w-full origin-left rounded-full transition-transform duration-500"
+                  style={{
+                    background: 'var(--brand)',
+                    transform: `scaleX(${done ? 1 : 0})`,
+                    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                />
+              </span>
             );
           })}
         </div>
+      </header>
 
-        <div className="flex items-center gap-1 rounded-full bg-secondary p-0.5">
-          {TIME_PRESETS.map((mins) => (
-            <button
-              key={mins}
-              type="button"
-              onClick={() => applyDefaultDuration(mins)}
-              className={`cf-press rounded-full px-2.5 py-1 text-[12px] font-medium tabular-nums transition-colors ${
-                draft.defaultDuration === mins
-                  ? 'border border-[var(--border-strong)] bg-card text-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {mins}&apos;
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* ONLY the messages container scrolls */}
+      <div
+        className="relative mx-auto min-h-0 w-full max-w-[580px] flex-1"
+        style={{ '--scroll-fade-bg': 'hsl(var(--background))' }}
+      >
+        <div ref={chatTopFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-top z-20" />
+        <div
+          ref={scrollContainerRef}
+          className="no-scrollbar h-full overflow-y-auto overscroll-contain px-5 pb-8 pt-5"
+        >
+          <div className="space-y-2">
+            {messages.map((msg, idx) => {
+              const prev = messages[idx - 1];
+              const next = messages[idx + 1];
+              const isLastCoachBeforeTyping = msg.sender === 'coach' && isTyping && idx === messages.length - 1;
+              const sameAsPrev = prev?.sender === msg.sender;
+              const sameAsNext = next?.sender === msg.sender && !isLastCoachBeforeTyping;
+              const showTail = !sameAsNext && !isLastCoachBeforeTyping;
+              const showAvatar = msg.sender === 'coach' && showTail;
+              const showSenderLabel = msg.sender === 'coach' && !sameAsPrev;
 
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-        {DAYS.map((day, idx) => {
-          const mins = draft.schedule[idx];
-          const isRest = mins === 0;
-          return (
-            <div
-              key={day}
-              role="button"
-              tabIndex={0}
-              onClick={() => toggleDayActive(idx)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  toggleDayActive(idx);
-                }
-              }}
-              aria-label={`${day}: ${isRest ? 'Rest' : `${mins} minutes`}. Toggle training day.`}
-              className={`cf-press flex min-h-[96px] cursor-pointer flex-col items-center justify-between rounded-[14px] px-1 py-2.5 transition-colors ${
-                isRest
-                  ? 'border border-transparent bg-secondary text-muted-foreground'
-                  : 'border-[1.5px] border-[var(--brand)] bg-[var(--surface-selected)] text-foreground'
-              }`}
-            >
-              <span className="text-[11px] font-medium">{day}</span>
+              return (
+                <div key={msg.id} className={sameAsPrev ? 'pt-0.5' : idx === 0 ? '' : 'pt-4'}>
+                  <SpeechBubble
+                    sender={msg.sender}
+                    text={msg.text}
+                    showTail={showTail}
+                    showAvatar={showAvatar}
+                    showSenderLabel={showSenderLabel}
+                  />
+                </div>
+              );
+            })}
 
-              <div className="my-1 flex h-7 w-1.5 items-end overflow-hidden rounded-full bg-background">
-                <div
-                  className="w-full rounded-full transition-transform duration-200"
-                  style={{
-                    height: isRest ? '14%' : `${Math.min(100, (mins / 60) * 100)}%`,
-                    backgroundColor: isRest ? 'var(--border-strong)' : 'var(--brand)',
-                  }}
+            {isTyping && (
+              <div className={messages[messages.length - 1]?.sender === 'coach' ? 'pt-0.5' : 'pt-4'}>
+                <TypingBubble />
+              </div>
+            )}
+
+            {/* Program 1 building loader */}
+            {phaseStage === 'build1' && (
+              <div className="pt-4">
+                <PlanBuildingCard stage={buildStep} answers={answers} title="Drafting your 8-week program" />
+              </div>
+            )}
+
+            {/* Program 1 presentation card */}
+            {showProgram1 && program1Plan && (
+              <div className="pt-4">
+                <ProgramPreviewCard
+                  badge="Program 1 · Active"
+                  plan={program1Plan}
+                  answers={answers}
+                  goalId={answers.goal}
                 />
               </div>
+            )}
 
-              {isRest ? (
-                <span className="text-[11px] text-muted-foreground">Rest</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={(e) => stepDayDuration(idx, e)}
-                  title="Tap to adjust this day's duration"
-                  className="rounded-[6px] border border-transparent bg-card px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-foreground hover:border-[var(--border-strong)]"
-                >
-                  {mins}&apos;
-                </button>
-              )}
-            </div>
-          );
-        })}
+            {/* After Program 1 is shown: ask to start training or prepare Program 2 */}
+            {phaseStage === 'reveal1' && program1Plan && (
+              <div className="cf-chat-enter space-y-3 pt-4">
+                <SpeechBubble
+                  sender="coach"
+                  text="Your first 8-week program is ready! Want to jump right in and make Phase 2 when you finish this one, or prepare your second 8-week program together now?"
+                  showTail
+                  showAvatar
+                  showSenderLabel={false}
+                />
+                <div className="pl-10 space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleFinishAndStart}
+                    disabled={saving}
+                    className="cf-press inline-flex h-[56px] w-full items-center justify-center gap-2 rounded-2xl text-[16px] font-semibold transition-opacity hover:opacity-95 disabled:opacity-50"
+                    style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
+                  >
+                    <span>{saving ? 'Starting Week 1…' : isEditMode ? 'Save & start Week 1' : 'Start Week 1'}</span>
+                    {!saving && <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrepareProgram2}
+                    disabled={saving}
+                    className="cf-press inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-secondary/70 text-[15px] font-semibold text-foreground/90 transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+                  >
+                    <Plus size={17} strokeWidth={2} aria-hidden="true" />
+                    <span>Prepare Phase 2 program now</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Inline draft reply options (supports single & multi-select cleanly) */}
+            {showComposer && choicesVisible && activeQuestion && (
+              <div
+                role={activeQuestion.multi ? 'group' : 'radiogroup'}
+                aria-label={activeQuestion.prompt}
+                className="flex flex-col items-end gap-2.5 pt-4"
+              >
+                {activeQuestion.options.map((option, idx) => (
+                  <DraftOptionBubble
+                    key={String(option.value)}
+                    option={option}
+                    index={idx}
+                    multi={Boolean(activeQuestion.multi)}
+                    selected={pendingOptions.some((item) => item.value === option.value)}
+                    onSelect={() => handleToggleOption(option)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Program 2 building loader */}
+            {phaseStage === 'build2' && (
+              <div className="pt-4">
+                <PlanBuildingCard
+                  stage={buildStep}
+                  answers={answers}
+                  goalOverride={program2Goal}
+                  title="Drafting your Phase 2 program"
+                />
+              </div>
+            )}
+
+            {/* Program 2 presentation card + final CTA */}
+            {showProgram2 && program2Plan && (
+              <div className="space-y-3 pt-4">
+                <ProgramPreviewCard
+                  badge="Program 2 · Saved for next"
+                  plan={program2Plan}
+                  answers={answers}
+                  goalId={program2Goal}
+                />
+                <div className="pl-10 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleFinishAndStart}
+                    disabled={saving}
+                    className="cf-press inline-flex h-[56px] w-full items-center justify-center gap-2 rounded-2xl text-[16px] font-semibold transition-opacity hover:opacity-95 disabled:opacity-50"
+                    style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
+                  >
+                    <span>{saving ? 'Saving programs…' : 'Save both & start Week 1'}</span>
+                    {!saving && <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="h-4" aria-hidden="true" />
+        </div>
+        <div ref={chatBottomFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-bottom z-20" />
       </div>
 
-      <div className="flex items-center justify-between text-[12px] text-muted-foreground tabular-nums">
-        <span>Tap a day to toggle · tap its time to adjust</span>
-        <strong className="font-semibold text-foreground">
-          {weeklyStats.activeDays}d · {weeklyStats.formatted}
-        </strong>
-      </div>
+      {/* Locked, generous thumb-friendly composer bar (never scrolls) */}
+      {showComposer && (
+        <div className="mx-auto w-full max-w-[580px] shrink-0 bg-background px-5 pb-[max(1.125rem,env(safe-area-inset-bottom))] pt-3">
+          <div className="flex min-h-[62px] items-center gap-3 rounded-full bg-card py-1.5 pl-6 pr-2">
+            <span
+              className={`min-w-0 flex-1 truncate text-[16px] leading-none ${
+                pendingOptions.length > 0 ? 'font-medium text-foreground' : 'text-muted-foreground/60'
+              }`}
+            >
+              {pendingOptions.length > 0
+                ? pendingOptions.map((o) => o.label).join(', ')
+                : isTyping
+                  ? 'Thinking…'
+                  : activeQuestion?.multi
+                    ? 'Select one or more'
+                    : 'Select a reply'}
+            </span>
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={pendingOptions.length === 0 || isTyping}
+              aria-label="Send reply"
+              className={`cf-press inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-[opacity,background-color,color,transform] duration-150 ${
+                pendingOptions.length > 0 && !isTyping
+                  ? 'opacity-100'
+                  : 'cursor-not-allowed bg-secondary text-muted-foreground/40'
+              }`}
+              style={
+                pendingOptions.length > 0 && !isTyping
+                  ? { background: 'var(--chat-user-bg)', color: 'var(--chat-user-fg)' }
+                  : undefined
+              }
+            >
+              <ArrowUp size={22} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
 
-  if (!ready) {
+// ── Speech-bubble primitives ─────────────────────────────────────────────────
+
+function CoachAvatar({ visible }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border border-foreground/10 bg-secondary text-[10.5px] font-bold tracking-tight text-foreground/90 ${
+        visible ? 'opacity-100' : 'opacity-0'
+      }`}
+    >
+      CF
+    </span>
+  );
+}
+
+function SpeechBubble({ sender, text, showTail, showAvatar, showSenderLabel }) {
+  if (sender === 'user') {
     return (
-      <div className="flex min-h-dvh items-center justify-center px-5">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-border border-t-[var(--brand)]" aria-label="Loading setup" />
+      <div className="cf-chat-enter flex justify-end">
+        <div
+          className={`cf-bubble max-w-[82%] px-5 py-3 text-[16px] font-medium leading-[1.45] ${
+            showTail ? 'cf-bubble-right' : ''
+          }`}
+          style={{
+            '--bubble-bg': 'var(--chat-user-bg)',
+            color: 'var(--chat-user-fg)',
+          }}
+        >
+          <span className="relative z-10">{text}</span>
+        </div>
       </div>
     );
   }
 
-  const progressSegments =
-    draft.route === 'personalize'
-      ? { total: adaptiveSteps.length, current: safeStepIdx + 1 }
-      : draft.route === 'preset'
-        ? { total: 2, current: draft.presetStep + 1 }
-        : null;
+  return (
+    <div className="cf-chat-enter flex items-end gap-2.5 pl-0.5">
+      <CoachAvatar visible={showAvatar} />
+      <div className="min-w-0 max-w-[84%]">
+        {showSenderLabel && (
+          <p className="mb-1 ml-2.5 text-[12px] font-medium text-muted-foreground/75">Coach</p>
+        )}
+        <div
+          className={`cf-bubble px-5 py-3 text-[16px] leading-[1.48] ${
+            showTail ? 'cf-bubble-left' : ''
+          }`}
+          style={{
+            '--bubble-bg': 'var(--chat-coach-bg)',
+            color: 'var(--chat-coach-fg)',
+          }}
+        >
+          <span className="relative z-10">{text}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-  const showFooter = draft.route === 'personalize' || draft.route === 'preset';
-  const isOptionalStep = draft.route === 'personalize' && currentStep?.optional;
+function TypingBubble() {
+  return (
+    <div className="cf-chat-enter flex items-end gap-2.5 pl-0.5" aria-label="Coach is typing">
+      <CoachAvatar visible />
+      <div
+        className="cf-bubble cf-bubble-left inline-flex h-[46px] items-center gap-1.5 px-4"
+        style={{ '--bubble-bg': 'var(--chat-coach-bg)' }}
+      >
+        <span className="cf-typing-dot relative z-10 h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+        <span className="cf-typing-dot relative z-10 h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+        <span className="cf-typing-dot relative z-10 h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+      </div>
+    </div>
+  );
+}
+
+function DraftOptionBubble({ option, index = 0, multi = false, selected, onSelect }) {
+  return (
+    <button
+      type="button"
+      role={multi ? 'checkbox' : 'radio'}
+      aria-checked={selected}
+      onClick={onSelect}
+      className={`cf-bubble cf-chat-enter flex min-h-[54px] max-w-[86%] items-center gap-2.5 px-5 py-3.5 text-left text-[16px] font-medium leading-snug outline-none transition-[background-color,color,border-radius] duration-200 active:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+        selected ? 'cf-bubble-right' : 'hover:opacity-95'
+      }`}
+      style={{
+        animationDelay: `${index * 35}ms`,
+        '--bubble-bg': selected ? 'var(--chat-user-bg)' : 'var(--chat-draft-bg)',
+        color: selected ? 'var(--chat-user-fg)' : 'var(--chat-draft-fg)',
+      }}
+    >
+      {multi && selected && <Check size={16} strokeWidth={2.6} className="shrink-0" aria-hidden="true" />}
+      <span className="relative z-10">{option.label}</span>
+    </button>
+  );
+}
+
+// ── Thoughtful pencil-drafting workout generation card ──────────────────────
+
+function PlanBuildingCard({ stage, answers, goalOverride = null, title = 'Drafting your 8-week program' }) {
+  const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+  const eqMeta = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
+  const rawInj = Array.isArray(answers.injuries) ? answers.injuries.filter((i) => i !== 'none') : [];
+  const jointLabel = rawInj.length > 0
+    ? `${rawInj.map((j) => INJURY_LABELS[j] || j).join(', ')} safe`
+    : 'All clear';
+  const focusLabel = GOAL_LABELS[goalOverride || answers.goal] || 'Balanced';
+
+  const steps = [
+    { id: 1, label: 'Picking moves for your gear', detail: eqMeta.label },
+    { id: 2, label: 'Checking joint-friendly variations', detail: jointLabel },
+    { id: 3, label: 'Mapping out your weekly split', detail: `${daysMeta.splitName} · ${answers.sessionMinutes}m` },
+    { id: 4, label: 'Balancing 8-week volume', detail: focusLabel },
+  ];
+
+  const activeStep = steps.find((s) => s.id === stage) || steps[steps.length - 1];
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-20 border-b border-border bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[600px] items-center justify-between gap-4 px-5">
-          <button
-            type="button"
-            onClick={goEntry}
-            className="shrink-0 text-[15px] font-semibold tracking-[-0.02em] text-foreground"
+    <div className="cf-chat-enter pl-10">
+      <div className="surface rounded-[22px] p-5">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-secondary text-foreground"
+            style={{ color: 'var(--brand)' }}
           >
-            Califorge
-          </button>
+            <PenLine size={18} strokeWidth={2} className="cf-pencil-write" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[14.5px] font-semibold text-foreground">{title}</p>
+            <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+              {activeStep.label}…
+            </p>
+          </div>
+          <span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted-foreground">
+            {Math.min(stage, 4)} / 4
+          </span>
+        </div>
 
-          {progressSegments ? (
-            <div
-              className="flex max-w-[200px] flex-1 items-center gap-1.5"
-              role="progressbar"
-              aria-valuenow={progressSegments.current}
-              aria-valuemin={1}
-              aria-valuemax={progressSegments.total}
+        <div className="cf-progress-track mt-3.5">
+          <div
+            className="cf-progress-fill"
+            style={{
+              transform: `scaleX(${Math.min(1, stage / 4)})`,
+              transitionDuration: '520ms',
+            }}
+          />
+        </div>
+
+        <ul className="mt-4 space-y-2.5">
+          {steps.map((step) => {
+            const done = stage > step.id;
+            const active = stage === step.id;
+            return (
+              <li
+                key={step.id}
+                className={`flex items-center justify-between gap-3 text-[13px] transition-opacity duration-300 ${
+                  done || active ? 'opacity-100' : 'opacity-30'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-4 w-4 shrink-0 place-items-center rounded-full transition-colors duration-200 ${
+                      done ? '' : active ? 'border-[1.5px] border-[var(--brand)]' : 'border border-border'
+                    }`}
+                    style={done ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
+                  >
+                    {done && <Check size={10} strokeWidth={3} />}
+                  </span>
+                  <span className="truncate font-medium text-foreground">{step.label}</span>
+                </span>
+                <span className="shrink-0 text-[12px] text-muted-foreground">{step.detail}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+// ── Reusable 8-week program preview card ─────────────────────────────────────
+
+function ProgramPreviewCard({ badge, plan, answers, goalId }) {
+  const { program } = plan;
+  const daysMeta = DAYS_CONFIG[answers.daysPerWeek] || DAYS_CONFIG[3];
+  const eqMeta = EQUIPMENT_PRESETS[answers.equipment] || EQUIPMENT_PRESETS.bar_rings;
+  const goalLabel = GOAL_LABELS[goalId] || 'Balanced';
+  const rawInj = Array.isArray(answers.injuries) ? answers.injuries.filter((i) => i !== 'none') : [];
+
+  const trainingSlots = useMemo(
+    () => (program.schedule || []).filter((slot) => Boolean(slot.workoutId)),
+    [program.schedule],
+  );
+  const [selectedSlotDay, setSelectedSlotDay] = useState(() => trainingSlots[0]?.day || null);
+
+  const activeSlot = trainingSlots.find((s) => s.day === selectedSlotDay) || trainingSlots[0] || null;
+  const activeWorkout = activeSlot ? program.workouts?.[activeSlot.workoutId] : null;
+
+  const phaseGroups = useMemo(() => {
+    const groups = [];
+    (program.weeks || []).forEach((w) => {
+      const prev = groups[groups.length - 1];
+      if (prev && prev.phase === w.phase) {
+        prev.end = w.week;
+        prev.span += 1;
+      } else {
+        groups.push({ phase: w.phase, start: w.week, end: w.week, span: 1 });
+      }
+    });
+    return groups;
+  }, [program.weeks]);
+
+  return (
+    <div className="cf-chat-enter pl-10">
+      <section aria-label={program.name} className="surface overflow-hidden rounded-[24px]">
+        <div className="border-b border-border/60 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                {badge} · {goalLabel}
+              </p>
+              <h2 className="mt-1 text-[1.35rem] font-semibold leading-tight tracking-[-0.025em] text-foreground">
+                {program.name}
+              </h2>
+            </div>
+            <span
+              className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums"
+              style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              {Array.from({ length: progressSegments.total }, (_, i) => {
-                const filled = i < progressSegments.current;
-                return (
-                  <div key={i} className="h-[2.5px] flex-1 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full w-full origin-left rounded-full transition-transform duration-200"
-                      style={{
-                        background: 'var(--brand)',
-                        transform: `scaleX(${filled ? 1 : 0})`,
-                      }}
+              {answers.daysPerWeek}d · {answers.sessionMinutes}m
+            </span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-1.5 text-[12px] text-muted-foreground">
+            <span className="rounded-full bg-secondary/70 px-3 py-1 font-medium text-foreground/85">
+              {daysMeta.splitName}
+            </span>
+            <span className="rounded-full bg-secondary/70 px-3 py-1 font-medium text-foreground/85">
+              {eqMeta.label}
+            </span>
+            {rawInj.length > 0 && (
+              <span className="rounded-full bg-secondary/70 px-3 py-1 font-medium text-foreground/85">
+                {rawInj.map((j) => INJURY_LABELS[j] || j).join(', ')} protected
+              </span>
+            )}
+          </div>
+
+          {phaseGroups.length > 0 && (
+            <div className="mt-4">
+              <div className="flex h-1.5 w-full gap-1 overflow-hidden rounded-full">
+                {phaseGroups.map((g) => (
+                  <span
+                    key={`${g.phase}-${g.start}`}
+                    style={{
+                      flex: g.span,
+                      background: PHASE_DOT_COLOR[g.phase] || 'var(--brand)',
+                    }}
+                    className="h-full rounded-full"
+                  />
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-3.5 gap-y-1 text-[11.5px] tabular-nums text-muted-foreground">
+                {phaseGroups.map((g) => (
+                  <span key={`${g.phase}-${g.start}`} className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ background: PHASE_DOT_COLOR[g.phase] || 'var(--brand)' }}
                     />
-                  </div>
+                    <span>
+                      W{g.start}{g.end > g.start ? `–${g.end}` : ''} {PHASE_SHORT_LABEL[g.phase] || g.phase}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {trainingSlots.length > 0 && (
+          <div className="p-5">
+            <div className="grid grid-cols-7 gap-1.5">
+              {(program.schedule || []).map((slot) => {
+                const isTrain = Boolean(slot.workoutId);
+                const isSelected = activeSlot?.day === slot.day;
+                return (
+                  <button
+                    key={slot.day}
+                    type="button"
+                    disabled={!isTrain}
+                    onClick={() => {
+                      if (!isTrain) return;
+                      triggerFeedback('selection');
+                      setSelectedSlotDay(slot.day);
+                    }}
+                    className={`cf-press flex h-11 flex-col items-center justify-center rounded-xl text-[12px] font-semibold transition-colors ${
+                      isSelected
+                        ? ''
+                        : isTrain
+                          ? 'bg-secondary/70 text-foreground hover:bg-secondary'
+                          : 'cursor-default bg-transparent text-muted-foreground/35'
+                    }`}
+                    style={
+                      isSelected
+                        ? { background: 'var(--brand)', color: 'var(--brand-fg)' }
+                        : undefined
+                    }
+                  >
+                    <span>{slot.short.slice(0, 1)}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`mt-1 h-1 w-1 rounded-full ${
+                        isSelected
+                          ? 'bg-current opacity-70'
+                          : isTrain
+                            ? 'bg-foreground/40'
+                            : 'bg-transparent'
+                      }`}
+                    />
+                  </button>
                 );
               })}
             </div>
-          ) : (
-            <div className="flex-1" />
-          )}
 
-          <div className="flex shrink-0 items-center gap-2">
-            {progressSegments && (
-              <span className="mr-1 text-[12px] text-muted-foreground tabular-nums">
-                0{progressSegments.current} / 0{progressSegments.total}
-              </span>
+            {activeWorkout && (
+              <div className="mt-4 rounded-2xl border border-foreground/[0.06] bg-secondary/35 p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-[14.5px] font-semibold text-foreground">
+                    {activeSlot.day} · {activeWorkout.name}
+                  </p>
+                  <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+                    ~{activeWorkout.estimatedMinutes || answers.sessionMinutes} min
+                  </span>
+                </div>
+
+                <ul className="mt-3 divide-y divide-border/50">
+                  {(activeWorkout.exercises || []).map((exId) => {
+                    const ex = getExercise(exId);
+                    if (!ex) return null;
+                    const sets = activeWorkout.prescriptions?.[exId]?.sets || ex.sets || 3;
+                    const target = ex.type === 'hold' && Array.isArray(ex.targetSec)
+                      ? `${ex.targetSec[0]}–${ex.targetSec[1]}s`
+                      : Array.isArray(ex.targetReps)
+                        ? `${ex.targetReps[0]}–${ex.targetReps[1]} reps`
+                        : ex.durationMin
+                          ? `${ex.durationMin} min`
+                          : 'Practice';
+                    return (
+                      <li key={exId} className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0 text-[13.5px]">
+                        <span className="truncate font-medium text-foreground/95">{ex.name}</span>
+                        <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+                          {ex.type === 'skill' || ex.type === 'prehab' ? target : `${sets} × ${target}`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
-              className="cf-press grid h-8 w-8 place-items-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground"
-            >
-              {theme === 'light' ? <Moon size={14} strokeWidth={1.8} /> : <Sun size={14} strokeWidth={1.8} />}
-            </button>
           </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="mx-auto flex w-full max-w-[580px] flex-1 flex-col justify-center px-5 py-7 sm:py-10">
-        {draft.resumed && (
-          <p className="mb-4 text-xs text-muted-foreground">
-            Picked up right where you left off.
-          </p>
         )}
-
-        <div key={`${draft.route}-${safeStepIdx}-${draft.presetStep}`} className="cf-step-enter">
-          {/* ── ENTRY SCREEN: 2×2 Editorial Grid ─────────────────────────── */}
-          {draft.route === 'entry' && (
-            <div className="space-y-7">
-              <div className="space-y-2">
-                <span className="text-[12px] font-medium text-muted-foreground">Califorge</span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  How would you like to begin?
-                </h1>
-                <p className="text-[14px] leading-relaxed text-muted-foreground">
-                  No calisthenics background needed. Switch or adjust your setup anytime.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerFeedback('selection');
-                    patch({ route: 'personalize', stepIdx: 0 });
-                  }}
-                  className="cf-select-card flex min-h-[164px] flex-col justify-between p-5 text-left"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <ExerciseThumb visualId="hs_freestanding" category="skill" />
-                      <ExerciseThumb visualId="fl_tuck" category="pull" />
-                    </div>
-                    <span className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--brand)' }}>
-                      ~1 min
-                    </span>
-                  </div>
-                  <div className="mt-5 space-y-1">
-                    <div className="text-[15.5px] font-semibold tracking-[-0.01em] text-foreground">
-                      Personalize with Califorge
-                    </div>
-                    <p className="text-[13px] leading-relaxed text-muted-foreground">
-                      Short adaptive setup for a tailored Week 1 plan.
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerFeedback('selection');
-                    patch({ route: 'preset', presetStep: 0 });
-                  }}
-                  className="cf-select-card flex min-h-[164px] flex-col justify-between p-5 text-left"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-9 items-center gap-1.5 rounded-[10px] border border-border bg-secondary px-2.5" aria-hidden="true">
-                      {[1, 1, 0, 1, 1, 0, 0].map((on, i) => (
-                        <span
-                          key={i}
-                          className={`w-1.5 rounded-full ${on ? 'h-4' : 'h-1.5 bg-[var(--border-strong)]'}`}
-                          style={on ? { background: 'var(--brand)' } : undefined}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">
-                      {builtinPrograms.length} templates
-                    </span>
-                  </div>
-                  <div className="mt-5 space-y-1">
-                    <div className="text-[15.5px] font-semibold tracking-[-0.01em] text-foreground">
-                      Choose a preset
-                    </div>
-                    <p className="text-[13px] leading-relaxed text-muted-foreground">
-                      Start from a built-in calisthenics split and tweak days or gear.
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleOpenExternalAi}
-                  className="cf-select-card flex min-h-[164px] flex-col justify-between p-5 text-left disabled:opacity-50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-9 w-9 flex-col justify-center gap-1 rounded-[10px] border border-border bg-secondary px-2" aria-hidden="true">
-                      <span className="h-[2px] w-4 rounded-full" style={{ background: 'var(--brand)' }} />
-                      <span className="h-[2px] w-full rounded-full bg-[var(--border-strong)]" />
-                      <span className="h-[2px] w-3 rounded-full bg-[var(--border-strong)]" />
-                    </div>
-                    <span className="text-[11px] text-muted-foreground">JSON import</span>
-                  </div>
-                  <div className="mt-5 space-y-1">
-                    <div className="text-[15.5px] font-semibold tracking-[-0.01em] text-foreground">
-                      Build with external AI
-                    </div>
-                    <p className="text-[13px] leading-relaxed text-muted-foreground">
-                      Copy a coaching prompt for ChatGPT, Claude, or Gemini and import JSON.
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleSkipToExplore}
-                  className="cf-select-card flex min-h-[164px] flex-col justify-between p-5 text-left disabled:opacity-50"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <ExerciseThumb visualId="pushup" category="push" />
-                    <span className="text-[11px] text-muted-foreground">No setup</span>
-                  </div>
-                  <div className="mt-5 space-y-1">
-                    <div className="text-[15.5px] font-semibold tracking-[-0.01em] text-foreground">
-                      Just explore
-                    </div>
-                    <p className="text-[13px] leading-relaxed text-muted-foreground">
-                      Open Today right away with a built-in program — private and offline.
-                    </p>
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── PRESET FLOW (2 steps, using real built-in programs) ─────── */}
-          {draft.route === 'preset' && draft.presetStep === 0 && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground">Preset · 1 of 2</span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  Choose a template.
-                </h1>
-                <p className="text-[14px] text-muted-foreground">
-                  Adjust your schedule and equipment on the next step.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {builtinPrograms.map((prog) => {
-                  const selected = draft.selectedBuiltinId === prog.id;
-                  const trainedDays = (prog.schedule || []).filter((d) => d.workoutId).length;
-                  const firstWorkout = Object.values(prog.workouts || {})[0];
-                  const previewEx = firstWorkout?.exercises?.[0] ? getExercise(firstWorkout.exercises[0]) : null;
-                  return (
-                    <button
-                      key={prog.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => {
-                        triggerFeedback('selection');
-                        patch({ selectedBuiltinId: prog.id });
-                      }}
-                      className="cf-select-card flex flex-col justify-between gap-4 p-4 text-left"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <ExerciseThumb visualId={previewEx?.visualId || 'pushup'} category={previewEx?.category || 'push'} />
-                        <span
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                            selected ? 'border-transparent' : 'border-[var(--border-strong)]'
-                          }`}
-                          style={selected ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
-                        >
-                          {selected && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-[15.5px] font-semibold text-foreground">{prog.name}</div>
-                        <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">{prog.blurb}</p>
-                      </div>
-                      <div className="flex items-center justify-between border-t border-border pt-2.5 text-[11.5px] text-muted-foreground tabular-nums">
-                        <span>{trainedDays} days/week</span>
-                        <span>{prog.durationWeeks} weeks</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {draft.route === 'preset' && draft.presetStep === 1 && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground">Preset · 2 of 2</span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  Tweak your setup.
-                </h1>
-              </div>
-              {renderScheduleSection()}
-              {renderEquipmentChecklist()}
-            </div>
-          )}
-
-          {/* ── PERSONALIZE FLOW (Adaptive 5–6 steps) ────────────────────── */}
-          {draft.route === 'personalize' && currentStep?.id === 'goal' && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                  0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Goal
-                </span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  What are you training for?
-                </h1>
-                <p className="text-[14px] text-muted-foreground">
-                  Shapes your progressions and which questions follow.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {GOALS.map((g, idx) => {
-                  const selected = draft.goal === g.id;
-                  const spanFull = idx === GOALS.length - 1;
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => {
-                        triggerFeedback('selection');
-                        patch({
-                          goal: g.id,
-                          secondaryGoal: draft.secondaryGoal === g.id ? null : draft.secondaryGoal,
-                        });
-                      }}
-                      className={`cf-select-card p-4 text-left ${
-                        spanFull ? 'flex items-center gap-4 sm:col-span-2' : 'flex flex-col justify-between gap-3.5'
-                      }`}
-                    >
-                      <div className={`flex items-start justify-between gap-2 ${spanFull ? 'shrink-0' : 'w-full'}`}>
-                        <ExerciseThumb visualId={g.visualId} category={g.category} />
-                        {!spanFull && (
-                          <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                              selected ? 'border-transparent' : 'border-[var(--border-strong)]'
-                            }`}
-                            style={selected ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
-                          >
-                            {selected && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[15px] font-semibold text-foreground">{g.label}</div>
-                        <div className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{g.desc}</div>
-                      </div>
-
-                      {spanFull && (
-                        <span
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                            selected ? 'border-transparent' : 'border-[var(--border-strong)]'
-                          }`}
-                          style={selected ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
-                        >
-                          {selected && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Optional secondary goal pills */}
-              <div className="space-y-2 border-t border-border pt-4">
-                <p className="text-[12px] font-medium text-muted-foreground">
-                  Secondary goal <span className="opacity-70">(optional)</span>
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {GOALS.filter((g) => g.id !== draft.goal).map((g) => {
-                    const active = draft.secondaryGoal === g.id;
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          triggerFeedback('selection');
-                          patch({ secondaryGoal: active ? null : g.id });
-                        }}
-                        className="cf-chip text-[12.5px]"
-                      >
-                        {g.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {draft.route === 'personalize' && currentStep?.id === 'direction' && (
-            goalObj.directionMode === 'skills' ? (
-              <div className="space-y-6">
-                <div className="space-y-1.5">
-                  <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                    0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Skills
-                  </span>
-                  <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                    Which skills do you want to build?
-                  </h1>
-                  <p className="text-[14px] text-muted-foreground">
-                    Select any skills to prioritize across your weekly sessions.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {SKILL_CARDS.map((sk) => {
-                    const mode = draft.skills?.[sk.id];
-                    const selected = Boolean(mode);
-                    return (
-                      <div
-                        key={sk.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-pressed={selected}
-                        onClick={() => toggleSkill(sk.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleSkill(sk.id);
-                          }
-                        }}
-                        className={`cf-select-card flex min-h-[136px] cursor-pointer flex-col justify-between p-3.5 text-left ${
-                          selected ? 'is-selected' : ''
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <ExerciseThumb visualId={sk.visualId} category={sk.category} />
-                          <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                              selected ? 'border-transparent' : 'border-[var(--border-strong)]'
-                            }`}
-                            style={selected ? { background: 'var(--brand)', color: 'var(--brand-fg)' } : undefined}
-                          >
-                            {selected && <Check size={9} strokeWidth={3} aria-hidden="true" />}
-                          </span>
-                        </div>
-
-                        <div className="mt-3">
-                          <div className="text-[14px] font-semibold text-foreground">{sk.label}</div>
-                          {selected ? (
-                            <div
-                              className="mt-2 grid grid-cols-2 gap-1 rounded-[8px] bg-secondary p-0.5"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {['learn', 'practicing'].map((m) => (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  onClick={() => setSkillMode(sk.id, m)}
-                                  className={`rounded-[6px] py-1 text-[11px] font-medium transition-colors ${
-                                    mode === m
-                                      ? 'border border-[var(--border-strong)] bg-card text-foreground'
-                                      : 'text-muted-foreground hover:text-foreground'
-                                  }`}
-                                >
-                                  {m === 'learn' ? 'Learn' : 'Active'}
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="mt-0.5 text-[12px] text-muted-foreground">{sk.sub}</div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                <div className="space-y-1.5">
-                  <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                    0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Muscle focus
-                  </span>
-                  <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                    Where should volume focus?
-                  </h1>
-                  <p className="text-[14px] text-muted-foreground">
-                    Highlight regions to prioritize, or keep balanced full-body work.
-                  </p>
-                </div>
-
-                <AnatomyMap
-                  focusLevels={draft.focusLevels}
-                  isFullBody={draft.isFullBody}
-                  onToggleRegion={toggleMuscleRegion}
-                  onToggleFullBody={() => {
-                    triggerFeedback('selection');
-                    patch({ isFullBody: !draft.isFullBody, focusLevels: !draft.isFullBody ? {} : draft.focusLevels });
-                  }}
-                  onClear={() => patch({ focusLevels: {}, isFullBody: false })}
-                />
-              </div>
-            )
-          )}
-
-          {draft.route === 'personalize' && currentStep?.id === 'gear' && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                  0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Gear
-                </span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  What gear do you have?
-                </h1>
-                <p className="text-[14px] text-muted-foreground">
-                  Pick a starter setup and check or uncheck any item.
-                </p>
-              </div>
-              {renderEquipmentChecklist()}
-            </div>
-          )}
-
-          {draft.route === 'personalize' && currentStep?.id === 'baseline' && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                  0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Baseline
-                </span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  Your current baseline.
-                </h1>
-                <p className="text-[14px] text-muted-foreground">
-                  Pick your comfortable max range — select &ldquo;Unsure&rdquo; anytime.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-secondary p-1 sm:grid-cols-4">
-                  {EXPERIENCE_TIERS.map((lvl) => {
-                    const active = draft.experienceId === lvl.id;
-                    return (
-                      <button
-                        key={lvl.id}
-                        type="button"
-                        onClick={() => {
-                          triggerFeedback('selection');
-                          patch({ experienceId: lvl.id });
-                        }}
-                        className={`cf-press rounded-[9px] px-2 py-2 text-[13px] font-medium transition-colors ${
-                          active
-                            ? 'border border-[var(--border-strong)] bg-card text-foreground'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {lvl.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="px-0.5 text-[12.5px] text-muted-foreground">{experienceTier.desc}</p>
-              </div>
-
-              <div className="divide-y divide-border border-y border-border">
-                {adaptiveBenchmarks.map((bm) => {
-                  const currentVal = draft.benchmarks?.[bm.key] || 'Unsure';
-                  return (
-                    <div key={bm.key} className="space-y-2.5 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <ExerciseThumb visualId={bm.visualId} category={bm.category} />
-                        <span className="text-[14.5px] font-medium text-foreground">{bm.label}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {bm.bands.map((band) => {
-                          const active = currentVal === band;
-                          return (
-                            <button
-                              key={band}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => {
-                                triggerFeedback('selection');
-                                patch({ benchmarks: { ...(draft.benchmarks || {}), [bm.key]: band } });
-                              }}
-                              className="cf-chip text-[12.5px] tabular-nums"
-                            >
-                              {band}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Optional personal details disclosure (keeps name/bodyweight accessible without extra step) */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowPersonalDetails((v) => !v)}
-                  className="text-[12.5px] font-medium text-muted-foreground hover:text-foreground"
-                >
-                  {showPersonalDetails ? '− Hide name & bodyweight' : '+ Add name or bodyweight (optional)'}
-                </button>
-                <div className={`cf-accordion ${showPersonalDetails ? 'is-open' : ''}`}>
-                  <div className="cf-accordion-inner">
-                    <div className="mt-3 grid grid-cols-1 gap-3 rounded-[14px] border border-border bg-card p-4 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="onb-name" className="text-xs font-medium text-muted-foreground">Display name</label>
-                        <input
-                          id="onb-name"
-                          type="text"
-                          value={draft.displayName}
-                          onChange={(e) => patch({ displayName: e.target.value })}
-                          placeholder="Optional"
-                          className="mt-1.5 h-10 w-full rounded-[10px] border border-border bg-secondary px-3 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-[var(--brand)] focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <label htmlFor="onb-weight" className="text-xs font-medium text-muted-foreground">Bodyweight</label>
-                          <div className="flex gap-1 text-[11px]">
-                            {['kg', 'lb'].map((u) => (
-                              <button
-                                key={u}
-                                type="button"
-                                onClick={() => patch({ units: u })}
-                                className={`rounded px-1.5 py-0.5 font-medium ${draft.units === u ? 'bg-secondary text-foreground' : 'text-muted-foreground'}`}
-                              >
-                                {u}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <input
-                          id="onb-weight"
-                          type="number"
-                          inputMode="decimal"
-                          value={draft.bodyweight}
-                          onChange={(e) => patch({ bodyweight: e.target.value })}
-                          placeholder={draft.units === 'lb' ? 'e.g. 155' : 'e.g. 70'}
-                          className="mt-1.5 h-10 w-full rounded-[10px] border border-border bg-secondary px-3 text-sm tabular-nums text-foreground placeholder:text-muted-foreground/60 focus:border-[var(--brand)] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {draft.route === 'personalize' && currentStep?.id === 'rhythm' && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                  0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Rhythm
-                </span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  Shape your week.
-                </h1>
-              </div>
-
-              {renderScheduleSection()}
-
-              <div className="flex flex-col justify-between gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
-                <div>
-                  <div className="text-[14px] font-semibold text-foreground">
-                    Training pace{' '}
-                    <span className="ml-1 text-[12px] font-normal text-muted-foreground tabular-nums">
-                      {(PACE_LEVELS.find((p) => p.id === draft.pace) || PACE_LEVELS[1]).rir}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-[12.5px] text-muted-foreground">
-                    {(PACE_LEVELS.find((p) => p.id === draft.pace) || PACE_LEVELS[1]).desc}
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-5">
-                  {PACE_LEVELS.map((p) => {
-                    const active = draft.pace === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          triggerFeedback('selection');
-                          patch({ pace: p.id });
-                        }}
-                        className="cf-press flex flex-col items-center gap-1.5 py-1"
-                      >
-                        <span className={`text-[13.5px] transition-colors ${active ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
-                          {p.id}
-                        </span>
-                        <span
-                          className="h-[2px] w-5 rounded-full transition-colors"
-                          style={{ background: active ? 'var(--brand)' : 'transparent' }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {draft.route === 'personalize' && currentStep?.id === 'joints' && (
-            <div className="space-y-6">
-              <div className="space-y-1.5">
-                <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                  0{safeStepIdx + 1} / 0{adaptiveSteps.length} · Joint care · Optional
-                </span>
-                <h1 className="text-[clamp(26px,4.8vw,32px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                  Any sensitive joints?
-                </h1>
-                <p className="text-[14px] text-muted-foreground">
-                  Flag sensitive areas so high-stress movements are filtered automatically from Day 1.
-                </p>
-              </div>
-
-              <div className="space-y-5">
-                <div className="grid grid-cols-2 gap-2 rounded-[12px] bg-secondary p-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerFeedback('selection');
-                      patch({ hasLimitation: false, avoidJoints: [] });
-                    }}
-                    className={`cf-press rounded-[9px] px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
-                      !draft.hasLimitation
-                        ? 'border border-[var(--border-strong)] bg-card text-foreground'
-                        : 'text-muted-foreground'
-                    }`}
-                  >
-                    No limitations
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerFeedback('selection');
-                      patch({ hasLimitation: true });
-                    }}
-                    className={`cf-press rounded-[9px] px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
-                      draft.hasLimitation
-                        ? 'border border-destructive bg-card text-destructive'
-                        : 'text-muted-foreground'
-                    }`}
-                  >
-                    Yes, protect a joint
-                  </button>
-                </div>
-
-                <div className={`cf-accordion ${draft.hasLimitation ? 'is-open' : ''}`}>
-                  <div className="cf-accordion-inner space-y-4 pt-1">
-                    <div className="flex flex-wrap gap-2">
-                      {JOINT_RESTRICTION_OPTIONS.map((j) => {
-                        const active = (draft.avoidJoints || []).includes(j.id);
-                        return (
-                          <button
-                            key={j.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => toggleJoint(j.id)}
-                            className={`cf-press rounded-full border px-3.5 py-1.5 text-[13px] transition-colors ${
-                              active
-                                ? 'border-destructive bg-[var(--surface-selected)] font-semibold text-destructive'
-                                : 'border-border bg-secondary text-muted-foreground hover:text-foreground'
-                            }`}
-                          >
-                            {j.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {draft.avoidJoints?.length > 0 && (
-                      <p className="text-[12.5px] leading-relaxed text-destructive">
-                        {JOINT_RULES[draft.avoidJoints[draft.avoidJoints.length - 1]]}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ── FINAL PAYOFF: INTERACTIVE MULTI-DAY WEEK 1 BLUEPRINT ──────── */}
-          {draft.route === 'blueprint' && blueprintResult && (() => {
-            const sched = blueprintResult.program.schedule || [];
-            const firstActiveIdx = sched.findIndex((d) => Boolean(d.workoutId));
-            const activeDayIdx =
-              selectedBlueprintDayIdx !== null && sched[selectedBlueprintDayIdx]?.workoutId
-                ? selectedBlueprintDayIdx
-                : (firstActiveIdx >= 0 ? firstActiveIdx : 0);
-            const inspectedSlot = sched[activeDayIdx];
-            const inspectedWorkout = inspectedSlot?.workoutId
-              ? blueprintResult.program.workouts?.[inspectedSlot.workoutId]
-              : null;
-
-            return (
-              <div className="space-y-6">
-                <div className="flex items-end justify-between gap-4">
-                  <div className="space-y-1">
-                    <span className="text-[12px] font-medium text-muted-foreground">
-                      {blueprintResult.source === 'preset' ? 'Built-in template' : 'Your Week 1 Blueprint'}
-                    </span>
-                    <h1 className="text-[clamp(24px,4.6vw,30px)] font-bold leading-[1.14] tracking-[-0.03em] text-foreground">
-                      {blueprintResult.program.name}
-                    </h1>
-                  </div>
-                  <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
-                    {blueprintResult.program.durationWeeks} weeks
-                  </span>
-                </div>
-
-                {/* Clickable 7-Day Strip */}
-                <div className="grid grid-cols-7 gap-1.5">
-                  {sched.map((slot, idx) => {
-                    const isRest = !slot.workoutId;
-                    const slotWorkout = slot.workoutId ? blueprintResult.program.workouts?.[slot.workoutId] : null;
-                    const slotMins = slotWorkout?.estimatedMinutes || draft.schedule?.[idx] || draft.defaultDuration || 30;
-                    const inspecting = idx === activeDayIdx && !isRest;
-                    return (
-                      <button
-                        key={slot.day}
-                        type="button"
-                        disabled={isRest}
-                        onClick={() => {
-                          triggerFeedback('selection');
-                          setSelectedBlueprintDayIdx(idx);
-                        }}
-                        className={`rounded-[12px] border px-1 py-2.5 text-center transition-colors ${
-                          isRest
-                            ? 'cursor-default border-border bg-card text-muted-foreground/60'
-                            : inspecting
-                              ? 'cf-press border-[1.5px] border-[var(--brand)] bg-[var(--surface-selected)] text-foreground'
-                              : 'cf-press border-[var(--border-strong)] bg-card text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        <div className="text-[10.5px] font-medium opacity-80">{slot.short?.slice(0, 3) || slot.day.slice(0, 3)}</div>
-                        <div className="mt-1 text-[12px] font-semibold tabular-nums">
-                          {isRest ? 'Rest' : `${slotMins}'`}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Selected Day Real Workout Card */}
-                {inspectedWorkout && (
-                  <div className="space-y-4 rounded-[18px] border border-border bg-card p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <span className="text-[12px] text-muted-foreground tabular-nums">
-                          {inspectedSlot.day} · ~{inspectedWorkout.estimatedMinutes || draft.defaultDuration || 30} min · {inspectedWorkout.exercises.length} exercises
-                        </span>
-                        <h2 className="mt-0.5 text-[20px] font-bold tracking-[-0.02em] text-foreground">
-                          {inspectedWorkout.name}
-                        </h2>
-                      </div>
-                      <ExerciseThumb
-                        visualId={getExercise(inspectedWorkout.exercises[0])?.visualId || 'pushup'}
-                        category={inspectedWorkout.category || 'push'}
-                        size="md"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {blueprintResult.program.phases.map((p) => (
-                        <span
-                          key={p.id}
-                          className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground tabular-nums"
-                        >
-                          {p.name} W{p.startWeek}{p.endWeek > p.startWeek ? `–${p.endWeek}` : ''}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="divide-y divide-border border-t border-border">
-                      {inspectedWorkout.exercises.map((exId) => {
-                        const ex = getExercise(exId);
-                        const setsCount = inspectedWorkout.prescriptions?.[exId]?.sets || ex?.sets || 3;
-                        const rx = ex?.targetReps
-                          ? `${setsCount} × ${ex.targetReps[0]}–${ex.targetReps[1] ?? ex.targetReps[0]}`
-                          : ex?.targetSec
-                            ? `${setsCount} × ${ex.targetSec[0]}–${ex.targetSec[1] ?? ex.targetSec[0]}s`
-                            : `${setsCount} ${setsCount === 1 ? 'set' : 'sets'}`;
-                        return (
-                          <div key={exId} className="flex items-center justify-between gap-3 py-3">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <ExerciseThumb visualId={ex?.visualId || 'pushup'} category={ex?.category || 'push'} />
-                              <span className="truncate text-[14px] font-medium text-foreground">
-                                {ex?.name || exId}
-                              </span>
-                            </div>
-                            <span className="shrink-0 text-[12.5px] text-muted-foreground tabular-nums">{rx}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {blueprintResult.warnings?.length > 0 && (
-                      <p className="border-t border-border pt-3 text-[12px] leading-relaxed text-destructive">
-                        {blueprintResult.warnings[0]}
-                      </p>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleSaveAndFinish}
-                      className="cf-press flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-[15px] font-semibold transition-opacity hover:opacity-92 disabled:opacity-45"
-                      style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
-                    >
-                      <span>{saving ? 'Saving plan…' : 'Save & start training'}</span>
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-center gap-4 text-[13px] text-muted-foreground">
-                  <button type="button" onClick={handleBack} className="py-1 hover:text-foreground">
-                    Tweak answers
-                  </button>
-                  <span className="text-[var(--border-strong)]">·</span>
-                  <button type="button" onClick={goEntry} className="py-1 hover:text-foreground">
-                    Switch entry path
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-      </main>
-
-      {/* Sticky Bottom Navigation Bar */}
-      {showFooter && (
-        <footer className="sticky bottom-0 z-20 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm">
-          <div className="mx-auto flex h-[72px] max-w-[580px] items-center justify-between gap-4 px-5">
-            <button
-              type="button"
-              onClick={handleBack}
-              className="cf-press inline-flex items-center gap-1.5 py-2 pr-3 text-[14px] font-medium text-muted-foreground hover:text-foreground"
-            >
-              <ArrowLeft size={15} strokeWidth={1.8} aria-hidden="true" />
-              <span>Back</span>
-            </button>
-
-            <div className="flex items-center gap-4">
-              {isOptionalStep && !isEditMode && (
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className="px-1 py-2 text-[13.5px] font-medium text-muted-foreground hover:text-foreground"
-                >
-                  Skip
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleNext}
-                className="cf-press rounded-full px-6 py-2.5 text-[14px] font-semibold tracking-[-0.01em] transition-opacity hover:opacity-92 disabled:opacity-45"
-                style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
-              >
-                {draft.route === 'preset' && draft.presetStep === 1
-                  ? 'Preview Week 1'
-                  : draft.route === 'personalize' && safeStepIdx === adaptiveSteps.length - 1
-                    ? (isEditMode ? (saving ? 'Saving…' : 'Save changes') : 'Build Week 1')
-                    : 'Continue'}
-              </button>
-            </div>
-          </div>
-        </footer>
-      )}
+      </section>
     </div>
   );
 }

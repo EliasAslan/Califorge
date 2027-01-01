@@ -20,6 +20,7 @@ import { withViewTransition } from '@/lib/viewTransition';
 import ConfirmSheet from '@/components/ConfirmSheet';
 import ProgramManagerSheet from '@/components/ProgramManagerSheet';
 import ExerciseVisual from '@/components/ExerciseVisual';
+import SettingsButton from '@/components/SettingsButton';
 import { Check, ChevronDown, ChevronRight, Copy, Dumbbell, Layers, Moon, Play, Plus, SkipForward } from 'lucide-react';
 
 const DOW_TO_SCHED = [6, 0, 1, 2, 3, 4, 5];
@@ -162,41 +163,47 @@ export default function Plan() {
   };
 
   const phase = getPhaseForWeek(week, programId);
-  const weekMeta = getWeekMeta(week, programId);
   const todayIdx = DOW_TO_SCHED[new Date().getDay()];
 
   return (
-    <div className="cf-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <header className="flex flex-wrap items-end justify-between gap-3 pb-5">
-        <div className="min-w-0 flex-1">
-          <p className="cf-label">Training plan</p>
-          <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">{getActiveProgram().name}</h1>
+    <div className="cf-page-wide animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+      <header className="flex flex-col gap-3.5 pb-5">
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="min-w-0 flex-1 text-[1.75rem] font-semibold leading-[1.12] tracking-[-0.025em] sm:text-[1.875rem]">{getActiveProgram().name}</h1>
+          <SettingsButton className="mt-0.5" />
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => navigate('/programs/create')}
-            className="cf-press inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-opacity hover:opacity-95"
-            style={{ background: 'var(--brand)', color: 'var(--brand-fg)' }}
-          >
-            <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
-            <span>Create plan</span>
-          </button>
+        <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => setManagerOpen(true)}
-            className="cf-press inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-secondary/40 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            className="cf-press inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-secondary/65 px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary"
           >
-            <Layers size={14} strokeWidth={1.5} aria-hidden="true" />
-            <span>Programs</span>
+            <Layers size={15} strokeWidth={1.85} aria-hidden="true" className="text-muted-foreground" />
+            <span className="truncate">Programs</span>
+          </button>
+          <Link
+            to="/build"
+            className="cf-press inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-secondary/65 px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary"
+          >
+            <Dumbbell size={15} strokeWidth={1.85} aria-hidden="true" className="text-muted-foreground" />
+            <span className="truncate">Routines</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => navigate('/programs/create')}
+            className="cf-press inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-secondary/65 px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-secondary"
+          >
+            <Plus size={15} strokeWidth={2} aria-hidden="true" className="text-muted-foreground" />
+            <span className="truncate">New plan</span>
           </button>
         </div>
       </header>
 
-      <section aria-label="Choose training week" className="surface rounded-3xl p-4">
+      <div className="lg:grid lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] lg:items-start lg:gap-7">
+      <section aria-label="Choose training week" className="surface rounded-3xl p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="cf-label">Week {week} of {totalWeeks}</p>
+            <p className="cf-label tabular-nums">Week {week} of {totalWeeks}</p>
             <h2 className="mt-0.5 text-xl font-semibold tracking-[-0.02em]">{phase.label}</h2>
           </div>
           {(isDeloadWeek(week, programId) || isTestWeek(week, programId)) && (
@@ -208,7 +215,6 @@ export default function Plan() {
             </span>
           )}
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{weekMeta.note}</p>
 
         <div
           className={`mt-4 grid gap-1.5 ${
@@ -230,20 +236,20 @@ export default function Plan() {
                 onClick={() => selectWeek(w)}
                 aria-pressed={selected}
                 aria-label={`Week ${w}: ${wm.phase}`}
-                className={`cf-press flex h-12 flex-col items-center justify-center rounded-xl text-[15px] font-semibold tabular-nums ${
+                className={`cf-press flex h-[52px] flex-col items-center justify-center rounded-xl text-[16px] font-semibold tabular-nums ${
                   selected
-                    ? 'text-[var(--accent-ink)]'
+                    ? ''
                     : past
                       ? 'bg-secondary text-foreground'
                       : 'bg-secondary/50 text-muted-foreground hover:text-foreground'
                 }`}
-                style={selected ? { background: phaseColor(wm.phase) } : undefined}
+                style={selected ? { background: phaseColor(wm.phase), color: phaseFgColor(wm.phase) } : undefined}
               >
                 {w}
                 <span
                   aria-hidden="true"
                   className="mt-1 h-1 w-1 rounded-full"
-                  style={{ background: selected ? 'currentColor' : phaseColor(wm.phase), opacity: selected ? 0.6 : 0.9 }}
+                  style={{ background: selected ? 'currentColor' : phaseColor(wm.phase), opacity: selected ? 0.65 : 0.95 }}
                 />
               </button>
             );
@@ -251,13 +257,17 @@ export default function Plan() {
         </div>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
           <Legend color={phaseColor('base')} label="Build" />
-          <Legend color={phaseColor('deload')} label="Deload" />
-          <Legend color={phaseColor('test')} label="Test" />
+          {Array.from({ length: totalWeeks }, (_, i) => i + 1).some((w) => isDeloadWeek(w, programId)) && (
+            <Legend color={phaseColor('deload')} label="Deload" />
+          )}
+          {Array.from({ length: totalWeeks }, (_, i) => i + 1).some((w) => isTestWeek(w, programId)) && (
+            <Legend color={phaseColor('test')} label="Test" />
+          )}
         </div>
       </section>
 
-      <section className="mt-8">
-        <h2 className="cf-label mb-4 px-0.5">This week · {availableMinutes} min sessions</h2>
+      <section className="mt-8 lg:mt-0">
+        <h2 className="cf-label mb-4 px-0.5 tabular-nums">This week · {availableMinutes} min sessions</h2>
         <div className="space-y-2">
           {getSchedule().map((d, i) => {
             const isToday = i === todayIdx;
@@ -266,12 +276,12 @@ export default function Plan() {
             const expanded = selectedDay === d.day;
             if (!workout) {
               return (
-                <div key={d.day} className={`flex items-center gap-3 rounded-2xl px-3.5 py-3 ${isToday ? 'surface' : ''}`}>
+                <div key={d.day} className={`flex items-center gap-3.5 rounded-2xl px-4 py-3.5 ${isToday ? 'surface' : ''}`}>
                   <DayLabel short={d.short} isToday={isToday} />
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary/60 text-muted-foreground">
-                    <Moon size={16} strokeWidth={1.5} />
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary/65 text-muted-foreground">
+                    <Moon size={19} strokeWidth={1.85} />
                   </span>
-                  <span className="min-w-0 flex-1 text-sm font-semibold text-muted-foreground">Rest day</span>
+                  <span className="min-w-0 flex-1 text-[15px] font-semibold text-muted-foreground">Rest day</span>
                   {isToday && <TodayBadge />}
                 </div>
               );
@@ -300,20 +310,19 @@ export default function Plan() {
                     if (!nextDay) setWarmupPreviewDay(null);
                   }}
                   aria-expanded={expanded}
-                  className="flex w-full items-center gap-3 p-3.5 text-left"
+                  className="cf-press flex w-full items-center gap-3.5 p-4 text-left"
                 >
                   <DayLabel short={d.short} isToday={isToday} />
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground">
-                    <Dumbbell size={16} strokeWidth={1.5} />
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-secondary text-foreground/85">
+                    <Dumbbell size={20} strokeWidth={1.9} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: accent }} aria-hidden="true" />
-                      <span className="truncate text-sm font-semibold">{workout.name}</span>
+                      <span className="truncate text-[15px] font-semibold">{workout.name}</span>
                     </span>
-                    <span className="mt-0.5 block truncate text-[12px] text-muted-foreground tabular-nums">
+                    <span className="mt-0.5 block truncate text-[13px] text-muted-foreground tabular-nums">
                       {exerciseCount} {exerciseCount === 1 ? 'exercise' : 'exercises'} · {dayBudget} min
-                      {workout.subtitle ? ` · ${workout.subtitle}` : ''}
                     </span>
                   </span>
                   {isActiveWorkout ? (
@@ -326,6 +335,14 @@ export default function Plan() {
                   ) : isSkippedSlot ? (
                     <span className="shrink-0 text-xs font-medium text-muted-foreground">Skipped</span>
                   ) : isToday ? <TodayBadge /> : null}
+                  <ChevronDown
+                    size={16}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className={`shrink-0 text-muted-foreground/70 transition-transform duration-200 ease-out ${
+                      expanded ? 'rotate-180 text-foreground' : ''
+                    }`}
+                  />
                 </button>
                 {expanded && (
                   <div className="animate-drawer border-t border-border/60 px-3.5 pt-2.5 pb-3.5">
@@ -360,6 +377,11 @@ export default function Plan() {
                         )}
                       </div>
                     )}
+                    {dayPlan?.adjustments?.reasons?.length > 0 && (
+                      <div className="mb-2.5 rounded-xl border border-foreground/[0.06] bg-secondary/45 px-3 py-2 text-[11.5px] leading-snug text-muted-foreground">
+                        {dayPlan.adjustments.reasons.join(' ')}
+                      </div>
+                    )}
                     {dayPlan?.exercisePlan?.length > 0 && (
                       <ul className="mb-3 divide-y divide-border/50">
                         {dayPlan.exercisePlan.map((item) => {
@@ -374,7 +396,14 @@ export default function Plan() {
                                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-background/70 p-0.5">
                                   <ExerciseVisual visualId={ex.visualId} category={ex.category} animate={false} />
                                 </span>
-                                <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">{ex.name}</span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate font-medium text-foreground/90">{ex.name}</span>
+                                  {item.substitutedFrom && (
+                                    <span className="block truncate text-[10.5px] text-muted-foreground">
+                                      Adapted from {item.substitutedFrom}
+                                    </span>
+                                  )}
+                                </span>
                                 <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
                                   {item.sets} {item.sets === 1 ? 'set' : 'sets'}
                                 </span>
@@ -388,7 +417,7 @@ export default function Plan() {
                     <button
                       type="button"
                       onClick={() => startWorkout(d.workoutId)}
-                      className="cf-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] text-sm font-bold text-[var(--brand-fg)]"
+                      className="cf-press inline-flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[15.5px] font-semibold text-[var(--brand-fg)]"
                     >
                       <Play size={14} fill="currentColor" />
                       {active ? (isActiveWorkout ? 'Resume workout' : 'Resume current workout') : `Start ${workout.name} · ${dayBudget} min`}
@@ -403,7 +432,7 @@ export default function Plan() {
                             toast({ title: 'Session skipped', description: `${workout.name} marked as skipped for Week ${week}.` });
                           }
                         }}
-                        className="cf-press mt-2 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-border bg-transparent text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/40 hover:text-foreground disabled:opacity-45"
+                        className="cf-press mt-2 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-transparent text-[13px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground disabled:opacity-45"
                       >
                         <SkipForward size={14} strokeWidth={1.5} aria-hidden="true" />
                         <span>Skip this session</span>
@@ -416,16 +445,14 @@ export default function Plan() {
           })}
         </div>
       </section>
-      <div className="mt-6 flex items-center justify-between gap-3 border-t border-border pt-3.5">
-        <p className="text-[12px] leading-relaxed text-muted-foreground">
-          This is your structure, not a checklist to catch up on. Missed a day? Just follow the next session.
-        </p>
+      </div>
+      <div className="mt-6 flex justify-end">
         <button
           type="button"
           onClick={() => handleCloneProgram()}
-          className="cf-press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-secondary/40 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className="cf-press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-transparent px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
         >
-          <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+          <Copy size={14} strokeWidth={1.85} aria-hidden="true" />
           <span>Save copy</span>
         </button>
       </div>
@@ -471,14 +498,20 @@ function TodayBadge() {
 function Legend({ color, label }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+      <span className="h-2 w-2 rounded-full ring-1 ring-foreground/10" style={{ background: color }} />
       {label}
     </span>
   );
 }
 
 function phaseColor(key) {
-  if (key === 'deload') return 'var(--success)';
-  if (key === 'test' || key === 'comparison') return 'var(--data-alt)';
+  if (key === 'deload') return 'var(--phase-deload)';
+  if (key === 'test' || key === 'comparison') return 'var(--phase-test)';
   return 'var(--brand)';
+}
+
+function phaseFgColor(key) {
+  if (key === 'deload') return 'var(--phase-deload-fg)';
+  if (key === 'test' || key === 'comparison') return 'var(--phase-test-fg)';
+  return 'var(--brand-fg)';
 }

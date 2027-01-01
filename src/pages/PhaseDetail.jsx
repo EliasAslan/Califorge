@@ -5,7 +5,7 @@ import { getWeeks, getActiveProgramId } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { loadCurrentWeek } from '@/lib/storage';
 import {
-  getCycleWeeks, getPhaseForWeek, getWeekSessions, formatDuration, getCurrentCycleSessions,
+  getCycleWeeks, getPhaseForWeek, getWeekSessions, formatDuration, getCurrentCycleSessions, getProgramDurationWeeks,
 } from '@/lib/trainingLogic';
 import TrainingLoadChart from '@/components/progress/TrainingLoadChart';
 import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
@@ -15,19 +15,20 @@ export default function PhaseDetail() {
   const [searchParams] = useSearchParams();
   const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const programId = getActiveProgramId();
+  const totalWeeks = getProgramDurationWeeks(programId);
   const currentWeek = loadCurrentWeek(programId);
   const programSessions = getCurrentCycleSessions(sessions, programId);
   const weeks = getCycleWeeks(sessions, currentWeek, programId);
   const phase = getPhaseForWeek(currentWeek, programId);
   const weekParam = Number(searchParams.get('week'));
-  const initialWeek = Number.isFinite(weekParam) && weekParam >= 1 && weekParam <= 8 ? weekParam : currentWeek;
+  const initialWeek = Number.isFinite(weekParam) && weekParam >= 1 && weekParam <= totalWeeks ? weekParam : currentWeek;
   const [open, setOpen] = useState(initialWeek);
 
   useEffect(() => {
-    if (Number.isFinite(weekParam) && weekParam >= 1 && weekParam <= 8) {
+    if (Number.isFinite(weekParam) && weekParam >= 1 && weekParam <= totalWeeks) {
       setOpen(weekParam);
     }
-  }, [weekParam]);
+  }, [weekParam, totalWeeks]);
 
   return (
     <div className="cf-page animate-stagger pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -35,8 +36,8 @@ export default function PhaseDetail() {
 
       <header>
         <h1 className="text-[1.85rem] font-extrabold leading-tight tracking-[-0.03em]">Cycle load</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {phase.label} · Week {currentWeek} of 8
+        <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+          {phase.label} · Week {currentWeek} of {totalWeeks}
         </p>
       </header>
 

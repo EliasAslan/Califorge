@@ -2,13 +2,14 @@ import React from 'react';
 import { getActiveProgramId } from '@/lib/programData';
 import { useSessions } from '@/hooks/useTrainingData';
 import { loadCurrentWeek } from '@/lib/storage';
-import { getCycleConsistency, getTrainingHeatmap } from '@/lib/trainingLogic';
+import { getCycleConsistency, getProgramDurationWeeks, getTrainingHeatmap } from '@/lib/trainingLogic';
 import ActivityHeatmap from '@/components/progress/ActivityHeatmap';
 import { BackButton, DataErrorBanner, DataLoadingCard } from '@/components/DataState';
 
 export default function HabitsDetail() {
   const { data: sessions = [], isLoading, isError, error, refetch } = useSessions();
   const programId = getActiveProgramId();
+  const totalWeeks = getProgramDurationWeeks(programId);
   const currentWeek = loadCurrentWeek(programId);
   const c = getCycleConsistency(sessions, currentWeek, programId);
   // Overall consistency & streaks track every completed training day across programs.
@@ -25,7 +26,7 @@ export default function HabitsDetail() {
       <header>
         <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em]">Activity &amp; habits</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Training cadence, active streaks, and 8-week cycle adherence
+          Training cadence, active streaks, and {totalWeeks}-week cycle adherence
         </p>
       </header>
 

@@ -5,7 +5,7 @@ import { BackButton } from '@/components/DataState';
 const TYPE_META = {
   major: { label: 'Major', className: 'bg-[var(--brand)] text-[var(--brand-fg)]' },
   feature: { label: 'Feature', className: 'bg-secondary text-foreground' },
-  fix: { label: 'Fix', className: 'border border-border text-muted-foreground' },
+  fix: { label: 'Fix', className: 'bg-secondary/60 text-muted-foreground' },
 };
 
 const FILTERS = [
@@ -69,7 +69,7 @@ export default function VersionHistory() {
                       {badge.label}
                     </span>
                     {isCurrent && (
-                      <span className="inline-flex items-center rounded-full border border-[var(--success)]/40 bg-[var(--success)]/15 px-2 py-0.5 text-xs font-semibold text-foreground">
+                      <span className="bg-success-soft inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold text-foreground">
                         Current
                       </span>
                     )}

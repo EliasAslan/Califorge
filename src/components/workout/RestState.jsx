@@ -4,6 +4,7 @@ import ExerciseVisual from '@/components/ExerciseVisual';
 import { getExercise } from '@/lib/programData';
 import { formatTarget } from '@/lib/trainingLogic';
 import { playRestCountdownSound, playRestCompleteSound, vibrate } from '@/lib/workoutFeedback';
+import useScrollEdges from '@/hooks/useScrollEdges';
 
 export default function RestState({
   restEndsAt,
@@ -32,6 +33,11 @@ export default function RestState({
   const firedRef = useRef(false);
   const previousRemainingRef = useRef(null);
   const announcedStartRef = useRef(false);
+  const scrollRef = useRef(null);
+  const topFadeRef = useRef(null);
+  const bottomFadeRef = useRef(null);
+
+  useScrollEdges(scrollRef, topFadeRef, bottomFadeRef, [nextExercise?.exerciseId, nextSetIndex, paused]);
 
   useEffect(() => {
     if (paused) {
@@ -92,18 +98,24 @@ export default function RestState({
   const resolvedTarget = targetLabel || (nextDefinition ? formatTarget(nextDefinition) : null);
   const showVariation = nextExercise?.variation
     && nextExercise.variation.toLowerCase() !== nextExercise.name.toLowerCase();
+  // Avoid contradicting the active countdown timer if a coach note mentions a different rest length.
+  const safeCoachHeadline = coachHeadline && !/\bRest\s+\d+:\d{2}\b/i.test(coachHeadline)
+    ? coachHeadline
+    : null;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col pt-4 pb-2" style={{ '--console-signal': accent }}>
+    <div className="flex min-h-0 flex-1 flex-col pt-3 pb-2" style={{ '--console-signal': accent }}>
       <span className="sr-only" aria-live="polite" aria-atomic="true">{liveAnnouncement}</span>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="my-auto py-4">
-          <p className="text-[12px] font-semibold text-[var(--console-steel)]">
+      <div className="cf-scroll-wrap">
+        <div ref={topFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-top" />
+        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div className="my-auto flex flex-col items-center py-6 text-center">
+          <p className="text-[12.5px] font-semibold text-[var(--console-steel)]">
             {paused ? 'Rest · Paused' : 'Rest'}
           </p>
           <div className="console-rest-time mt-2" aria-live="off">{display}</div>
           <div
-            className="console-rest-track mt-5"
+            className="console-rest-track mt-5 w-full max-w-[260px]"
             role="progressbar"
             aria-label="Rest remaining"
             aria-valuemin={0}
@@ -115,13 +127,31 @@ export default function RestState({
               style={{ transform: `scaleX(${pct / 100})` }}
             />
           </div>
+          <div className="mt-4 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              aria-label="Subtract 30 seconds"
+              onClick={() => onAdjust(-30)}
+              className="inline-flex h-11 items-center justify-center gap-1 rounded-full bg-transparent px-4 text-[13px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-press-fill)] hover:text-[var(--console-chalk)] active:scale-95"
+            >
+              <Minus size={14} aria-hidden="true" /> 30s
+            </button>
+            <button
+              type="button"
+              aria-label="Add 30 seconds"
+              onClick={() => onAdjust(30)}
+              className="inline-flex h-11 items-center justify-center gap-1 rounded-full bg-transparent px-4 text-[13px] font-semibold text-[var(--console-steel)] transition-colors hover:bg-[var(--console-press-fill)] hover:text-[var(--console-chalk)] active:scale-95"
+            >
+              <Plus size={14} aria-hidden="true" /> 30s
+            </button>
+          </div>
         </div>
 
-        <div className="pt-4">
+        <div className="pt-2">
           {nextExercise && (
             <div className="console-rest-next-card">
-              <div className="flex items-start gap-3.5">
-                <div className="h-12 w-12 shrink-0 opacity-85">
+              <div className="flex items-center gap-3.5">
+                <div className="h-11 w-11 shrink-0 opacity-85">
                   <ExerciseVisual
                     visualId={nextExercise.visualId}
                     category={nextExercise.category}
@@ -129,10 +159,11 @@ export default function RestState({
                   />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold text-[var(--console-steel)] tnum">
-                    Next · Set {nextSetIndex + 1} of {nextExercise.sets.length}
+                  <p className="text-[11.5px] font-semibold text-[var(--console-steel)] tnum">
+                    Up next · Set {nextSetIndex + 1} of {nextExercise.sets.length}
+                    {resolvedTarget ? ` · ${resolvedTarget}` : ''}
                   </p>
-                  <p className="mt-0.5 text-[20px] font-bold leading-tight tracking-[-0.03em] text-[var(--console-chalk)] text-balance">
+                  <p className="mt-0.5 truncate text-[19px] font-semibold leading-tight tracking-[-0.025em] text-[var(--console-chalk)]">
                     {nextExercise.name}
                   </p>
                   {showVariation && (
@@ -141,46 +172,34 @@ export default function RestState({
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center justify-between gap-2 pt-1">
-                <div className="min-w-0">
-                  {resolvedTarget && (
-                    <p className="truncate text-[13px] text-[var(--console-steel)] tnum">
-                      Target{' '}
-                      <span className="font-semibold text-[var(--console-chalk)]">
-                        {resolvedTarget}
-                      </span>
-                    </p>
-                  )}
-                  {coachHeadline && (
-                    <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--console-steel)]">
-                      {coachHeadline}
-                    </p>
-                  )}
-                </div>
-                {onOpenCue && (
-                  <button
-                    type="button"
-                    onClick={onOpenCue}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 px-1 text-[12.5px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
-                  >
-                    <Info size={14} aria-hidden="true" />
-                    Form cue
-                  </button>
-                )}
-              </div>
+              {safeCoachHeadline && (
+                <p className="mt-2.5 line-clamp-2 text-[12px] leading-snug text-[var(--console-steel)]">
+                  {safeCoachHeadline}
+                </p>
+              )}
             </div>
           )}
 
-          {(onOpenNote || onOpenWeight) && (
-            <div className="mt-2 flex flex-wrap items-center gap-5 pb-1">
+          {(onOpenCue || onOpenNote || onOpenWeight) && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1 pb-1">
+              {onOpenCue && (
+                <button
+                  type="button"
+                  onClick={onOpenCue}
+                  className="console-tool-link"
+                >
+                  <Info size={14} aria-hidden="true" />
+                  Form cue
+                </button>
+              )}
               {onOpenNote && (
                 <button
                   type="button"
                   onClick={onOpenNote}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 text-[12.5px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)]"
+                  className="console-tool-link"
                 >
                   <StickyNote size={14} aria-hidden="true" />
-                  Note &amp; feel
+                  Note
                 </button>
               )}
               {onOpenWeight && (
@@ -188,39 +207,22 @@ export default function RestState({
                   type="button"
                   disabled={paused}
                   onClick={onOpenWeight}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 text-[12.5px] font-semibold text-[var(--console-steel)] transition-colors hover:text-[var(--console-chalk)] disabled:opacity-35"
+                  className="console-tool-link"
                 >
                   <Weight size={14} aria-hidden="true" />
-                  Adjust weight
+                  Weight
                 </button>
               )}
             </div>
           )}
         </div>
+        </div>
+        <div ref={bottomFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-bottom" />
       </div>
 
-      <div className="space-y-3 border-t border-[var(--console-line)] pt-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Subtract 30 seconds"
-              onClick={() => onAdjust(-30)}
-              className="inline-flex h-11 items-center justify-center gap-1 rounded-full bg-[var(--console-press-fill)] px-4 text-[12.5px] font-semibold text-[var(--console-chalk)] transition-transform active:scale-95"
-            >
-              <Minus size={14} aria-hidden="true" /> 30s
-            </button>
-            <button
-              type="button"
-              aria-label="Add 30 seconds"
-              onClick={() => onAdjust(30)}
-              className="inline-flex h-11 items-center justify-center gap-1 rounded-full bg-[var(--console-press-fill)] px-4 text-[12.5px] font-semibold text-[var(--console-chalk)] transition-transform active:scale-95"
-            >
-              <Plus size={14} aria-hidden="true" /> 30s
-            </button>
-          </div>
-
-          {onUndo && undoLabel && (
+      <div className="space-y-2 pt-3">
+        {onUndo && undoLabel && (
+          <div className="flex justify-center">
             <button
               type="button"
               disabled={paused}
@@ -230,8 +232,8 @@ export default function RestState({
               <RotateCcw size={13} aria-hidden="true" />
               <span>Undo {undoLabel}</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         {paused && onResume ? (
           <button type="button" onClick={onResume} className="console-primary">

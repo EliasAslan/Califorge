@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Drawer } from 'vaul';
 import { X } from 'lucide-react';
 import { haptic } from '@/lib/workoutFeedback';
+import useScrollEdges from '@/hooks/useScrollEdges';
 
 // Shared bottom sheet for the in-session console.
 export default function ConsoleSheet({
@@ -14,6 +15,11 @@ export default function ConsoleSheet({
   className = '',
   onOverlayClick,
 }) {
+  const scrollRef = useRef(null);
+  const topFadeRef = useRef(null);
+  const bottomFadeRef = useRef(null);
+  useScrollEdges(scrollRef, topFadeRef, bottomFadeRef, [open, title]);
+
   const handleOpenChange = (nextOpen) => {
     if (nextOpen !== open) haptic('selection');
     onOpenChange(nextOpen);
@@ -47,7 +53,11 @@ export default function ConsoleSheet({
               </button>
             </Drawer.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
+          <div className="cf-scroll-wrap" style={{ '--scroll-fade-bg': 'var(--console-surface)' }}>
+            <div ref={topFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-top" />
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-5">{children}</div>
+            <div ref={bottomFadeRef} aria-hidden="true" className="cf-edge-fade cf-edge-fade-bottom" />
+          </div>
           {footer && (
             <div
               className="border-t border-[var(--console-line)] px-6 pt-4"

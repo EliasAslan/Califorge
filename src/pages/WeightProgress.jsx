@@ -39,8 +39,10 @@ export default function WeightProgress() {
   const unit = loadSettings().units || 'kg';
   const allSeries = useMemo(() => getBodyweightSeries(entries, { unit, range: 'all', windowSize: 5 }), [entries, unit]);
   const ranged = useMemo(() => getBodyweightSeries(entries, { unit, range, windowSize: 5 }), [entries, unit, range]);
-  const fallback = Number(loadSettings().bodyweight) || (unit === 'lb' ? 154 : 70);
-  const currentValue = allSeries.latest ? allSeries.latest.value : fallback;
+  const storedBw = Number(loadSettings().bodyweight);
+  const currentValue = allSeries.latest
+    ? allSeries.latest.value
+    : (Number.isFinite(storedBw) && storedBw > 0 ? storedBw : null);
 
   const save = async (value) => {
     await createEntry({

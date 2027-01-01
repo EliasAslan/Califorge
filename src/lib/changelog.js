@@ -1,9 +1,24 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.6.1';
+export const CURRENT_VERSION = '2.7.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.7.0',
+    date: '01 Jan 2027',
+    type: 'feature',
+    title: 'Conversational Coach setup, calmer hierarchy & smarter progression',
+    changes: [
+      { label: 'Coach-guided onboarding', detail: 'Build your first 8-week program in a brisk, chat-style conversation with multi-select skills, target muscles, and injury safety—plus an optional Phase 2 program saved straight to your library and one-tap Undo.' },
+      { label: 'Floating 4-tab dock & Settings shortcut', detail: 'Home, Plan, Progress, and History live in a sleek frosted floating dock with a gliding active pill and tap-to-scroll-top. Settings moves cleanly to the top-right header.' },
+      { label: 'Unified Hold & Rest timers', detail: 'During isometric holds, the giant centered readout transforms into your live stopwatch with a target bar and single Stop & log action. Rest is centered with -30s/+30s grouped directly beneath the clock.' },
+      { label: 'Smarter, steadier progression', detail: 'Progression now requires two consistent sessions before bumping levels or load, holds steady after an isolated off day instead of overreacting, protects deload weeks, and explains every adaptation.' },
+      { label: 'Calmer borderless hierarchy & distinct phase colors', detail: 'Stripped stacked borders and secondary clutter so primary actions lead clearly. Build, Deload (slate-blue), and Test (muted sage) stay unmistakably distinct across every accent swatch.' },
+      { label: 'Guided Warm-up with inline timers', detail: 'Timed warm-up drills now run inline countdown timers that auto-check on completion, reveal coaching cues for your current drill, and track progress cleanly.' },
+      { label: 'Silky scroll behavior everywhere', detail: 'Scroll-reactive top and bottom edge fades emerge only when scrolling, List view auto-scrolls to your active exercise, Guided resets cleanly between exercises, and sheets contain overscroll.' },
+    ],
+  },
   {
     version: '2.6.1',
     date: '19 Dec 2026',

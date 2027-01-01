@@ -106,7 +106,8 @@ const FRONT_SILHOUETTE = buildAthleteContour(FRONT_CX);
 const BACK_SILHOUETTE = buildAthleteContour(BACK_CX);
 
 // Sculpted anatomical front + back muscle heatmap.
-// Supports both individual 15-muscle selection (`selectedMuscle` / `onSelectMuscle`)
+// Supports individual 15-muscle selection (`selectedMuscle` / `onSelectMuscle`),
+// multi-muscle focus selection (`focusLevels` with `mode="focus"`),
 // and coarse category highlighting (`selectedZone`) with a calibrated warm thermal scale.
 export default function MuscleBodyMap({
   muscles = null,
@@ -116,6 +117,9 @@ export default function MuscleBodyMap({
   onSelectMuscle = null,
   selectedZone = null,
   onSelectZone = null,
+  mode = 'heat',
+  focusLevels = null,
+  isFullBody = false,
   showLegend = false,
   compact = false,
   className = '',
@@ -143,6 +147,39 @@ export default function MuscleBodyMap({
   };
 
   const muscleStyle = (muscleId) => {
+    if (mode === 'focus') {
+      const level = isFullBody ? 1 : Number(focusLevels?.[muscleId]) || 0;
+      const isHovered = hoveredMuscle === muscleId;
+      if (level === 2) {
+        return {
+          fill: 'var(--brand)',
+          opacity: 0.96,
+          stroke: 'hsl(var(--foreground) / 0.85)',
+          strokeWidth: 0.95,
+          strokeLinejoin: 'round',
+          transition: 'opacity 140ms ease, fill 160ms ease, stroke 140ms ease',
+        };
+      }
+      if (level === 1) {
+        return {
+          fill: 'var(--brand)',
+          opacity: isHovered ? 0.68 : 0.48,
+          stroke: 'var(--brand)',
+          strokeWidth: 0.8,
+          strokeLinejoin: 'round',
+          transition: 'opacity 140ms ease, fill 160ms ease, stroke 140ms ease',
+        };
+      }
+      return {
+        fill: isHovered ? 'hsl(var(--foreground) / 0.24)' : 'hsl(var(--foreground) / 0.14)',
+        opacity: 1,
+        stroke: isHovered ? 'hsl(var(--foreground) / 0.5)' : 'hsl(var(--background) / 0.42)',
+        strokeWidth: isHovered ? 0.75 : 0.45,
+        strokeLinejoin: 'round',
+        transition: 'opacity 140ms ease, fill 160ms ease, stroke 140ms ease',
+      };
+    }
+
     const heat = getMuscleHeat(muscleId);
     const meta = ANATOMICAL_MUSCLE_MAP[muscleId];
     const isSelected = selectedMuscle === muscleId;
@@ -191,6 +228,27 @@ export default function MuscleBodyMap({
   const muscleProps = (muscleId) => {
     const meta = ANATOMICAL_MUSCLE_MAP[muscleId];
     const label = meta?.label || muscleId;
+    if (mode === 'focus') {
+      const lvl = isFullBody ? 1 : Number(focusLevels?.[muscleId]) || 0;
+      const stateLabel = lvl === 2 ? 'Priority' : lvl === 1 ? 'Focus' : 'Tap to focus';
+      return {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': `${label}: ${stateLabel}`,
+        'aria-pressed': lvl > 0,
+        onClick: () => canSelectMuscle && onSelectMuscle(muscleId),
+        onMouseEnter: () => setHoveredMuscle(muscleId),
+        onMouseLeave: () => setHoveredMuscle((prev) => (prev === muscleId ? null : prev)),
+        onKeyDown: (e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && canSelectMuscle) {
+            e.preventDefault();
+            onSelectMuscle(muscleId);
+          }
+        },
+        className: 'cursor-pointer outline-none',
+      };
+    }
+
     const mData = muscles?.[muscleId];
     const ariaText = mData
       ? `${label}: ${mData.effectiveSets} effective sets (${mData.tierLabel})`

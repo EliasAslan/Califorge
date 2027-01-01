@@ -4,6 +4,18 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.7.0
+
+_01.01.2027_
+
+- **Coach-geführtes Onboarding:** Dein erstes 8-Wochen-Programm entsteht im lockeren Chat mit dem Coach – inklusive Mehrfachauswahl für Skills, Muskelgruppen und Gelenkschutz, 1-Tipp-Rückgängig und der Option, direkt ein zweites Programm für Phase 2 in deiner Bibliothek anzulegen.
+- **Schwebende 4-Tab-Leiste & Einstellungen oben rechts:** Home, Plan, Progress und History sitzen in einem kompakten, gefrosteten Dock mit gleitendem Aktiv-Indikator und Tipp-zum-Hochscrollen; Einstellungen sind über das Zahnrad oben rechts erreichbar.
+- **Überarbeitete Hold- & Pausen-Timer:** Bei Halteübungen wird die große Zahl in der Mitte selbst zur Live-Stoppuhr mit Fortschrittsbalken und einem klaren „Stop & log“-Knopf. Der Pausen-Timer sitzt zentriert mit „-30s/+30s“ direkt unter der Uhr, und die laufende Trainingszeit zeigt einen ruhigen Live-Punkt statt des missverständlichen Pause-Symbols.
+- **Klügere, ruhigere Progression:** Der Algorithmus wartet vor Stufen- oder Gewichtssprüngen auf zwei konstante Einheiten, bleibt nach einem einzelnen schwächeren Tag gelassen, schützt Deload-Wochen und begründet Anpassungen nachvollziehbar.
+- **Ruhigere Hierarchie & klare Phasenfarben:** Überflüssige Rahmen und Schichten wurden entfernt, damit die Hauptaktion pro Bildschirm klar führt. Build, Deload (Schieferblau) und Test (Salbeigrün) sind bei jedem Farb-Akzent klar unterscheidbar.
+- **Geführtes Warm-up mit Inline-Timern:** Zeitbasierte Aufwärm-Übungen laufen jetzt direkt als Countdown in der Zeile und haken sich bei Ablauf automatisch ab; die aktive Übung zeigt ihren Form-Hinweis direkt an.
+- **Sauberes Scrollverhalten überall:** Weiche obere und untere Scroll-Übergänge erscheinen nur beim Scrollen, die Listenansicht springt automatisch zur aktiven Übung, die geführte Ansicht startet bei Übungswechsel oben und Sheets kapseln Overscroll sauber ab.
+
 ## 2.6.1
 
 _19.12.2026_

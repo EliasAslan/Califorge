@@ -416,16 +416,20 @@ export const getCoachAdvice = ({
   }
 
   if (!isSpecialWeek && !p.tendon.length && targets && range) {
-    // Sessions felt hard lately: hold numbers instead of adding.
+    // Sessions felt hard lately: hold numbers instead of adding or swapping exercises.
     if (p.lastFeel === 'hard' || (g.recentFeel?.hard || 0) >= 2) {
       targets = (p.lastValues?.length ? p.lastValues : targets).map((v) => Math.max(range.lo, Math.min(v, range.hi)));
+      advice.nextExerciseId = null;
+      advice.prevExerciseId = null;
       reasons.push('Last sessions felt hard');
       notes.push('Recent sessions felt hard — holding your last numbers today.');
     } else if (p.daysSince >= 7 && p.daysSince <= 14) {
       targets = (p.lastValues?.length ? p.lastValues : targets).map((v) => Math.min(v, range.hi));
+      advice.nextExerciseId = null;
+      advice.prevExerciseId = null;
       reasons.push(`${Math.round(p.daysSince)} days off`);
       notes.push(`First time in ${Math.round(p.daysSince)} days — match last time before adding.`);
-    } else {
+    } else if (!base || base.action === 'build') {
       let bump = 0;
       if (p.responder === 'fast') { bump += range.step; reasons.push('You progress fast here'); }
       if (p.lastFeel === 'easy') { bump += range.step; reasons.push('Last time felt easy'); }
@@ -442,7 +446,7 @@ export const getCoachAdvice = ({
     }
   }
 
-  if (p.stall >= 3 && !p.tendon.length) {
+  if (p.stall >= 3 && !p.tendon.length && base?.action !== 'plateau') {
     reasons.push(`Same best for ${p.stall} sessions`);
     notes.push(ex.type === 'weighted'
       ? `Stuck at ${p.best} reps for ${p.stall} sessions. Drop ~10% load and build back up.`

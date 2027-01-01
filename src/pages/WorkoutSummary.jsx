@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Plus } from 'lucide-react';
-import { categoryColor, MODES } from '@/lib/programData';
+import { categoryColor, getProgramById, MODES } from '@/lib/programData';
 import {
   getProgressionStatus, formatClock, getPhaseCompletion, maybeAdvanceWeek,
   collectExerciseSetTags, getBalanceInsights, buildFinisherExerciseEntry,
   formatLoad, getWeightUnit, getPhaseForWeek, getProgramDurationWeeks,
 } from '@/lib/trainingLogic';
-import { getActiveEnrollment, getWeekInstance, getWeeklyReview, listWeeklyReviews, putWeekInstance, putWeeklyReview } from '@/lib/localDatabase';
+import { getActiveEnrollment, getProgramRecord, getWeekInstance, getWeeklyReview, listWeeklyReviews, putWeekInstance, putWeeklyReview } from '@/lib/localDatabase';
 import { buildBuiltinProgramTemplates } from '@/domain/programs';
 import { recordSlotCompletion } from '@/engine/weeklyProgression';
 import { loadActiveSession, saveActiveSession, clearActiveSession, loadSettings, saveSettings, getSessionElapsedMs } from '@/lib/storage';
@@ -135,10 +135,10 @@ export default function WorkoutSummary() {
   const trainedAt = session.startedAt || session.finishedAt || Date.now();
   const trainedDayLabel = new Date(trainedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   const latestWeight = bodyweightEntries[bodyweightEntries.length - 1];
-  const fallbackWeight = Number(settings.bodyweight) || (weightUnit === 'lb' ? 154 : 70);
+  const settingsWeight = Number(settings.bodyweight);
   const currentWeight = latestWeight
     ? (weightUnit === 'lb' ? latestWeight.weightKg * 2.2046226218 : latestWeight.weightKg)
-    : fallbackWeight;
+    : (Number.isFinite(settingsWeight) && settingsWeight > 0 ? settingsWeight : null);
   const saveBodyweight = async (value) => {
     const weightKg = weightUnit === 'lb' ? value / 2.2046226218 : value;
     try {
@@ -241,8 +241,9 @@ export default function WorkoutSummary() {
         try {
           const wk = await getWeekInstance(activeEnrollment.activeWeekInstanceId);
           if (wk) {
+            const storedProg = await getProgramRecord(programId);
             const templates = buildBuiltinProgramTemplates();
-            const prog = templates[programId] || templates.skill;
+            const prog = storedProg || getProgramById(programId) || templates[programId] || templates.skill;
             const pendingRev = wk.activeReviewId ? await getWeeklyReview(wk.activeReviewId) : null;
             const d = new Date(trainedAt);
             const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

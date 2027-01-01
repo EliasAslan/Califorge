@@ -263,16 +263,58 @@ try {
   const stale = logic.getRepRecommendation('ring_dips', [{ ...dipSession([dipHi, dipHi, dipHi])[0], date: recent(30) }], 1, 'skill');
   assert.match(stale.text, /days since last time/);
 
-  // Progression groups: hitting top of range recommends advancing to the next tier exercise.
+  // Progression groups: multi-session hysteresis prevents single-session knee-jerk swaps.
+  // 1 clean top session asks to confirm once more; 2 consecutive clean top sessions advance.
   const flTier = programs.getExercise('fl_adv_tuck');
-  const [, flHi] = flTier.targetSec;
-  const flSessions = [{
+  const [flLo, flHi] = flTier.targetSec;
+  const flOneTop = [{
     date: recent(2),
     exercises: [{ exerciseId: 'fl_adv_tuck', sets: [flHi, flHi, flHi].map((actualSec) => ({ completed: true, skipped: false, actualSec })) }],
   }];
-  const flRec = logic.getRepRecommendation('fl_adv_tuck', flSessions, 1, 'skill');
+  const flConfirm = logic.getRepRecommendation('fl_adv_tuck', flOneTop, 1, 'skill');
+  assert.equal(flConfirm.action, 'confirm');
+  assert.equal(flConfirm.nextExerciseId, undefined);
+  assert.match(flConfirm.text, /Straddle Front Lever/);
+
+  const flTwoTop = [
+    {
+      date: recent(5),
+      exercises: [{ exerciseId: 'fl_adv_tuck', sets: [flHi, flHi, flHi].map((actualSec) => ({ completed: true, skipped: false, actualSec })) }],
+    },
+    ...flOneTop,
+  ];
+  const flRec = logic.getRepRecommendation('fl_adv_tuck', flTwoTop, 1, 'skill');
+  assert.equal(flRec.action, 'advance');
   assert.equal(flRec.nextExerciseId, 'fl_straddle');
   assert.match(flRec.text, /Straddle Front Lever/);
+
+  // Isolated off day protection: 1 bad session after a solid baseline holds instead of regressing;
+  // 2 consecutive short sessions trigger a clean step back.
+  const flIsolatedDip = [
+    {
+      date: recent(6),
+      exercises: [{ exerciseId: 'fl_adv_tuck', sets: [flLo + 2, flLo + 2, flLo + 2].map((actualSec) => ({ completed: true, skipped: false, actualSec })) }],
+    },
+    {
+      date: recent(2),
+      exercises: [{ exerciseId: 'fl_adv_tuck', sets: [Math.max(1, flLo - 2), Math.max(1, flLo - 2), Math.max(1, flLo - 3)].map((actualSec) => ({ completed: true, skipped: false, actualSec })) }],
+    },
+  ];
+  const flDipRec = logic.getRepRecommendation('fl_adv_tuck', flIsolatedDip, 1, 'skill');
+  assert.equal(flDipRec.action, 'hold', 'Single off day must hold proven baseline instead of regressing');
+  assert.equal(flDipRec.prevExerciseId, undefined, 'Single off day must not suggest swapping down an exercise');
+  assert.deepEqual(flDipRec.targets, [flLo + 2, flLo + 2, flLo + 2], 'Single off day must preserve prior solid baseline');
+
+  const flTwoShort = [
+    ...flIsolatedDip,
+    {
+      date: recent(1),
+      exercises: [{ exerciseId: 'fl_adv_tuck', sets: [Math.max(1, flLo - 2), Math.max(1, flLo - 2), Math.max(1, flLo - 3)].map((actualSec) => ({ completed: true, skipped: false, actualSec })) }],
+    },
+  ];
+  const flRegressRec = logic.getRepRecommendation('fl_adv_tuck', flTwoShort, 1, 'skill');
+  assert.equal(flRegressRec.action, 'regress', '2 consecutive short sessions should recommend stepping back');
+  assert.equal(flRegressRec.prevExerciseId, 'fl_tuck');
   // Skill / prehab practice has no rep advice.
   assert.equal(logic.getRepRecommendation('hs_freestanding', paceHistory, 1, 'skill'), null);
 
@@ -938,6 +980,32 @@ try {
   const afterDelete = logic.getTrainingHeatmap(multiProgSessions.slice(0, 1), { weeks: 4, nowMs: nowFixed, programId: null });
   assert.equal(afterDelete.activeDays, 1);
   assert.equal(afterDelete.currentStreak, 1);
+
+  // Planner stability, deload protection, personalized prescription respect,
+  // and transparent adjustment reasoning (no silent or random exercise swaps).
+  const deloadSixty = logic.planWorkoutForTimeBudget(pushA, 4, 60, { equipment: fullGear, programId: 'skill' });
+  assert.equal(deloadSixty.adjustments.deloadActive, true, 'Week 4 deload must be flagged');
+  assert.equal(deloadSixty.adjustments.bonusSetsAdded, 0, 'Deload week must never add bonus sets');
+  assert.equal(deloadSixty.adjustments.addedAccessories.length, 0, 'Deload week must never inject extra accessories');
+  assert.ok(deloadSixty.adjustments.reasons.some((r) => /deload/i.test(r)), 'Deload week must explain why sets are lighter');
+
+  const floorOnlyPushA = logic.planWorkoutForTimeBudget(pushA, 1, 45, { equipment: ['Wall'], programId: 'skill' });
+  assert.ok(floorOnlyPushA.adjustments.substitutions.length > 0, 'Missing gear must record explicit substitutions');
+  assert.ok(floorOnlyPushA.exercisePlan.some((item) => Boolean(item.substitutedFrom)), 'Substituted exercise must carry substitutedFrom label');
+  assert.ok(floorOnlyPushA.adjustments.reasons.some((r) => /swapped|adapted/i.test(r)), 'Equipment swap must be explained in reasons');
+
+  // Planned order stays deterministic regardless of enjoyment rating differences.
+  const customPrescribed = {
+    id: 'test_prescribed',
+    name: 'Prescribed Test',
+    exercises: ['pushup', 'hollow_hold', 'tempo_squat'],
+    prescriptions: { pushup: { sets: 2, restSec: 75 }, hollow_hold: { sets: 2, restSec: 60 }, tempo_squat: { sets: 4, restSec: 90 } },
+  };
+  const runA = logic.planWorkoutForTimeBudget(customPrescribed, 1, 35, { equipment: ['Wall'], enjoyment: { pushup: 1, tempo_squat: 5 } });
+  const runB = logic.planWorkoutForTimeBudget(customPrescribed, 1, 35, { equipment: ['Wall'], enjoyment: { pushup: 5, tempo_squat: 1 } });
+  assert.deepEqual(runA.exerciseIds, ['pushup', 'hollow_hold', 'tempo_squat'], 'Core exercise order must remain stable and planned');
+  assert.deepEqual(runA.exerciseIds, runB.exerciseIds, 'Enjoyment ratings must not randomly reorder planned exercises');
+  assert.equal(runA.exercisePlan.find((e) => e.id === 'pushup')?.sets, 2, 'Personalized workout.prescriptions sets must be respected');
 
   console.log('Califorge training logic checks passed.');
 } finally {

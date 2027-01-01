@@ -10,9 +10,8 @@ import {
   loadWarmupProgress, saveWarmupProgress, loadEffectiveTimeBudget, saveTodayTimeOverride, clampTimeBudget, TIME_PRESETS,
   hasDismissedEquipmentNudge, dismissEquipmentNudge, loadAllProgramWeeks, loadProgramCycleStarts,
 } from '@/lib/storage';
-import { getMeta, putMeta, getAthleteProfile, putAthleteProfile } from '@/lib/localDatabase';
+import { getMeta, putMeta } from '@/lib/localDatabase';
 import { evaluateReleaseOnboarding, buildAcknowledgedReleaseState } from '@/domain/releases';
-import { normalizeAthleteProfile, sanitizeAthleteGoals } from '@/domain/athleteProfile';
 import { useCustomWorkouts, useSessions } from '@/hooks/useTrainingData';
 import { useWeeklyProgression } from '@/hooks/useWeeklyProgression';
 import { withViewTransition } from '@/lib/viewTransition';
@@ -23,6 +22,7 @@ import WeeklyReviewSheet from '@/components/WeeklyReviewSheet';
 import ReleaseIntroSheet from '@/components/ReleaseIntroSheet';
 import RoutineChecklist, { routineItemKey } from '@/components/RoutineChecklist';
 import { DataErrorBanner, DataLoadingCard } from '@/components/DataState';
+import SettingsButton from '@/components/SettingsButton';
 
 const DAY_SHORT = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MINUTE = 60 * 1000;
@@ -122,19 +122,11 @@ export default function Home() {
     return () => { cancelled = true; };
   }, [active, customWorkouts.length, sessions.length, sessionsError, sessionsLoading]);
 
-  const acknowledgeRelease = async ({ action, primaryGoals = null, navigateTo = null }) => {
+  const acknowledgeRelease = async ({ action, navigateTo = null }) => {
     if (!releaseOnboarding) return;
     setReleaseBusy(true);
     try {
       const nowIso = new Date().toISOString();
-      if (Array.isArray(primaryGoals) && primaryGoals.length > 0) {
-        const existingProfile = normalizeAthleteProfile(await getAthleteProfile('default'));
-        await putAthleteProfile({
-          ...existingProfile,
-          goals: sanitizeAthleteGoals({ primary: primaryGoals, secondary: existingProfile.goals.secondary }),
-          updatedAt: nowIso,
-        });
-      }
       const nextState = buildAcknowledgedReleaseState({
         previous: releaseState,
         cohort: releaseOnboarding.cohort,
@@ -289,20 +281,22 @@ export default function Home() {
   const activeTotal = active ? (active.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : 0;
 
   return (
-    <div className="cf-page animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <div className="cf-page-wide animate-stagger pb-8 pt-[max(1.5rem,env(safe-area-inset-top))]">
       {/* Header */}
-      <header>
-        <p className="cf-label">Today</p>
-        <h1 className="mt-1 text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em] text-balance">
-          {formatDate(now)}
-        </h1>
-        <Link to="/plan" className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground">
-          <span className="font-medium text-foreground">{program.name}</span>
-          <span aria-hidden="true">·</span>
-          <span>Week {week} of {totalWeeks}</span>
-          <span aria-hidden="true">·</span>
-          <span>{phase.label}</span>
-        </Link>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[1.875rem] font-semibold leading-[1.12] tracking-[-0.025em] text-balance">
+            {formatDate(now)}
+          </h1>
+          <Link to="/plan" className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground tabular-nums">
+            <span className="font-medium text-foreground">{program.name}</span>
+            <span aria-hidden="true">·</span>
+            <span>W{week}/{totalWeeks}</span>
+            <span aria-hidden="true">·</span>
+            <span>{phase.label}</span>
+          </Link>
+        </div>
+        <SettingsButton className="mt-0.5" />
       </header>
 
       <WeekStrip days={weekDays} />
@@ -336,69 +330,44 @@ export default function Home() {
         <DataErrorBanner error={sessionsErrObj} onRetry={refetchSessions} className="mt-5" />
       )}
 
-      {showEquipmentNudge && (
-        <div className="surface mt-5 flex items-center gap-3 rounded-2xl px-4 py-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-secondary text-muted-foreground">
-            <SlidersHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-foreground">Tailor your equipment</p>
-            <p className="text-[12px] leading-snug text-muted-foreground">
-              {settings.equipment?.length || 0} items selected — exercises adapt to your gear
-            </p>
-          </div>
-          <Link
-            to="/profile"
-            onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
-            className="surface-subtle cf-press inline-flex min-h-[36px] shrink-0 items-center rounded-xl px-3 text-xs font-medium text-foreground"
-          >
-            Review
-          </Link>
-          <button
-            type="button"
-            onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
-            aria-label="Dismiss equipment tip"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
-          >
-            <X size={16} strokeWidth={1.5} />
-          </button>
-        </div>
-      )}
-
       {sessionsLoading && !active && sessions.length === 0 ? (
         <DataLoadingCard label="Loading today's session…" className="mt-6" />
       ) : (
-      <>
+      <div className="lg:grid lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] lg:items-start lg:gap-8">
+      <div className="min-w-0">
       {/* ── Session clock: what, how long, done by when ── */}
       {mode === 'planned' && (
-        <section aria-label="Today's session" className="surface mt-6 rounded-3xl p-5">
+        <section aria-label="Today's session" className="surface mt-6 rounded-3xl p-6">
           <div className="flex items-center justify-between gap-3">
-            <p className="cf-label">
-              {isOptional ? 'Your pick for today' : `Today · ${recommendation?.scheduledDay || 'Planned'}`}
-            </p>
+            <h2 className="text-[1.65rem] font-semibold leading-[1.1] tracking-[-0.025em]">{workout.name}</h2>
             {isOptional ? (
-              <button type="button" onClick={restorePlan} className="text-[12px] font-semibold text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={restorePlan} className="cf-press rounded-lg px-2 py-1 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground">
                 Back to plan
               </button>
             ) : (
               <SwapButton open={showWorkoutOptions} onClick={() => setShowWorkoutOptions((v) => !v)} />
             )}
           </div>
-          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">{workout.name}</h2>
-          {workout.subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{workout.subtitle}</p>}
 
-          <div className="mt-6 flex items-end justify-between gap-3">
-            <BigFigure label="Total session" value={`~${warmupMin + timePlan.estimatedMinutes + cooldownMin}`} unit="min" />
-            <BigFigure label="Done by" value={formatTime(planned.end)} align="right" />
-          </div>
-          <p className="mt-2 text-[11px] text-muted-foreground tabular-nums">
-            {warmupMin}m warm-up · {timePlan.estimatedMinutes}m workout
-            {cooldownMin > 0 ? ` · ${cooldownMin}m cooldown` : ''}
-            {timePlan.paceSummary?.label ? ` · ${timePlan.paceSummary.label}` : ''}
-          </p>
+          {(() => {
+            const totalPlannedMin = warmupMin + timePlan.estimatedMinutes + cooldownMin;
+            return (
+              <>
+                <div className="mt-5 flex items-end justify-between gap-3">
+                  <BigFigure label="Duration" value={`~${totalPlannedMin}`} unit="min" />
+                  <BigFigure label="Done by" value={formatTime(planned.end)} align="right" />
+                </div>
+                {timePlan.adjustments?.reasons?.length > 0 && (
+                  <p className="mt-3 text-[12px] leading-snug text-muted-foreground">
+                    {timePlan.adjustments.reasons.join(' ')}
+                  </p>
+                )}
+              </>
+            );
+          })()}
 
           <div className="mt-5">
-            <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Training time">
+            <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Time available">
               {TIME_PRESETS.map((minutes) => {
                 const selected = timeBudget === minutes;
                 return (
@@ -407,8 +376,10 @@ export default function Home() {
                     type="button"
                     onClick={() => { haptic('selection'); setTimeBudget(minutes); }}
                     aria-pressed={selected}
-                    className={`cf-press h-10 rounded-xl text-[13px] font-semibold tabular-nums ${
-                      selected ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
+                    className={`cf-press h-12 rounded-xl text-[14.5px] font-semibold tabular-nums transition-colors ${
+                      selected
+                        ? 'bg-brand-soft text-[var(--brand)]'
+                        : 'bg-secondary/65 text-muted-foreground hover:bg-secondary hover:text-foreground'
                     }`}
                   >
                     {minutes}′
@@ -419,8 +390,10 @@ export default function Home() {
                 type="button"
                 onClick={() => { haptic('selection'); setTimeSheetOpen(true); }}
                 aria-pressed={!isPreset}
-                className={`cf-press h-10 rounded-xl px-1.5 text-[13px] font-semibold tabular-nums ${
-                  !isPreset ? 'bg-foreground text-background' : 'bg-secondary text-muted-foreground hover:text-foreground'
+                className={`cf-press h-12 rounded-xl px-1.5 text-[14.5px] font-semibold tabular-nums transition-colors ${
+                  !isPreset
+                    ? 'bg-brand-soft text-[var(--brand)]'
+                    : 'bg-secondary/65 text-muted-foreground hover:bg-secondary hover:text-foreground'
                 }`}
               >
                 {isPreset ? 'Other' : `${timeBudget}′`}
@@ -482,29 +455,21 @@ export default function Home() {
       )}
 
       {mode === 'rest' && (
-        <section aria-label="Rest day" className="surface mt-6 rounded-3xl p-5">
-          <div className="flex items-center justify-between gap-3">
-            <p className="cf-label">Planned recovery</p>
-          </div>
-          <h2 className="mt-1 text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.025em]">Rest day</h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-            Muscles grow between sessions.{workout ? <> Next up: <span className="font-semibold text-foreground">{workout.name}</span>{recommendation?.nextWorkoutDay ? ` on ${recommendation.nextWorkoutDay}` : ''}.</> : null}
-          </p>
-          <div className="mt-6 flex items-end justify-between gap-3">
-            <BigFigure label="Recovery" value={`${routineMinutes(RECOVERY)}`} unit="min" />
-            {workout && (
-              <BigFigure
-                label="Next up"
-                value={recommendation?.nextWorkoutDay ? recommendation.nextWorkoutDay.slice(0, 3) : 'Plan'}
-                align="right"
-              />
-            )}
-          </div>
+        <section aria-label="Rest day" className="surface mt-6 rounded-3xl p-6">
+          <h2 className="text-[1.65rem] font-semibold leading-[1.1] tracking-[-0.025em]">Rest day</h2>
+          {workout && (
+            <p className="mt-1.5 text-[15px] text-muted-foreground">
+              Next: <span className="font-semibold text-foreground">{workout.name}</span>{recommendation?.nextWorkoutDay ? ` on ${recommendation.nextWorkoutDay}` : ''}
+            </p>
+          )}
           <button
             type="button"
-            onClick={() => setShowWorkoutOptions((v) => !v)}
+            onClick={() => {
+              haptic('selection');
+              setShowWorkoutOptions((v) => !v);
+            }}
             aria-expanded={showWorkoutOptions}
-            className="cf-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-secondary text-[14px] font-semibold text-foreground transition-colors hover:bg-secondary/80"
+            className="cf-press mt-5 inline-flex h-[52px] w-full items-center justify-center rounded-2xl bg-secondary/75 text-[15px] font-semibold text-foreground/90 transition-colors hover:bg-secondary hover:text-foreground"
           >
             {showWorkoutOptions ? 'Hide workouts' : 'Train anyway'}
           </button>
@@ -538,13 +503,11 @@ export default function Home() {
       {mode === 'empty' && (
         <WorkoutOptions programWorkouts={programWorkouts} customWorkouts={customWorkouts} currentId={null} onChoose={chooseWorkout} />
       )}
+      </div>
 
       {/* ── Run sheet: the order of today, with unbroken rail & clock times ── */}
       {mode !== 'empty' && (
-        <section aria-label="Today, step by step" className="mt-8">
-          <div className="mb-4 flex items-baseline justify-between gap-2 px-0.5">
-            <h2 className="cf-label">{mode === 'rest' ? 'Recovery' : 'Today'}</h2>
-          </div>
+        <section aria-label="Today, step by step" className="mt-7 lg:mt-6">
           <ol className="relative">
             {mode === 'planned' && (
               <>
@@ -554,6 +517,7 @@ export default function Home() {
                     state={warmupDone ? 'done' : 'current'}
                     title="Warm-up"
                     meta={`${warmupMin} min · ${countDone(warmupItems, warmup)}/${warmupItems.length}`}
+                    focus={warmupPlan.focus}
                     items={warmupItems}
                     checklistState={warmup}
                     defaultOpen={false}
@@ -600,6 +564,7 @@ export default function Home() {
                     state={warmupDone ? 'done' : 'next'}
                     title="Warm-up"
                     meta={warmupDone ? 'Done' : `${countDone(warmupItems, warmup)}/${warmupItems.length}`}
+                    focus={warmupPlan.focus}
                     items={warmupItems}
                     checklistState={warmup}
                     defaultOpen={false}
@@ -707,7 +672,35 @@ export default function Home() {
           </ol>
         </section>
       )}
-      </>
+      {showEquipmentNudge && (
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-secondary/45 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-medium text-foreground">
+              {settings.equipment?.length || 0} gear items active
+            </p>
+            <p className="text-[12px] text-muted-foreground">
+              Exercises adapt to your equipment
+            </p>
+          </div>
+          <Link
+            to="/profile"
+            onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
+            className="cf-press inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-3 text-[12.5px] font-semibold text-foreground transition-colors hover:bg-secondary"
+          >
+            <SlidersHorizontal size={13} strokeWidth={1.8} aria-hidden="true" />
+            <span>Edit</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => { dismissEquipmentNudge(); setNudgeDismissed(true); }}
+            aria-label="Dismiss equipment tip"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <X size={15} strokeWidth={1.6} />
+          </button>
+        </div>
+      )}
+      </div>
       )}
       <WheelSheet
         open={timeSheetOpen}
@@ -752,7 +745,7 @@ export default function Home() {
         open={Boolean(releaseOnboarding) && !active}
         onboarding={releaseOnboarding}
         busy={releaseBusy}
-        onCompleteWelcome={({ action, primaryGoals }) => acknowledgeRelease({ action, primaryGoals })}
+        onStartOnboarding={() => acknowledgeRelease({ action: 'completed', navigateTo: '/onboarding?mode=upgrade&returnTo=/' })}
         onAcknowledgeUpgrade={(action) => acknowledgeRelease({ action })}
         onOpenChangelog={() => acknowledgeRelease({ action: 'dismissed', navigateTo: '/profile/updates' })}
       />
@@ -769,14 +762,14 @@ function WeekStrip({ days }) {
         <div key={day.index} className="flex flex-col items-center gap-1.5" aria-label={day.label}>
           <span className={`text-[11px] font-semibold ${day.isToday ? 'text-foreground' : 'text-muted-foreground'}`}>{DAY_SHORT[day.index]}</span>
           <span
-            className={`grid h-9 w-9 place-items-center rounded-full text-[12px] font-bold tabular-nums transition-colors ${
+            className={`grid h-10 w-10 place-items-center rounded-full text-[13px] font-bold tabular-nums transition-colors ${
               day.trained
                 ? 'bg-[var(--success)] text-[var(--accent-ink)]'
                 : day.isToday
-                  ? 'border-2 border-[var(--brand)] text-foreground'
+                  ? 'bg-[var(--brand)] text-[var(--brand-fg)]'
                   : day.planned
-                    ? 'border border-border text-muted-foreground'
-                    : 'text-muted-foreground/60'
+                    ? 'bg-secondary/55 text-muted-foreground'
+                    : 'text-muted-foreground/55'
             }`}
           >
             {day.trained ? <Check size={15} strokeWidth={3} /> : day.planned || day.isToday ? day.date : <span className="h-1 w-1 rounded-full bg-current" />}
@@ -912,6 +905,7 @@ function ChecklistStop({
   state,
   title,
   meta,
+  focus = null,
   items,
   checklistState,
   defaultOpen = false,
@@ -950,6 +944,7 @@ function ChecklistStop({
         <RoutineChecklist
           items={items}
           state={checklistState}
+          focus={focus}
         />
       )}
     </Stop>
@@ -994,16 +989,23 @@ function Lineup({ plan }) {
           <li key={item.id}>
             <Link
               to={`/progress/exercise/${exercise.id}`}
-              className="flex min-h-[48px] items-center gap-2.5 px-3 py-2 transition-colors hover:bg-foreground/[0.03]"
+              className="flex min-h-[54px] items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-foreground/[0.03]"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-0.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/70 p-0.5">
                 <ExerciseVisual visualId={exercise.visualId} category={exercise.category} animate={false} />
               </span>
-              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">{exercise.name}</span>
-              <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14.5px] font-semibold text-foreground">{exercise.name}</span>
+                {item.substitutedFrom && (
+                  <span className="block truncate text-[12px] text-muted-foreground">
+                    Adapted from {item.substitutedFrom}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
                 {isPractice ? formatTarget(exercise) : `${item.sets} × ${formatTarget(exercise)}`}
               </span>
-              <ChevronRight size={13} className="shrink-0 text-muted-foreground/70" aria-hidden="true" />
+              <ChevronRight size={15} className="shrink-0 text-muted-foreground/70" aria-hidden="true" />
             </Link>
           </li>
         );
@@ -1066,9 +1068,9 @@ function SwapButton({ open, onClick, label = 'Swap' }) {
       type="button"
       onClick={onClick}
       aria-expanded={open}
-      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground hover:text-foreground"
+      className="cf-press inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[12px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
     >
-      <Shuffle size={13} /> {label}
+      <Shuffle size={13} strokeWidth={1.9} /> {label}
     </button>
   );
 }
@@ -1079,7 +1081,7 @@ function PrimaryButton({ onClick, disabled = false, children }) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="cf-press mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[15px] font-semibold text-[var(--brand-fg)] disabled:opacity-50"
+      className="cf-press mt-5 inline-flex h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--brand)] text-[16px] font-semibold text-[var(--brand-fg)] disabled:opacity-50"
     >
       {children}
     </button>
