@@ -4,6 +4,14 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.4
+
+_02.01.2027_
+
+- **Präziserer Zeit- & Trainingsplaner:** Wenn du 30, 45 oder 60 Minuten angibst, landet dein geplantes Training inklusive Warm-up und Cooldown jetzt zuverlässig direkt im gewählten Zeitfenster (innerhalb von 0–2 Minuten statt 7–10 Minuten zu kurz) und nutzt freie Minuten sinnvoll für volle Sätze oder passende Ergänzungen.
+- **Sinnvollere Übungsauswahl bei wenig Zeit:** Skill-Blöcke wie Handstand skalieren auf kurzen Einheiten proportional statt den Großteil der Zeit zu schlucken; Prioritätsübungen (z. B. HSPU, Planche, Beinübungen am Legs-+-Core-Tag) werden nicht mehr für kürzere Nebenübungen übersprungen.
+- **Konsistente Timer & Geräte-Ersatz:** Angepasste Block-Zeiten und kompakte Pausen auf kurzen Einheiten werden direkt in die Übersicht und das laufende Training übernommen; bei eingeschränktem Equipment wählt der Planer unterschiedliche Ersatzübungen statt mehrere Slots zusammenfallen zu lassen.
+
 ## 2.8.3
 
 _01.01.2027_

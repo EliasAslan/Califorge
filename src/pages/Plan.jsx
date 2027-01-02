@@ -551,7 +551,9 @@ export default function Plan() {
                                   )}
                                 </span>
                                 <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                                  {item.sets} {item.sets === 1 ? 'set' : 'sets'}
+                                  {(ex.type === 'skill' || ex.type === 'prehab') && item.durationMin
+                                    ? `${item.durationMin} min`
+                                    : `${item.sets} ${item.sets === 1 ? 'set' : 'sets'}`}
                                 </span>
                                 <ChevronRight size={13} className="shrink-0 text-muted-foreground/70" aria-hidden="true" />
                               </Link>

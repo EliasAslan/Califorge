@@ -84,16 +84,69 @@ try {
     );
   }
 
-  // Time selection preserves the user's stated handstand / HSPU priorities.
+  // Time selection preserves the user's stated handstand / HSPU priorities,
+  // scales skill blocks proportionally on short sessions, and lands accurately
+  // on the chosen budget without skipping high-priority movements.
   const pushA = programs.getWorkout('push_a');
   const ten = logic.getExercisesForTimeBudget(pushA, 1, 10);
   const fifteen = logic.getExercisesForTimeBudget(pushA, 1, 15);
   const twentyFive = logic.getExercisesForTimeBudget(pushA, 1, 25);
   assert.deepEqual(ten, ['hs_freestanding']);
-  assert.deepEqual(fifteen, ['hs_freestanding']);
+  assert.ok(fifteen.includes('hs_freestanding'));
+  assert.ok(fifteen.includes('hspu_wall_chest'), '15-min Push A should scale handstand practice to fit priority HSPU work');
   assert.ok(twentyFive.includes('hs_freestanding'));
   assert.ok(twentyFive.includes('hspu_wall_chest'));
-  assert.ok(logic.estimateExercisesDuration(twentyFive, 1, 25) <= 25);
+  assert.ok(logic.planWorkoutForTimeBudget(pushA, 1, 25).estimatedMinutes <= 25);
+
+  // Full session accuracy across all built-in workouts and standard budgets:
+  // warmup + workout + cooldown must never exceed the budget and must land
+  // within 2 minutes of the user's chosen time (no 7-10 min under-fills).
+  const defaultGear = storage.loadSettings().equipment;
+  for (const [progId, prog] of Object.entries(programs.PROGRAMS)) {
+    for (const workout of Object.values(prog.workouts)) {
+      for (const budget of [15, 20, 30, 45, 60, 75, 90]) {
+        const planned = routines.planSessionForTimeBudget(workout, 1, budget, { equipment: defaultGear, programId: progId });
+        const totalEst = planned.warmupMinutes + planned.estimatedMinutes + planned.cooldownMinutes;
+        assert.ok(
+          totalEst <= budget,
+          `${progId}/${workout.id} @ ${budget}m spilled over: ${totalEst}m`,
+        );
+        assert.ok(
+          budget - totalEst <= 2,
+          `${progId}/${workout.id} @ ${budget}m under-filled: ${totalEst}m (diff ${totalEst - budget}m)`,
+        );
+        assert.equal(planned.totalEstimatedMinutes, totalEst);
+      }
+    }
+  }
+  // Priority integrity on tight budgets: Push A @ 20m keeps HSPU over Ring Dips,
+  // Legs+Core @ 30m includes leg work, and scaled practice duration propagates into buildSession.
+  const pushA20 = routines.planSessionForTimeBudget(pushA, 1, 20, { equipment: defaultGear, programId: 'skill' });
+  assert.ok(pushA20.exerciseIds.includes('hs_freestanding') && pushA20.exerciseIds.includes('hspu_wall_chest'));
+  const legsCore30 = routines.planSessionForTimeBudget(programs.getWorkout('legs_core'), 1, 30, { equipment: defaultGear, programId: 'skill' });
+  assert.ok(legsCore30.exerciseIds.includes('pistol_squat'), '30-min Legs + Core must include leg strength work');
+  const pushA30 = routines.planSessionForTimeBudget(pushA, 1, 30, { equipment: defaultGear, programId: 'skill' });
+  const builtPushA30 = logic.buildSession('push_a', 1, pushA30.mode, {
+    programId: 'skill',
+    exercisePlan: pushA30.exercisePlan,
+    timeBudgetMin: 30,
+    workoutBudgetMin: pushA30.workoutBudgetMin,
+  });
+  const hsItem = pushA30.exercisePlan.find((e) => e.id === 'hs_freestanding');
+  assert.ok(hsItem?.durationMin && Number(hsItem.durationMin) < 12, '30-min Push A should scale handstand block');
+  assert.equal(builtPushA30.exercises.find((e) => e.exerciseId === 'hs_freestanding')?.durationMin, hsItem.durationMin);
+
+  // Edge-case resilience: invalid budgets, null workouts, and floor-only distinct fallbacks.
+  for (const weirdBudget of [0, -10, Number.NaN, null, undefined, 999]) {
+    const safePlan = routines.planSessionForTimeBudget(pushA, 1, weirdBudget, { equipment: defaultGear, programId: 'skill' });
+    assert.ok(Number.isFinite(safePlan.totalEstimatedMinutes) && safePlan.totalEstimatedMinutes <= safePlan.totalBudgetMin);
+    assert.ok(safePlan.exercisePlan.length >= 1);
+  }
+  const emptySafe = routines.planSessionForTimeBudget(null, 1, 45, { equipment: defaultGear });
+  assert.deepEqual(emptySafe.exercisePlan, []);
+  const floorPullB = routines.planSessionForTimeBudget(programs.getWorkout('pull_b'), 1, 45, { equipment: ['Floor'], programId: 'skill' });
+  assert.equal(floorPullB.exerciseIds.length, new Set(floorPullB.exerciseIds).size);
+  assert.ok(floorPullB.exerciseIds.length >= 3, 'Floor-only Pull B should pick distinct fallback movements');
 
   // The same planner drives the estimate and the session plan. Longer
   // budgets add useful volume without spilling over the selected duration.

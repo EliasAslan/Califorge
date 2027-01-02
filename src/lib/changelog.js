@@ -1,9 +1,20 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.8.3';
+export const CURRENT_VERSION = '2.8.4';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.4',
+    date: '02 Jan 2027',
+    type: 'fix',
+    title: 'Accurate session time planning & smarter exercise selection',
+    changes: [
+      { label: 'On-target session durations', detail: 'Rebuilt the time-budget planner so warm-up, working sets, and cooldown consistently land within 0–2 minutes of your chosen time (15, 20, 30, 45, 60+ min) instead of falling 7–10 minutes short.' },
+      { label: 'Priority-first recommendations on tight schedules', detail: 'Skill blocks like Handstand now scale proportionally on shorter sessions instead of crowding out core strength work—so priority movements (HSPU, Planche, and leg work on Legs + Core) stay in your plan.' },
+      { label: 'Consistent timers & distinct gear fallbacks', detail: 'Scaled practice durations and compact rest targets carry straight from Home and Plan into your live workout, and limited-equipment workouts now pick distinct fallback exercises instead of collapsing duplicates.' },
+    ],
+  },
   {
     version: '2.8.3',
     date: '01 Jan 2027',

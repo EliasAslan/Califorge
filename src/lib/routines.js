@@ -1037,26 +1037,34 @@ export const planSessionForTimeBudget = (workout, week, totalMinutes, context = 
     const cooldownMin = includeCooldownInBudget ? routineMinutes(getCooldownItems(ids)) : 0;
     return warmupMin + cooldownMin;
   };
+  const planCtx = { ...context, totalBudgetMin: total };
   let routine = routineFor(workout?.exercises || []);
-  let plan = planWorkoutForTimeBudget(workout, week, Math.max(6, total - routine), context);
+  let plan = planWorkoutForTimeBudget(workout, week, Math.max(6, total - routine), planCtx);
   const plannedRoutine = routineFor(plan.exerciseIds);
-  if (plannedRoutine < routine) {
-    const roomier = planWorkoutForTimeBudget(workout, week, Math.max(6, total - plannedRoutine), context);
-    // Keep the roomier plan only if it does not pull in a bigger routine again.
-    if (routineFor(roomier.exerciseIds) <= plannedRoutine) {
-      routine = plannedRoutine;
-      plan = roomier;
+  if (plannedRoutine !== routine) {
+    const adjusted = planWorkoutForTimeBudget(workout, week, Math.max(6, total - plannedRoutine), planCtx);
+    const adjustedRoutine = routineFor(adjusted.exerciseIds);
+    if (adjustedRoutine + adjusted.estimatedMinutes <= total) {
+      routine = adjustedRoutine;
+      plan = adjusted;
+    } else if (plannedRoutine > routine) {
+      // Never allow warmup + workout + cooldown to spill past the chosen budget.
+      const saferRoutine = Math.max(plannedRoutine, adjustedRoutine);
+      plan = planWorkoutForTimeBudget(workout, week, Math.max(6, total - saferRoutine), planCtx);
+      routine = routineFor(plan.exerciseIds);
     } else {
       routine = plannedRoutine;
     }
   }
   const warmupMinutes = getWarmupPlan(plan.exerciseIds, routineOptions).minutes;
+  const cooldownMinutes = includeCooldownInBudget ? routineMinutes(getCooldownItems(plan.exerciseIds)) : 0;
   return {
     ...plan,
     warmupMinutes,
+    cooldownMinutes,
     includeCooldown: includeCooldownInBudget,
     totalBudgetMin: total,
-    workoutBudgetMin: Math.max(6, total - routine),
-    totalEstimatedMinutes: Math.min(total, plan.estimatedMinutes + warmupMinutes),
+    workoutBudgetMin: Math.max(6, total - warmupMinutes - cooldownMinutes),
+    totalEstimatedMinutes: Math.min(total, plan.estimatedMinutes + warmupMinutes + cooldownMinutes),
   };
 };

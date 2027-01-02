@@ -160,6 +160,12 @@ const buildExerciseEntry = (exId, mode, deload, timeBudgetMin = null, options = 
     completedAt: null,
   }));
   const originalId = options.originalId || ex.id;
+  const plannedDurationMin = options.durationMin != null && String(options.durationMin).trim() !== ''
+    ? String(options.durationMin)
+    : null;
+  const plannedRestSec = Number.isFinite(Number(options.restSec)) && Number(options.restSec) > 0
+    ? Math.round(Number(options.restSec))
+    : null;
   return {
     exerciseId: ex.id,
     originalId,
@@ -170,11 +176,14 @@ const buildExerciseEntry = (exId, mode, deload, timeBudgetMin = null, options = 
     category: ex.category,
     type: ex.type,
     perSide: !!ex.perSide,
-    durationMin: (ex.type === 'skill' || ex.type === 'prehab') && timeBudgetMin && parseMin(ex.durationMin) > Number(timeBudgetMin)
-      ? String(Math.floor(Number(timeBudgetMin)))
+    durationMin: (ex.type === 'skill' || ex.type === 'prehab')
+      ? (plannedDurationMin || (timeBudgetMin && parseMin(ex.durationMin) > Number(timeBudgetMin)
+          ? String(Math.floor(Number(timeBudgetMin)))
+          : (ex.durationMin || null)))
       : (ex.durationMin || null),
-    // Rest the coach learned for this athlete wins over the program default.
-    restSec: personalRestSec(ex) || ex.restSec || null,
+    // Rest the coach learned for this athlete wins over the program default;
+    // tight time-budget compression applies when explicitly planned.
+    restSec: plannedRestSec || personalRestSec(ex) || ex.restSec || null,
     rpe: ex.rpe || null,
     rir: ex.rir || null,
     progression: null,
@@ -198,6 +207,8 @@ export const buildSession = (workoutId, week, mode = 'full', context = {}) => {
     .map((item) => buildExerciseEntry(item.id, mode, deload, context.workoutBudgetMin ?? context.timeBudgetMin, {
       sets: item.sets,
       originalId: item.originalId,
+      durationMin: item.durationMin,
+      restSec: item.restSec,
     }))
     .filter(Boolean);
   if (exercises[0]) exercises[0].timingStartedAt = Date.now();
@@ -236,6 +247,8 @@ export const buildCustomSession = (name, exerciseIds, week, mode = 'full', progr
     .map((item) => buildExerciseEntry(item.id, mode, deload, context.workoutBudgetMin ?? context.timeBudgetMin, {
       sets: item.sets,
       originalId: item.originalId,
+      durationMin: item.durationMin,
+      restSec: item.restSec,
     }))
     .filter(Boolean);
   if (exercises[0]) exercises[0].timingStartedAt = Date.now();
@@ -265,12 +278,17 @@ export const buildCustomSession = (name, exerciseIds, week, mode = 'full', progr
 };
 
 // ── Duration and equipment-aware workout planning ────────────────────────────
-const parseMin = (s) => {
-  if (!s) return 0;
+const parseMinRange = (s) => {
+  if (!s) return { lo: 0, hi: 0, mid: 0 };
   const nums = String(s).match(/\d+/g);
-  if (!nums) return 0;
-  return nums.map(Number).reduce((a, b) => a + b, 0) / nums.length;
+  if (!nums) return { lo: 0, hi: 0, mid: 0 };
+  const parsed = nums.map(Number);
+  const lo = Math.min(...parsed);
+  const hi = Math.max(...parsed);
+  return { lo, hi, mid: (lo + hi) / 2 };
 };
+
+const parseMin = (s) => parseMinRange(s).mid;
 
 // ── Personalized Time & Pace Model (4-Tier Hierarchical Blending) ───────────
 // A set costs its execution time; every set after the first also costs actual
@@ -341,12 +359,22 @@ export const estimateSetSeconds = (exercise, overrideValue = null) => {
   return Math.round(reps * tempo * sides + sideSwitch + 14);
 };
 
+// Smooth rest compression on tight workout budgets (< 28 min) so shorter
+// sessions stay practical without an abrupt cliff at 18 min.
+const restCompressionFactor = (timeBudgetMin = Infinity, learned = false) => {
+  if (!Number.isFinite(timeBudgetMin) || timeBudgetMin >= 28) return 1;
+  const t = clamp((timeBudgetMin - 15) / 13, 0, 1); // 0 at <=15m, 1 at >=28m
+  const minFactor = learned ? 0.86 : 0.80;
+  return minFactor + (1 - minFactor) * t;
+};
+
 // Seconds of actual work in one set, from the prescription alone.
 const baseWorkSeconds = (exercise) => estimateSetSeconds(exercise);
 const restSeconds = (exercise, timeBudgetMin = Infinity) => {
   const base = exercise.restSec ?? DEFAULT_REST_SEC;
-  if (Number.isFinite(timeBudgetMin) && timeBudgetMin <= 18) {
-    return Math.max(45, Math.round(base * 0.82));
+  const factor = restCompressionFactor(timeBudgetMin, false);
+  if (factor < 1) {
+    return Math.max(45, Math.round((base * factor) / 5) * 5);
   }
   return base;
 };
@@ -498,8 +526,8 @@ export const getBlendedExercisePace = (exercise, timeBudgetMin = Infinity, sessi
 
   // Step 3: Exact exercise pace blended over tier prior (k = 3, capped at 0.88)
   const wExact = exactData ? Math.min(0.88, exactData.sampleCount / (exactData.sampleCount + 3)) : 0;
-  // On very tight time budgets (<= 18 min), compress learned rest modestly just like default rest.
-  const budgetCompression = Number.isFinite(timeBudgetMin) && timeBudgetMin <= 18 ? 0.88 : 1;
+  // On tight time budgets (< 28 min), compress learned rest smoothly just like default rest.
+  const budgetCompression = restCompressionFactor(timeBudgetMin, true);
   const exactCycle = exactData ? exactData.seconds * budgetCompression : priorCycle;
   const blendedCycle = exactCycle * wExact + priorCycle * (1 - wExact);
 
@@ -578,17 +606,17 @@ export const estimateRemainingSessionSeconds = (session, sessions = []) =>
       - estimateExerciseSeconds(exercise, 1, Infinity, sessions);
   }, 0);
 
-const resolveForEquipment = (originalId, equipment) => {
+const resolveForEquipment = (originalId, equipment, usedIds = null) => {
   const canonicalId = normalizeExerciseId(originalId);
   const original = getExercise(canonicalId);
   if (!original) return null;
-  if (isExerciseEquipmentAvailable(canonicalId, equipment)) {
+  if (isExerciseEquipmentAvailable(canonicalId, equipment) && (!usedIds || !usedIds.has(canonicalId))) {
     return { id: canonicalId, originalId, substitutedFrom: null, missingEquipment: null };
   }
   const alternatives = getExerciseAlternativeIds(canonicalId);
   for (const alternativeId of alternatives) {
     const alternative = getExercise(alternativeId);
-    if (alternative && isExerciseEquipmentAvailable(alternative.id, equipment)) {
+    if (alternative && isExerciseEquipmentAvailable(alternative.id, equipment) && (!usedIds || !usedIds.has(alternative.id))) {
       return {
         id: alternative.id,
         originalId,
@@ -613,8 +641,9 @@ const makeExerciseCandidate = (
   programId = undefined,
   prescribedSets = null,
   isOptional = false,
+  usedIds = null,
 ) => {
-  const resolved = resolveForEquipment(originalId, equipment);
+  const resolved = resolveForEquipment(originalId, equipment, usedIds);
   if (!resolved) return null;
   const exercise = getExercise(resolved.id);
   const deload = isDeloadWeek(week, programId);
@@ -649,12 +678,13 @@ export const getEquipmentCompatibleExercisePlan = (exerciseIds, equipment, mode 
   const used = new Set();
   const deload = isDeloadWeek(week, programId);
   return (Array.isArray(exerciseIds) ? exerciseIds : [])
-    .map((originalId) => resolveForEquipment(originalId, equipment))
-    .filter((resolved) => {
-      if (!resolved || used.has(resolved.id)) return false;
+    .map((originalId) => {
+      const resolved = resolveForEquipment(originalId, equipment, used);
+      if (!resolved || used.has(resolved.id)) return null;
       used.add(resolved.id);
-      return true;
+      return resolved;
     })
+    .filter(Boolean)
     .map((resolved) => {
       const exercise = getExercise(resolved.id);
       return {
@@ -664,19 +694,43 @@ export const getEquipmentCompatibleExercisePlan = (exerciseIds, equipment, mode 
     });
 };
 
-const candidateToPlanItem = ({ id, originalId, sets, substitutedFrom, isOptional }) => ({
+const candidateToPlanItem = ({ id, originalId, sets, substitutedFrom, isOptional, durationMin, restSec }) => ({
   id,
   originalId,
   sets,
   ...(substitutedFrom ? { substitutedFrom } : {}),
   ...(isOptional ? { isOptional: true } : {}),
+  ...(durationMin != null ? { durationMin: String(durationMin) } : {}),
+  ...(Number.isFinite(restSec) ? { restSec } : {}),
 });
+
+// Scale a skill/prehab practice block proportionally when the workout budget
+// is tight so it never cannibalizes the entire session, while staying inside
+// its prescribed range on full-length sessions.
+const computePracticeMinutes = (exercise, budgetMin, hasOtherExercises) => {
+  const { lo, hi, mid } = parseMinRange(exercise?.durationMin);
+  const nominal = Math.max(1, Math.round(mid || lo || 5));
+  if (!hasOtherExercises || budgetMin <= 10) {
+    return Math.max(3, Math.min(nominal, Math.floor(budgetMin)));
+  }
+  if (budgetMin >= 42) {
+    return Math.min(nominal, Math.floor(budgetMin));
+  }
+  const isSkill = exercise?.type === 'skill';
+  const maxShare = isSkill ? (budgetMin <= 18 ? 0.42 : 0.34) : 0.22;
+  const minFloor = Math.min(nominal, isSkill ? 5 : 4);
+  const scaled = Math.round(budgetMin * maxShare);
+  return clamp(scaled, minFloor, Math.min(nominal, Math.max(minFloor, Math.floor(budgetMin * 0.6))));
+};
 
 export const estimateExercisePlanDuration = (exercisePlan, week, timeBudgetMin = Infinity, sessions = [], programId = undefined) => {
   const plan = Array.isArray(exercisePlan) ? exercisePlan : [];
   const seconds = plan.reduce((total, item) => {
     const id = typeof item === 'string' ? item : item.id;
     const exercise = getExercise(id);
+    if (exercise && isPracticeType(exercise.type) && typeof item !== 'string' && item.durationMin != null) {
+      return total + parseMin(item.durationMin) * 60;
+    }
     const sets = typeof item === 'string' ? modeSetCount(exercise, 'full', isDeloadWeek(week, programId)) : (item.sets || modeSetCount(exercise, 'full', isDeloadWeek(week, programId)));
     return total + estimateExerciseSeconds(exercise, sets, timeBudgetMin, sessions);
   }, 0);
@@ -711,141 +765,380 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   }
 
   const budget = Math.max(6, Math.min(120, Number(minutes) || 30));
+  const effectiveTotalBudget = Number.isFinite(Number(context.totalBudgetMin)) && Number(context.totalBudgetMin) > 0
+    ? Number(context.totalBudgetMin)
+    : budget;
   const budgetSeconds = budget * 60;
-  const targetSeconds = budgetSeconds * 0.96;
-  const mode = getModeForTimeBudget(budget);
+  const targetSeconds = budgetSeconds;
+  const mode = getModeForTimeBudget(effectiveTotalBudget);
   const deload = isDeloadWeek(week, context.programId);
   const equipment = Array.isArray(context.equipment) ? context.equipment : loadSettings().equipment;
   const enjoyment = context.enjoyment || {};
   const sessions = context.sessions || [];
   const ids = workout.exercises;
-  const resolvedCandidates = ids.map((originalId, index) => makeExerciseCandidate(
-    originalId,
-    workout.priority?.[originalId] ?? index + 1,
-    index,
-    enjoyment[originalId] ?? 3,
-    equipment,
-    mode,
-    week,
-    sessions,
-    budget,
-    context.programId,
-    workout.prescriptions?.[originalId]?.sets ?? null,
-    false,
-  )).filter(Boolean).sort(candidateSelectionOrder);
+  const hasExplicitPrescriptions = Boolean(workout.prescriptions && Object.keys(workout.prescriptions).length > 0);
+
+  // Build candidates in priority order so equipment-limited workouts pick
+  // distinct fallback movements instead of collapsing multiple slots onto one.
+  const prioritizedSlots = ids
+    .map((originalId, index) => ({
+      originalId,
+      priority: workout.priority?.[originalId] ?? index + 1,
+      originalIndex: index,
+    }))
+    .sort((a, b) => a.priority - b.priority || a.originalIndex - b.originalIndex);
+
   const usedExerciseIds = new Set();
-  const candidates = resolvedCandidates.filter((candidate) => {
-    if (usedExerciseIds.has(candidate.id)) return false;
-    usedExerciseIds.add(candidate.id);
-    return true;
-  });
-  const omitted = ids.filter((id) => !candidates.some((candidate) => candidate.originalId === id));
-
-  const isPractice = (candidate) => candidate.exercise.type === 'skill' || candidate.exercise.type === 'prehab';
-  const practice = candidates.filter(isPractice);
-  const strength = candidates.filter((candidate) => !isPractice(candidate));
-  const selected = [];
-  const trimmedForTime = [];
-  let setsReducedForTime = mode !== 'full';
-  let usedSeconds = 0;
-
-  // Put important skill / joint preparation first, then fill remaining time
-  // with the highest movement priorities. On tight budgets, trim sets by 1
-  // (min 2 sets) if needed to fit an exercise cleanly within your real pace.
-  const ordered = [...practice.sort(candidateSelectionOrder), ...strength.sort(candidateSelectionOrder)];
-  const maxExercises = mode === 'extremely_short' ? 2 : mode === 'quick' ? 4 : Infinity;
-  for (const candidate of ordered) {
-    if (selected.length >= maxExercises) {
-      trimmedForTime.push({ id: candidate.id, name: candidate.exercise.name });
-      continue;
-    }
-    let candidateSets = candidate.sets;
-    let candidateSeconds = candidate.seconds;
-
-    if (isPractice(candidate) && selected.length === 0 && candidateSeconds > targetSeconds) {
-      candidateSeconds = Math.min(candidateSeconds, budgetSeconds * 0.6);
-    }
-
-    if (selected.length && usedSeconds + candidateSeconds > targetSeconds && !isPractice(candidate) && candidateSets > 2) {
-      const trimmedSets = Math.max(2, candidateSets - 1);
-      const trimmedSec = estimateExerciseSeconds(candidate.exercise, trimmedSets, budget, sessions);
-      if (usedSeconds + trimmedSec <= targetSeconds) {
-        candidateSets = trimmedSets;
-        candidateSeconds = trimmedSec;
-        setsReducedForTime = true;
-      }
-    }
-
-    if (selected.length && usedSeconds + candidateSeconds > targetSeconds) {
-      trimmedForTime.push({ id: candidate.id, name: candidate.exercise.name });
-      continue;
-    }
-    if (!selected.length && candidateSeconds > targetSeconds) {
-      if (!isPractice(candidate) && candidateSets > 2) {
-        const trimmedSets = Math.max(2, candidateSets - 1);
-        const trimmedSec = estimateExerciseSeconds(candidate.exercise, trimmedSets, budget, sessions);
-        candidateSets = trimmedSets;
-        candidateSeconds = Math.min(trimmedSec, budgetSeconds);
-        setsReducedForTime = true;
-      } else {
-        candidateSeconds = Math.min(candidateSeconds, budgetSeconds);
-      }
-    }
-    selected.push({ ...candidate, sets: candidateSets, seconds: candidateSeconds });
-    usedSeconds += candidateSeconds;
-  }
-
-  // Longer non-deload sessions can include complementary accessories that are
-  // not part of the base template. Never add extras during a deload week.
-  const addedAccessories = [];
-  if (!deload && mode === 'full' && budget >= 45) {
-    const optionalIds = OPTIONAL_WORKOUT_EXERCISES[workout.id] || [];
-    const optional = optionalIds.map((id, index) => makeExerciseCandidate(
-      id,
-      100 + index,
-      ids.length + index,
-      enjoyment[id] ?? 3,
+  const candidates = [];
+  for (const slot of prioritizedSlots) {
+    const candidate = makeExerciseCandidate(
+      slot.originalId,
+      slot.priority,
+      slot.originalIndex,
+      enjoyment[slot.originalId] ?? 3,
       equipment,
       'full',
       week,
       sessions,
       budget,
       context.programId,
-      null,
-      true,
-    )).filter((candidate) => candidate && !selected.some((item) => item.id === candidate.id));
-    for (const candidate of optional) {
-      if (selected.length >= ids.length + 3) break;
-      if (usedSeconds + candidate.seconds > targetSeconds) continue;
-      selected.push(candidate);
-      addedAccessories.push({ id: candidate.id, name: candidate.exercise.name });
-      usedSeconds += candidate.seconds;
+      workout.prescriptions?.[slot.originalId]?.sets ?? null,
+      false,
+      usedExerciseIds,
+    );
+    if (!candidate) continue;
+    usedExerciseIds.add(candidate.id);
+    candidates.push(candidate);
+  }
+  const omitted = ids.filter((id) => !candidates.some((candidate) => candidate.originalId === id));
+
+  const isPractice = (candidate) => candidate.exercise.type === 'skill' || candidate.exercise.type === 'prehab';
+  const hasMultipleExercises = candidates.length > 1;
+  const compressedRestFor = (exercise) => {
+    if (!exercise || isPracticeType(exercise.type)) return null;
+    const baseRest = exercise.restSec ?? DEFAULT_REST_SEC;
+    const effectiveRest = restSeconds(exercise, budget);
+    return effectiveRest < baseRest ? effectiveRest : null;
+  };
+  const estimateForSets = (candidate, sets) => estimateExerciseSeconds(candidate.exercise, sets, budget, sessions);
+  const minSetsFor = (candidate) => Math.min(candidate.fullSets, 2);
+
+  const selected = [];
+  const skipped = [];
+  let usedSeconds = 0;
+
+  // Helper: try freeing `neededSeconds` by trimming 1 set at a time from
+  // already-selected strength exercises (lowest priority / highest sets first),
+  // never dropping any exercise below its minimum viable set count (2 sets).
+  const tryTrimSelectedToFree = (neededSeconds) => {
+    if (neededSeconds <= 0) return true;
+    const plan = selected.map((item) => ({ item, sets: item.sets, seconds: item.seconds }));
+    let freed = 0;
+    let progress = true;
+    while (freed < neededSeconds && progress) {
+      progress = false;
+      const trimmable = plan
+        .filter((p) => !isPractice(p.item) && p.sets > minSetsFor(p.item))
+        .sort((a, b) => (b.sets - minSetsFor(b.item)) - (a.sets - minSetsFor(a.item)) || b.item.priority - a.item.priority);
+      if (!trimmable.length) break;
+      const pick = trimmable[0];
+      const nextSets = pick.sets - 1;
+      const nextSec = estimateForSets(pick.item, nextSets);
+      freed += pick.seconds - nextSec;
+      pick.sets = nextSets;
+      pick.seconds = nextSec;
+      progress = true;
     }
+    if (freed < neededSeconds) return false;
+    plan.forEach((p) => {
+      p.item.sets = p.sets;
+      p.item.seconds = p.seconds;
+    });
+    usedSeconds = selected.reduce((sum, item) => sum + item.seconds, 0);
+    return true;
+  };
+
+  // Phase 1: Select exercises in strict priority order so core movements are
+  // never leapfrogged by lower-priority exercises just because of shorter rest.
+  let priorityBlocked = false;
+  for (const candidate of candidates) {
+    if (priorityBlocked) {
+      skipped.push(candidate);
+      continue;
+    }
+
+    if (isPractice(candidate)) {
+      const practiceMin = computePracticeMinutes(candidate.exercise, budget, hasMultipleExercises);
+      const practiceSec = practiceMin * 60;
+      if (!selected.length) {
+        const clampedMin = Math.max(3, Math.min(practiceMin, Math.floor(budget)));
+        selected.push({
+          ...candidate,
+          sets: candidate.fullSets,
+          seconds: clampedMin * 60,
+          durationMin: clampedMin,
+        });
+        usedSeconds += clampedMin * 60;
+        continue;
+      }
+      if (usedSeconds + practiceSec <= targetSeconds) {
+        selected.push({
+          ...candidate,
+          sets: candidate.fullSets,
+          seconds: practiceSec,
+          durationMin: practiceMin,
+        });
+        usedSeconds += practiceSec;
+        continue;
+      }
+      // If a practice block (e.g. wrist_prehab) is just 1–2 min over the
+      // remaining time, scale it down to its floor rather than dropping it.
+      const remainingMin = Math.floor((targetSeconds - usedSeconds) / 60);
+      const minPracticeFloor = Math.min(practiceMin, candidate.exercise.type === 'skill' ? 5 : 4);
+      if (remainingMin >= minPracticeFloor) {
+        selected.push({
+          ...candidate,
+          sets: candidate.fullSets,
+          seconds: remainingMin * 60,
+          durationMin: remainingMin,
+        });
+        usedSeconds += remainingMin * 60;
+        continue;
+      }
+      const deficit = usedSeconds + practiceSec - targetSeconds;
+      if (candidate.priority <= 2 && effectiveTotalBudget >= 20 && tryTrimSelectedToFree(deficit)) {
+        selected.push({
+          ...candidate,
+          sets: candidate.fullSets,
+          seconds: practiceSec,
+          durationMin: practiceMin,
+        });
+        usedSeconds += practiceSec;
+        continue;
+      }
+      skipped.push(candidate);
+      continue;
+    }
+
+    // Strength exercise: try fullSets down to minSets.
+    const minSets = minSetsFor(candidate);
+    let chosenSets = null;
+    let chosenSec = null;
+    for (let s = candidate.fullSets; s >= minSets; s -= 1) {
+      const sec = estimateForSets(candidate, s);
+      if (usedSeconds + sec <= targetSeconds) {
+        chosenSets = s;
+        chosenSec = sec;
+        break;
+      }
+    }
+
+    if (chosenSets != null) {
+      selected.push({
+        ...candidate,
+        sets: chosenSets,
+        seconds: chosenSec,
+        restSec: compressedRestFor(candidate.exercise),
+      });
+      usedSeconds += chosenSec;
+      continue;
+    }
+
+    if (!selected.length) {
+      const fallbackSec = Math.min(estimateForSets(candidate, minSets), budgetSeconds);
+      selected.push({
+        ...candidate,
+        sets: minSets,
+        seconds: fallbackSec,
+        restSec: compressedRestFor(candidate.exercise),
+      });
+      usedSeconds += fallbackSec;
+      continue;
+    }
+
+    // Try trimming 1+ sets from already-selected exercises (keeping >= minSets)
+    // so this higher-priority movement can be included cleanly. On ultra-short
+    // sessions (< 20 min total), keep the top 2 movements focused instead of
+    // cramming 3+ exercises with minimal sets.
+    const minSec = estimateForSets(candidate, minSets);
+    const deficit = usedSeconds + minSec - targetSeconds;
+    if ((effectiveTotalBudget >= 20 || selected.length < 2) && tryTrimSelectedToFree(deficit)) {
+      selected.push({
+        ...candidate,
+        sets: minSets,
+        seconds: minSec,
+        restSec: compressedRestFor(candidate.exercise),
+      });
+      usedSeconds += minSec;
+      continue;
+    }
+
+    // This priority movement didn't fit even after balanced trimming.
+    // Stop jumping past high-priority movements (we'll revisit only if room
+    // remains after restoring sets on already-selected priorities).
+    skipped.push(candidate);
+    priorityBlocked = true;
   }
 
-  // When there is still room on non-deload sessions, build volume by adding
-  // sets to priority strength movements (capped to prevent runaway volume).
-  let bonusSetsAdded = 0;
-  if (!deload && mode === 'full' && budget >= 40) {
-    const maxBonusSets = budget >= 70 ? 3 : 2;
+  // Phase 2a: Restore any trimmed sets back toward fullSets in priority order
+  // so selected core movements receive full volume before adding anything else.
+  const restoreSelectedSets = () => {
     let changed = true;
     while (changed) {
       changed = false;
-      for (const candidate of selected.filter((item) => !isPractice(item) && item.sets < Math.min(6, item.baseSets + maxBonusSets))) {
+      for (const candidate of selected) {
+        if (isPractice(candidate) || candidate.sets >= candidate.fullSets) continue;
         const nextSets = candidate.sets + 1;
-        const nextSeconds = estimateExerciseSeconds(candidate.exercise, nextSets, budget, sessions);
-        const delta = nextSeconds - candidate.seconds;
+        const nextSec = estimateForSets(candidate, nextSets);
+        const delta = nextSec - candidate.seconds;
         if (usedSeconds + delta <= targetSeconds) {
           candidate.sets = nextSets;
-          candidate.seconds = nextSeconds;
+          candidate.seconds = nextSec;
           usedSeconds += delta;
-          bonusSetsAdded += 1;
           changed = true;
+        }
+      }
+    }
+  };
+  restoreSelectedSets();
+
+  // Phase 2b: If all selected core exercises are already at fullSets and we
+  // still have >= 3 minutes left, check if a skipped planned exercise fits.
+  const trimmedForTime = [];
+  for (const candidate of skipped) {
+    if (targetSeconds - usedSeconds < 180) {
+      trimmedForTime.push({ id: candidate.id, name: candidate.exercise.name });
+      continue;
+    }
+    if (isPractice(candidate)) {
+      const practiceMin = computePracticeMinutes(candidate.exercise, budget, hasMultipleExercises);
+      const practiceSec = practiceMin * 60;
+      if (usedSeconds + practiceSec <= targetSeconds) {
+        selected.push({ ...candidate, sets: candidate.fullSets, seconds: practiceSec, durationMin: practiceMin });
+        usedSeconds += practiceSec;
+        continue;
+      }
+    } else {
+      const minSets = minSetsFor(candidate);
+      let chosenSets = null;
+      let chosenSec = null;
+      for (let s = candidate.fullSets; s >= minSets; s -= 1) {
+        const sec = estimateForSets(candidate, s);
+        if (usedSeconds + sec <= targetSeconds) {
+          chosenSets = s;
+          chosenSec = sec;
+          break;
+        }
+      }
+      if (chosenSets != null) {
+        selected.push({
+          ...candidate,
+          sets: chosenSets,
+          seconds: chosenSec,
+          restSec: compressedRestFor(candidate.exercise),
+        });
+        usedSeconds += chosenSec;
+        restoreSelectedSets();
+        continue;
+      }
+    }
+    trimmedForTime.push({ id: candidate.id, name: candidate.exercise.name });
+  }
+
+  // Phase 2c: Longer non-deload sessions (>= 38 min total) can include
+  // complementary accessories and bonus working sets to accurately fill the
+  // athlete's chosen time budget. Never add extras during a deload week.
+  const addedAccessories = [];
+  let bonusSetsAdded = 0;
+  if (!deload && effectiveTotalBudget >= 38) {
+    if (trimmedForTime.length === 0) {
+      const optionalIds = OPTIONAL_WORKOUT_EXERCISES[workout.id] || [];
+      const optionalUsed = new Set(selected.map((item) => item.id));
+      const optional = [];
+      for (let index = 0; index < optionalIds.length; index += 1) {
+        const id = optionalIds[index];
+        const candidate = makeExerciseCandidate(
+          id,
+          100 + index,
+          ids.length + index,
+          enjoyment[id] ?? 3,
+          equipment,
+          'full',
+          week,
+          sessions,
+          budget,
+          context.programId,
+          null,
+          true,
+          optionalUsed,
+        );
+        if (!candidate) continue;
+        optionalUsed.add(candidate.id);
+        optional.push(candidate);
+      }
+
+      for (const candidate of optional) {
+        if (selected.length >= ids.length + 3) break;
+        const minSets = minSetsFor(candidate);
+        let chosenSets = null;
+        let chosenSec = null;
+        for (let s = candidate.fullSets; s >= minSets; s -= 1) {
+          const sec = estimateForSets(candidate, s);
+          if (usedSeconds + sec <= targetSeconds) {
+            chosenSets = s;
+            chosenSec = sec;
+            break;
+          }
+        }
+        if (chosenSets == null) continue;
+        selected.push({ ...candidate, sets: chosenSets, seconds: chosenSec });
+        addedAccessories.push({ id: candidate.id, name: candidate.exercise.name });
+        usedSeconds += chosenSec;
+      }
+    }
+
+    // Build volume by adding sets to priority strength movements (capped to
+    // prevent runaway volume, and respecting explicit custom prescriptions).
+    // Only add bonus sets once all core planned exercises are included.
+    if (!hasExplicitPrescriptions && trimmedForTime.length === 0) {
+      const maxBonusSets = effectiveTotalBudget >= 70 ? 3 : 2;
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const candidate of selected.filter((item) => !isPractice(item) && item.sets < Math.min(6, item.fullSets + maxBonusSets))) {
+          const nextSets = candidate.sets + 1;
+          const nextSeconds = estimateForSets(candidate, nextSets);
+          const delta = nextSeconds - candidate.seconds;
+          if (usedSeconds + delta <= targetSeconds) {
+            candidate.sets = nextSets;
+            candidate.seconds = nextSeconds;
+            usedSeconds += delta;
+            bonusSetsAdded += 1;
+            changed = true;
+          }
         }
       }
     }
   }
 
+  // Phase 2d: Give any leftover minutes back to a scaled practice block (up to
+  // its prescribed upper bound) so the session lands right on the chosen budget.
+  for (const candidate of selected) {
+    if (!isPractice(candidate)) continue;
+    const { hi, mid } = parseMinRange(candidate.exercise.durationMin);
+    const maxPracticeMin = Math.round(effectiveTotalBudget >= 60 ? (hi || mid || 15) : (mid || hi || 12));
+    const currentMin = Number(candidate.durationMin) || Math.round(candidate.seconds / 60);
+    const spareMin = Math.floor((targetSeconds - usedSeconds) / 60);
+    if (spareMin > 0 && currentMin < maxPracticeMin) {
+      const nextMin = Math.min(maxPracticeMin, currentMin + spareMin);
+      const deltaSec = (nextMin - currentMin) * 60;
+      candidate.durationMin = nextMin;
+      candidate.seconds += deltaSec;
+      usedSeconds += deltaSec;
+    }
+  }
+
+  const setsReducedForTime = selected.some((item) => !isPractice(item) && !item.isOptional && item.sets < item.fullSets);
   selected.sort(candidateDisplayOrder);
 
   const substitutions = selected
@@ -886,7 +1179,7 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   return {
     exercisePlan,
     exerciseIds,
-    estimatedMinutes: Math.max(1, Math.round(usedSeconds / 60)),
+    estimatedMinutes: Math.max(1, Math.min(budget, Math.round(usedSeconds / 60))),
     omitted,
     mode,
     timeBudgetMin: budget,

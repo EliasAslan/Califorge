@@ -532,7 +532,7 @@ export default function Home() {
                 >
                   <Lineup plan={timePlan.exercisePlan} />
                 </CollapsibleStop>
-                {cooldownItems.length > 0 && (
+                {cooldownItems.length > 0 && cooldownMin > 0 && (
                   <ChecklistStop
                     time={formatTime(planned.cooldown)}
                     state={cooldownDone ? 'done' : 'next'}
@@ -1003,7 +1003,9 @@ function Lineup({ plan }) {
                 )}
               </span>
               <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">
-                {isPractice ? formatTarget(exercise) : `${item.sets} × ${formatTarget(exercise)}`}
+                {isPractice
+                  ? (item.durationMin ? `${item.durationMin} min` : formatTarget(exercise))
+                  : `${item.sets} × ${formatTarget(exercise)}`}
               </span>
               <ChevronRight size={15} className="shrink-0 text-muted-foreground/70" aria-hidden="true" />
             </Link>
