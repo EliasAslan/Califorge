@@ -474,6 +474,15 @@ export const OPTIONAL_WORKOUT_EXERCISES = {
   lower_b: ['floor_split_squat', 'single_leg_bridge', 'seated_calf_raise'],
 };
 
+export const OPTIONAL_CATEGORY_EXERCISES = {
+  push: ['diamond_pushup', 'close_grip_pushup', 'pppu', 'wall_slide', 'hollow_hold'],
+  pull: ['backpack_row', 'ring_reardelt_fly', 'self_resisted_curl', 'prone_ytw', 'hollow_hold'],
+  upper: ['diamond_pushup', 'backpack_row', 'self_resisted_curl', 'wall_slide', 'hollow_hold'],
+  legs: ['floor_split_squat', 'single_leg_bridge', 'seated_calf_raise', 'reverse_crunch', 'hollow_hold'],
+  core: ['hollow_hold', 'reverse_crunch', 'dead_bug', 'scap_pushup', 'single_leg_bridge'],
+  full: ['diamond_pushup', 'backpack_row', 'floor_split_squat', 'hollow_hold', 'wall_slide'],
+};
+
 const EQUIPMENT_REQUIREMENTS = {
   hs_wall_back: { all: ['Wall'] },
   hs_wall_chest: { all: ['Wall'] },

@@ -5,7 +5,12 @@ import {
   getAdjacentProgressionExercise, normalizeExerciseId,
 } from './programData';
 import { loadCurrentWeek, saveCurrentWeek, loadCycleStartAt, loadSettings } from './storage';
-import { getExerciseAlternativeIds, isExerciseEquipmentAvailable, OPTIONAL_WORKOUT_EXERCISES } from './exerciseAdaptations';
+import {
+  getExerciseAlternativeIds,
+  isExerciseEquipmentAvailable,
+  OPTIONAL_WORKOUT_EXERCISES,
+  OPTIONAL_CATEGORY_EXERCISES,
+} from './exerciseAdaptations';
 import { HIGH_CNS_EXERCISE_IDS } from './coachCues';
 
 // JS getDay: 0=Sun..6=Sat. Schedule is Monday-first (index 0=Mon).
@@ -776,7 +781,21 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   const enjoyment = context.enjoyment || {};
   const sessions = context.sessions || [];
   const ids = workout.exercises;
-  const hasExplicitPrescriptions = Boolean(workout.prescriptions && Object.keys(workout.prescriptions).length > 0);
+
+  // Resolve complementary accessories for both built-in workouts and custom /
+  // onboarding-generated programs whose workout IDs aren't in the static map.
+  const getOptionalIdsForWorkout = () => {
+    if (OPTIONAL_WORKOUT_EXERCISES[workout.id]?.length) {
+      return OPTIONAL_WORKOUT_EXERCISES[workout.id];
+    }
+    const cats = new Set(
+      ids.map((id) => getExercise(id)?.category).filter(Boolean),
+    );
+    if (cats.has('push') && cats.has('pull') && cats.has('legs')) return OPTIONAL_CATEGORY_EXERCISES.full;
+    if (cats.has('push') && cats.has('pull')) return OPTIONAL_CATEGORY_EXERCISES.upper;
+    const primaryCat = workout.category || [...cats][0] || 'full';
+    return OPTIONAL_CATEGORY_EXERCISES[primaryCat] || OPTIONAL_CATEGORY_EXERCISES.full;
+  };
 
   // Build candidates in priority order so equipment-limited workouts pick
   // distinct fallback movements instead of collapsing multiple slots onto one.
@@ -1052,7 +1071,7 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
   let bonusSetsAdded = 0;
   if (!deload && effectiveTotalBudget >= 38) {
     if (trimmedForTime.length === 0) {
-      const optionalIds = OPTIONAL_WORKOUT_EXERCISES[workout.id] || [];
+      const optionalIds = getOptionalIdsForWorkout();
       const optionalUsed = new Set(selected.map((item) => item.id));
       const optional = [];
       for (let index = 0; index < optionalIds.length; index += 1) {
@@ -1098,9 +1117,9 @@ export const planWorkoutForTimeBudget = (workout, week, minutes, context = {}) =
     }
 
     // Build volume by adding sets to priority strength movements (capped to
-    // prevent runaway volume, and respecting explicit custom prescriptions).
-    // Only add bonus sets once all core planned exercises are included.
-    if (!hasExplicitPrescriptions && trimmedForTime.length === 0) {
+    // prevent runaway volume). Only add bonus sets once all core planned
+    // exercises are included.
+    if (trimmedForTime.length === 0) {
       const maxBonusSets = effectiveTotalBudget >= 70 ? 3 : 2;
       let changed = true;
       while (changed) {

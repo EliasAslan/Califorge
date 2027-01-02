@@ -148,6 +148,27 @@ try {
   assert.equal(floorPullB.exerciseIds.length, new Set(floorPullB.exerciseIds).size);
   assert.ok(floorPullB.exerciseIds.length >= 3, 'Floor-only Pull B should pick distinct fallback movements');
 
+  // Onboarding-generated / custom workouts with explicit prescriptions and custom IDs
+  // must still scale smoothly up to 45, 60, 75, and 90 min when the athlete requests more time.
+  const onboardingPush = {
+    id: 'adapted_push_1',
+    name: 'Push Strength',
+    category: 'push',
+    exercises: ['hspu_pike', 'ring_dips', 'pppu', 'deficit_pushup'],
+    prescriptions: {
+      hspu_pike: { sets: 3, restSec: 120 },
+      ring_dips: { sets: 3, restSec: 120 },
+      pppu: { sets: 3, restSec: 120 },
+      deficit_pushup: { sets: 3, restSec: 90 },
+    },
+  };
+  for (const b of [15, 20, 30, 45, 60, 75, 90]) {
+    const p = routines.planSessionForTimeBudget(onboardingPush, 1, b, { equipment: defaultGear });
+    const tot = p.warmupMinutes + p.estimatedMinutes + p.cooldownMinutes;
+    assert.ok(tot <= b, `Onboarding push @ ${b}m spilled: ${tot}m`);
+    assert.ok(b - tot <= 3, `Onboarding push @ ${b}m under-filled: ${tot}m (expected near ${b}m)`);
+  }
+
   // The same planner drives the estimate and the session plan. Longer
   // budgets add useful volume without spilling over the selected duration.
   const forty = logic.planWorkoutForTimeBudget(pushA, 1, 40, { equipment: storage.loadSettings().equipment });

@@ -4,6 +4,12 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.5
+
+_02.01.2027_
+
+- **Skalierung für eigene & personalisierte Programme behoben:** Personalisierte Programme aus dem Onboarding sowie eigene Routinen skalieren bei 45, 60, 75 und 90 Minuten jetzt sauber mit passenden Kategorie-Ergänzungen und Zusatzsätzen hoch, statt bei ~40 Minuten hängen zu bleiben.
+
 ## 2.8.4
 
 _02.01.2027_

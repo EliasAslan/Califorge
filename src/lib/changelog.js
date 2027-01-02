@@ -1,9 +1,18 @@
 // Structured release history shown in Settings -> Version history.
 // Newest release first. Keep CURRENT_VERSION in sync with package.json.
 
-export const CURRENT_VERSION = '2.8.4';
+export const CURRENT_VERSION = '2.8.5';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.5',
+    date: '02 Jan 2027',
+    type: 'fix',
+    title: 'Full time scaling for personalized & custom programs',
+    changes: [
+      { label: 'Personalized & custom workouts scale to 60–90 min', detail: 'Fixed a ceiling where onboarding-generated and custom programs stayed stuck around ~40 minutes on 60 and 75 min budgets; they now scale smoothly with category-matched accessories and extra working sets.' },
+    ],
+  },
   {
     version: '2.8.4',
     date: '02 Jan 2027',
