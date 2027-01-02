@@ -4,6 +4,13 @@ Jede Version hat einen Abschnitt `## X.Y.Z` mit dem Datum darunter (`_TT.MM.JJJJ
 oben. Was auf `main` landet, ist nach ein paar Minuten live (Vercel). Die Versionsnummer steht auch in
 `package.json`. Große Umbauten erhöhen die erste Zahl, neue Funktionen die zweite, Korrekturen die dritte.
 
+## 2.8.6
+
+_02.01.2027_
+
+- **Bessere Trainingstage-Auswahl im Onboarding:** Volle Breite statt gedrängter Leiste, 1-Tipp-Presets (`3× M·W·F`, `4× Upper/Lower`, `5× Push/Pull/Legs`), klare Häkchen-Zustände und Live-Vorschau des Splits. Auch 1-, 6- und 7-Tage-Pläne werden jetzt exakt übernommen statt still auf 3 Tage zurückzufallen.
+- **Coach- & Algorithmus-Korrekturen:** Live-Zielanpassungen im Training verschieben sich nach erledigten Sätzen nicht mehr um einen Index; „Pain“- und „Failed“-Tags lösen zuverlässig Schutz-Hinweise aus; Pausen-Empfehlungen aus Plateaus/Testwochen werden übernommen; widersprüchliche Texte bei „zu schwer“/Gelenk-Warnung sind behoben; und die Live-Endzeit („Done by“) stimmt jetzt mit kurzen Budgets und angepassten Pausen überein.
+
 ## 2.8.5
 
 _02.01.2027_

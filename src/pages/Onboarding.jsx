@@ -58,6 +58,12 @@ const WEEKDAY_OPTIONS = [
   { value: 'sun', label: 'Sun', short: 'S', full: 'Sunday' },
 ];
 
+const WEEKDAY_PRESETS = [
+  { id: '3d', label: '3× M·W·F', days: ['mon', 'wed', 'fri'] },
+  { id: '4d', label: '4× Upper/Lower', days: ['mon', 'tue', 'thu', 'sat'] },
+  { id: '5d', label: '5× Push/Pull/Legs', days: ['mon', 'tue', 'thu', 'fri', 'sat'] },
+];
+
 function resolveTrainingDays(answers) {
   const raw = Array.isArray(answers?.availableDays) ? answers.availableDays : [];
   const ordered = WEEKDAY_ORDER.filter((d) => raw.includes(d));
@@ -68,7 +74,7 @@ function resolveTrainingDays(answers) {
 
 function resolveDaysConfig(answers) {
   const count = resolveTrainingDays(answers).length;
-  const clamped = Math.max(2, Math.min(5, count));
+  const clamped = Math.max(1, Math.min(7, count));
   return DAYS_CONFIG[clamped] || DAYS_CONFIG[3];
 }
 
@@ -90,6 +96,13 @@ function mapScheduleToDays(schedule, chosenDays) {
 }
 
 const DAYS_CONFIG = {
+  1: {
+    label: '1 day / wk',
+    splitName: 'Full Body',
+    days: ['sat'],
+    daysLabel: 'Sat',
+    splitWhy: 'one focused full-body session covers every major movement pattern with maximum recovery',
+  },
   2: {
     label: '2 days / wk',
     splitName: 'Full Body A / B',
@@ -117,6 +130,20 @@ const DAYS_CONFIG = {
     days: ['mon', 'tue', 'thu', 'fri', 'sat'],
     daysLabel: 'Mon, Tue, Thu, Fri, Sat',
     splitWhy: 'a Push / Pull / Legs split keeps each session focused while giving muscles time to bounce back',
+  },
+  6: {
+    label: '6 days / wk',
+    splitName: 'Push / Pull / Legs ×2',
+    days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+    daysLabel: 'Mon–Sat',
+    splitWhy: 'a 6-day Push / Pull / Legs rotation hits every muscle group twice a week with a full Sunday off',
+  },
+  7: {
+    label: '7 days / wk',
+    splitName: 'PPL + Skill & Mobility',
+    days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+    daysLabel: 'Every day',
+    splitWhy: 'six Push / Pull / Legs sessions plus a dedicated mid-week skill & mobility day keeps recovery intact',
   },
 };
 
@@ -1093,16 +1120,45 @@ export default function Onboarding() {
               </div>
             )}
 
-            {/* Inline draft reply options (supports single, multi-select, and Mon–Sun weekday strip) */}
+            {/* Inline draft reply options (supports single, multi-select, and Mon–Sun weekday schedule card) */}
             {showComposer && choicesVisible && activeQuestion && (
               activeQuestion.layout === 'weekdays' ? (
                 <div
                   role="group"
                   aria-label={activeQuestion.prompt}
-                  className="cf-chat-enter pl-10 pt-4"
+                  className="cf-chat-enter pt-4"
                 >
-                  <div className="surface rounded-[22px] p-4">
-                    <div className="grid grid-cols-7 gap-1.5">
+                  <div className="surface rounded-3xl p-4 sm:p-5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {WEEKDAY_PRESETS.map((preset) => {
+                        const selectedKeys = pendingOptions.map((item) => item.value);
+                        const matches = selectedKeys.length === preset.days.length
+                          && preset.days.every((d) => selectedKeys.includes(d));
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={matches}
+                            onClick={() => {
+                              triggerFeedback('selection');
+                              const next = preset.days
+                                .map((dayKey) => activeQuestion.options.find((opt) => opt.value === dayKey))
+                                .filter(Boolean);
+                              setPendingOptions(next);
+                            }}
+                            className="cf-press rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors"
+                            style={{
+                              background: matches ? 'var(--chat-user-bg)' : 'var(--chat-draft-bg)',
+                              color: matches ? 'var(--chat-user-fg)' : 'var(--chat-draft-fg)',
+                            }}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-3.5 grid grid-cols-7 gap-1.5 sm:gap-2">
                       {activeQuestion.options.map((option) => {
                         const selected = pendingOptions.some((item) => item.value === option.value);
                         return (
@@ -1113,30 +1169,47 @@ export default function Onboarding() {
                             aria-checked={selected}
                             aria-label={option.full}
                             onClick={() => handleToggleOption(option)}
-                            className="cf-press flex h-14 flex-col items-center justify-center rounded-2xl text-[13px] font-semibold transition-colors"
+                            className="cf-press flex h-[58px] flex-col items-center justify-center gap-1.5 rounded-2xl text-[13px] font-semibold transition-colors"
                             style={{
                               background: selected ? 'var(--chat-user-bg)' : 'var(--chat-draft-bg)',
                               color: selected ? 'var(--chat-user-fg)' : 'var(--chat-draft-fg)',
                             }}
                           >
-                            <span>{option.label}</span>
+                            <span className="leading-none">{option.label}</span>
                             <span
                               aria-hidden="true"
-                              className="mt-1.5 h-1 w-1 rounded-full"
+                              className="flex h-4 w-4 items-center justify-center rounded-full"
                               style={{
-                                background: selected ? 'currentColor' : 'transparent',
-                                opacity: selected ? 0.75 : 0,
+                                background: selected ? 'rgba(0,0,0,0.14)' : 'transparent',
                               }}
-                            />
+                            >
+                              {selected ? (
+                                <Check size={10} strokeWidth={3} />
+                              ) : (
+                                <span className="h-1 w-2.5 rounded-full bg-current opacity-20" />
+                              )}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
-                    <p className="mt-3 text-center text-[12px] text-muted-foreground tabular-nums">
-                      {pendingOptions.length > 0
-                        ? `${pendingOptions.length} training ${pendingOptions.length === 1 ? 'day' : 'days'} · ${7 - pendingOptions.length} ${7 - pendingOptions.length === 1 ? 'day' : 'days'} off`
-                        : 'Tap the days you have time to train'}
-                    </p>
+
+                    <div className="mt-3.5 flex items-center justify-between gap-2 text-[12px] text-muted-foreground tabular-nums">
+                      {pendingOptions.length > 0 ? (
+                        <>
+                          <span className="font-medium text-foreground/90">
+                            {DAYS_CONFIG[pendingOptions.length]?.splitName || 'Custom split'}
+                          </span>
+                          <span>
+                            {pendingOptions.length} {pendingOptions.length === 1 ? 'day' : 'days'} · {7 - pendingOptions.length} rest
+                          </span>
+                        </>
+                      ) : (
+                        <span className="w-full text-center">
+                          Pick a preset above or tap any days you want to train
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               ) : (

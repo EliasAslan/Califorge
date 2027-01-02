@@ -105,6 +105,18 @@ try {
   // Skill practice gets no rep coaching.
   assert.equal(coach.getCoachAdvice({ entry: { exerciseId: 'hs_freestanding', sets: [open()] }, sessions: [] }), null);
 
+  // 'pain' and 'failed' tags trigger live coach protection just like tendon/RPE10.
+  const painSet = ask(fast, [done(8, { tags: ['pain'] }), open(), open()], 1);
+  assert.equal(painSet.grade, 'caution');
+  assert.match(painSet.text, /Joint discomfort/);
+  const failedSet = ask(fast, [done(8, { tags: ['failed'] }), open(), open()], 1);
+  assert.equal(failedSet.grade, 'caution');
+  assert.match(failedSet.text, /max effort/);
+
+  // Live raised targets stay aligned to full set indices (no off-by-one shift).
+  assert.equal(ahead.targets.length, 3);
+  assert.equal(ahead.targets[1], ahead.adjust.targets.list.find((item) => item.index === 1)?.value);
+
   console.log('Coach checks passed.');
 } finally {
   await fs.rm(tempRoot, { recursive: true, force: true });

@@ -52,7 +52,7 @@ export const formatLoad = (kg, unit, { plus = true, space = true } = {}) => {
 };
 
 export const getTodayScheduleIndex = (date = new Date()) => DOW_TO_SCHEDULE[date.getDay()];
-export const getTodaySchedule = (date = new Date()) => getSchedule()[getTodayScheduleIndex(date)];
+export const getTodaySchedule = (date = new Date(), programId = undefined) => getSchedule(programId)[getTodayScheduleIndex(date)];
 
 
 // Plan-led recommendation: the selected program's weekday schedule remains
@@ -596,20 +596,28 @@ export const estimateExerciseSeconds = (exercise, sets, timeBudgetMin = Infinity
 };
 
 // Seconds still to go in a running session: open sets of each exercise, at
-// your own blended pace where it is known.
-export const estimateRemainingSessionSeconds = (session, sessions = []) =>
-  (session?.exercises || []).reduce((total, entry) => {
+// your own blended pace where it is known (respecting the session's budget
+// and any customized/compressed rest timers).
+export const estimateRemainingSessionSeconds = (session, sessions = []) => {
+  const budgetMin = Number.isFinite(Number(session?.timeBudgetMin)) && Number(session.timeBudgetMin) > 0
+    ? Number(session.timeBudgetMin)
+    : Infinity;
+  return (session?.exercises || []).reduce((total, entry) => {
     const exercise = getExercise(entry.exerciseId);
     if (!exercise) return total;
     const open = (entry.sets || []).filter((set) => !set.completed).length;
     if (!open) return total;
     if (isPracticeType(exercise.type)) return total + (parseMin(entry.durationMin) || parseMin(exercise.durationMin)) * 60;
+    const effectiveExercise = Number.isFinite(Number(entry.restSec)) && Number(entry.restSec) > 0
+      ? { ...exercise, restSec: Number(entry.restSec) }
+      : exercise;
     const started = (entry.sets || []).some((set) => set.completed);
-    if (!started) return total + estimateExerciseSeconds(exercise, open, Infinity, sessions);
+    if (!started) return total + estimateExerciseSeconds(effectiveExercise, open, budgetMin, sessions);
     // Marginal cost of the open sets: no transition, every one after a rest.
-    return total + estimateExerciseSeconds(exercise, open + 1, Infinity, sessions)
-      - estimateExerciseSeconds(exercise, 1, Infinity, sessions);
+    return total + estimateExerciseSeconds(effectiveExercise, open + 1, budgetMin, sessions)
+      - estimateExerciseSeconds(effectiveExercise, 1, budgetMin, sessions);
   }, 0);
+};
 
 const resolveForEquipment = (originalId, equipment, usedIds = null) => {
   const canonicalId = normalizeExerciseId(originalId);
@@ -1761,7 +1769,8 @@ export const getRepRecommendation = (exerciseId, sessions, week, programId, opti
     };
   }
 
-  const daysSince = (Date.now() - new Date(analysis.date).getTime()) / 86400000;
+  const nowMs = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+  const daysSince = (nowMs - new Date(analysis.date).getTime()) / 86400000;
   if (Number.isFinite(daysSince) && daysSince > STALE_HISTORY_DAYS) {
     return {
       action: 'hold',

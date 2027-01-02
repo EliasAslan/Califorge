@@ -8,7 +8,7 @@ import { getRepRecommendation, sessionsForExercise, formatRest, isDeloadWeek, ge
 import { loadSettings, saveSettings } from './storage';
 
 const DAY_MS = 86400000;
-const TENDON_TAGS = { wrist: 'Wrist tight', elbow: 'Elbow tweak', shoulder: 'Shoulder tight' };
+const TENDON_TAGS = { wrist: 'Wrist tight', elbow: 'Elbow tweak', shoulder: 'Shoulder tight', pain: 'Joint discomfort' };
 export const FEEL_OPTIONS = [
   { id: 'easy', label: 'Too easy' },
   { id: 'right', label: 'Just right' },
@@ -17,7 +17,10 @@ export const FEEL_OPTIONS = [
 
 const isPractice = (type) => type === 'skill' || type === 'prehab';
 const isDone = (set) => !!set?.completed && !set.skipped;
-const isMaxEffort = (set) => String(set?.rpe) === '10' || String(set?.rir) === '0';
+const isMaxEffort = (set) =>
+  String(set?.rpe) === '10'
+  || String(set?.rir) === '0'
+  || (Array.isArray(set?.tags) && set.tags.includes('failed'));
 const toNum = (value) => {
   if (value == null || value === '') return null;
   const n = Number(value);
@@ -271,16 +274,36 @@ export const getCoachAdvice = ({
     adjust: null,
   };
   const prevEx = getAdjacentProgressionExercise(ex.id, -1);
-  const setTargets = (values) => {
-    advice.targets = values;
+  // Align targets to full sets.length when given pending-only values so both
+  // buildAdjust and WorkoutSession wheel lookup (targets[setIndex]) match.
+  const alignTargetsToSets = (values, isPendingAligned = false) => {
+    if (!Array.isArray(values) || !values.length) return null;
+    if (!isPendingAligned || !sets.length) return values;
+    const aligned = sets.map((set, idx) => {
+      const doneVal = isDone(set) ? readValue(set, ex) : null;
+      return doneVal != null ? doneVal : values[Math.min(idx, values.length - 1)];
+    });
+    pending.forEach(({ index }, pIdx) => {
+      aligned[index] = values[Math.min(pIdx, values.length - 1)];
+    });
+    return aligned;
+  };
+  const setTargets = (values, isPendingAligned = false) => {
+    advice.targets = alignTargetsToSets(values, isPendingAligned);
     advice.field = field;
   };
   // Adjustments only touch sets that are still open.
-  const buildAdjust = ({ targets, weight, restSec, persistRest = false }) => {
+  const buildAdjust = ({ targets, weight, restSec, persistRest = false, pendingAligned = false }) => {
     const adjust = {};
-    if (Array.isArray(targets) && range) {
+    if (Array.isArray(targets) && targets.length && range) {
       const list = pending
-        .map(({ set, index }) => ({ index, value: targets[Math.min(index, targets.length - 1)], set }))
+        .map(({ set, index }, pIdx) => ({
+          index,
+          value: pendingAligned
+            ? targets[Math.min(pIdx, targets.length - 1)]
+            : targets[Math.min(index, targets.length - 1)],
+          set,
+        }))
         .filter(({ set, value }) => Number.isFinite(value)
           && (field === 'hold' ? set.actualSec == null && set.suggestedSec !== value : set.actualReps == null && set.suggestedReps !== value))
         .map(({ index, value }) => ({ index, value }));
@@ -312,7 +335,7 @@ export const getCoachAdvice = ({
       advice.prevExerciseId = prevEx?.id || null;
       const easier = Math.max(1, Math.min(lastVal, range.lo) - range.step);
       const lighter = ex.type === 'weighted' && toNum(last.weight) > 0 ? round125(toNum(last.weight) * 0.85) : undefined;
-      setTargets(pending.map(() => easier));
+      setTargets(pending.map(() => easier), true);
       if (lighter != null) advice.weight = lighter;
       advice.adjust = buildAdjust({ targets: advice.targets, weight: lighter });
       return advice;
@@ -325,12 +348,12 @@ export const getCoachAdvice = ({
         const lighter = round125(lastWeight * 0.9);
         advice.text = `Set ${n} fell short (${lastVal}). Drop to ${kg(lighter)} and rest ${formatRest(rest)} to stay in ${range.lo}–${range.hi}.`;
         advice.weight = lighter;
-        setTargets(pending.map(() => range.lo));
+        setTargets(pending.map(() => range.lo), true);
         advice.adjust = buildAdjust({ targets: advice.targets, weight: lighter, restSec: rest });
       } else {
         const aim = Math.max(1, lastVal < range.lo ? lastVal : lastVal - range.step);
         advice.text = `Set ${n} was a grind (${lastVal}${unit}${isMaxEffort(last) ? ', max effort' : ''}). Rest ${formatRest(rest)} and aim ${aim}${unit}. Quality over numbers.`;
-        setTargets(pending.map(() => aim));
+        setTargets(pending.map(() => aim), true);
         advice.adjust = buildAdjust({ targets: advice.targets, restSec: rest });
       }
       advice.grade = 'caution';
@@ -342,7 +365,7 @@ export const getCoachAdvice = ({
       const rest = plannedRest + 30;
       advice.text = `Output is dropping (${first} → ${lastVal}${unit}). Take ${formatRest(rest)} rest before the next set and aim ${lastVal}${unit}.`;
       advice.grade = 'caution';
-      setTargets(pending.map(() => lastVal));
+      setTargets(pending.map(() => lastVal), true);
       advice.adjust = buildAdjust({ targets: advice.targets, restSec: rest });
       return advice;
     }
@@ -352,12 +375,12 @@ export const getCoachAdvice = ({
         const heavier = Number((lastWeight + loadStep(lastWeight)).toFixed(2));
         advice.text = `Set ${n} flew (${lastVal} reps). Add load: ${kg(heavier)} for the next set, aim ${range.hi}.`;
         advice.weight = heavier;
-        setTargets(pending.map(() => range.hi));
+        setTargets(pending.map(() => range.hi), true);
         advice.adjust = buildAdjust({ targets: advice.targets, weight: heavier });
       } else {
         const harder = getAdjacentProgressionExercise(ex.id, 1);
         advice.text = `Above the range (${lastVal}${unit}). Hold this pace for the remaining sets${harder ? `, then try ${harder.name} next time` : ''}.`;
-        setTargets(pending.map(() => lastVal));
+        setTargets(pending.map(() => lastVal), true);
         advice.adjust = buildAdjust({ targets: advice.targets });
       }
       advice.grade = 'elite';
@@ -377,8 +400,8 @@ export const getCoachAdvice = ({
         Math.max(planned[Math.min(index, planned.length - 1)], lastVal)));
       advice.text = `Ahead of plan on set ${n} (${lastVal}${unit}). Raised the next targets: ${listText(raised, unit)}.`;
       advice.grade = 'strong';
-      setTargets(raised);
-      advice.adjust = buildAdjust({ targets: raised });
+      setTargets(raised, true);
+      advice.adjust = buildAdjust({ targets: raised, pendingAligned: true });
       return advice;
     }
     advice.text = `Set ${n}: ${lastVal}${unit}. On track, aim ${listText(pending.map(({ index }) => (planned ? planned[Math.min(index, planned.length - 1)] : lastVal)), unit)}.`;
@@ -401,6 +424,7 @@ export const getCoachAdvice = ({
   const notes = [];
   let targets = Array.isArray(advice.targets) ? advice.targets.slice() : null;
   let restSec = plannedRest;
+  let holdOverride = false;
 
   // Joint warnings beat everything else.
   const recentJoint = Object.keys(g.recentTendon || {}).find((tag) => loadsJoint(ex, tag));
@@ -408,7 +432,10 @@ export const getCoachAdvice = ({
     advice.grade = 'caution';
     notes.push(`${TENDON_TAGS[p.tendon[0]]} was logged here recently. Repeat your last numbers and stop if it hurts.`);
     reasons.push('Recent joint note');
-    if (p.lastValues?.length && range) targets = p.lastValues.map((v) => Math.min(v, range.hi));
+    if (p.lastValues?.length && range) {
+      targets = p.lastValues.map((v) => Math.min(v, range.hi));
+      holdOverride = true;
+    }
     advice.nextExerciseId = null;
   } else if (recentJoint) {
     notes.push(`${TENDON_TAGS[recentJoint]} came up this week. Warm that joint up well before the first set.`);
@@ -421,12 +448,14 @@ export const getCoachAdvice = ({
       targets = (p.lastValues?.length ? p.lastValues : targets).map((v) => Math.max(range.lo, Math.min(v, range.hi)));
       advice.nextExerciseId = null;
       advice.prevExerciseId = null;
+      holdOverride = true;
       reasons.push('Last sessions felt hard');
       notes.push('Recent sessions felt hard — holding your last numbers today.');
     } else if (p.daysSince >= 7 && p.daysSince <= 14) {
       targets = (p.lastValues?.length ? p.lastValues : targets).map((v) => Math.min(v, range.hi));
       advice.nextExerciseId = null;
       advice.prevExerciseId = null;
+      holdOverride = true;
       reasons.push(`${Math.round(p.daysSince)} days off`);
       notes.push(`First time in ${Math.round(p.daysSince)} days — match last time before adding.`);
     } else if (!base || base.action === 'build') {
@@ -453,12 +482,17 @@ export const getCoachAdvice = ({
       : `Stuck at ${p.best}${unit} for ${p.stall} sessions. Try a 3s lowering on every rep${prevEx ? ` or a few sets of ${prevEx.name}` : ''}.`);
   }
 
-  // Rest that matches how this athlete recovers.
+  // Rest that matches how this athlete recovers (also respecting progression-level
+  // rest guidance from getRepRecommendation, e.g. test week or plateau rest).
+  const baseSuggestedRest = toNum(base?.suggestedRestSec);
+  if (baseSuggestedRest && baseSuggestedRest > restSec) {
+    restSec = Math.min(300, baseSuggestedRest);
+  }
   if (p.dropoff != null && p.dropoff >= 0.3 && (p.restTaken == null || p.restTaken < plannedRest * 1.15)) {
-    restSec = Math.max(plannedRest, Math.min(300, programRest + 60, plannedRest + 30));
+    restSec = Math.max(restSec, Math.min(300, programRest + 60, plannedRest + 30));
     if (restSec !== plannedRest) reasons.push('Big drop-off between sets');
   } else if (p.dropoff != null && p.dropoff <= 0.08 && p.count >= 2 && plannedRest > 60
-    && (p.effortGap == null || p.effortGap <= 0)) {
+    && (p.effortGap == null || p.effortGap <= 0) && (!baseSuggestedRest || baseSuggestedRest <= plannedRest)) {
     restSec = Math.min(plannedRest, Math.max(45, programRest - 30, plannedRest - 15));
     if (restSec !== plannedRest) reasons.push('You recover quickly');
   }
@@ -470,7 +504,11 @@ export const getCoachAdvice = ({
 
   if (targets && range) {
     setTargets(targets);
-    if (advice.text && /^Aim /.test(advice.text)) advice.text = `Aim ${listText(targets, unit)} (last ${listText(p.lastValues || [], unit)}).`;
+    if (holdOverride) {
+      advice.text = `Hold ${listText(targets, unit)} today with clean form.`;
+    } else if (advice.text && /^Aim /.test(advice.text)) {
+      advice.text = `Aim ${listText(targets, unit)} (last ${listText(p.lastValues || [], unit)}).`;
+    }
   }
   if (!advice.text && p.lastValues?.length) advice.text = `Last time ${listText(p.lastValues, unit)}. Match or beat it.`;
   advice.note = notes[0] || null;

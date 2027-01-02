@@ -108,10 +108,13 @@ const ALL_WEEKDAYS_META = Object.freeze([
 
 /** @type {Record<number, WeekdayKey[]>} */
 const DEFAULT_WEEKDAYS_BY_COUNT = {
+  1: ['sat'],
   2: ['mon', 'thu'],
   3: ['mon', 'wed', 'fri'],
   4: ['mon', 'tue', 'thu', 'sat'],
   5: ['mon', 'tue', 'thu', 'fri', 'sat'],
+  6: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+  7: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
 };
 
 /**
@@ -141,23 +144,23 @@ export function resolveGenerationConfig(athleteProfile, overrides = {}) {
   const rawOverrideDays = Array.isArray(overrides.trainingDays)
     ? WEEKDAY_ORDER.filter((d) => overrides.trainingDays?.map((x) => String(x).toLowerCase().slice(0, 3)).includes(d))
     : [];
-  const savedDays = sc?.trainingDays && sc.trainingDays.length >= 2 && sc.trainingDays.length <= 5
+  const savedDays = sc?.trainingDays && sc.trainingDays.length >= 1 && sc.trainingDays.length <= 7
     ? sc.trainingDays
     : [];
 
   /** @type {WeekdayKey[]} */
   let trainingDays;
-  if (rawOverrideDays.length >= 2 && rawOverrideDays.length <= 5) {
+  if (rawOverrideDays.length >= 1 && rawOverrideDays.length <= 7) {
     trainingDays = /** @type {WeekdayKey[]} */ (rawOverrideDays);
   } else if (overrides.daysPerWeek != null && Number.isFinite(Number(overrides.daysPerWeek))) {
-    const requested = Math.max(2, Math.min(5, Math.round(Number(overrides.daysPerWeek))));
+    const requested = Math.max(1, Math.min(7, Math.round(Number(overrides.daysPerWeek))));
     trainingDays = savedDays.length === requested
       ? savedDays
       : (DEFAULT_WEEKDAYS_BY_COUNT[requested] || DEFAULT_WEEKDAYS_BY_COUNT[3]);
-  } else if (savedDays.length >= 2 && savedDays.length <= 5) {
+  } else if (savedDays.length >= 1 && savedDays.length <= 7) {
     trainingDays = savedDays;
   } else {
-    const fallbackCount = Math.max(2, Math.min(5, Math.round(Number(sc?.preferredDaysPerWeek) || 3)));
+    const fallbackCount = Math.max(1, Math.min(7, Math.round(Number(sc?.preferredDaysPerWeek) || 3)));
     trainingDays = DEFAULT_WEEKDAYS_BY_COUNT[fallbackCount] || DEFAULT_WEEKDAYS_BY_COUNT[3];
   }
 
@@ -655,31 +658,54 @@ export function adaptProgramForAthlete({
   const hasPullPrimary = profile.goals.primary.some((g) => g === 'front_lever' || g === 'pull_strength' || g === 'muscle_up' || g === 'back_lever');
 
   /** @type {Array<{ id: string, name: string, category: string, slots: string[][] }>} */
-  const splitTemplates = clampedDays === 2
+  const splitTemplates = clampedDays === 1
     ? [
-        { id: 'fb_a', name: 'Full Body A', category: 'push', slots: [hasSkillGoal ? ['skill', 'push'] : ['push'], ['pull'], ['legs'], ['core']] },
-        { id: 'fb_b', name: 'Full Body B', category: 'pull', slots: [['pull'], ['push'], ['legs'], ['core']] },
+        { id: 'fb_a', name: 'Full Body', category: 'push', slots: [hasSkillGoal ? ['skill', 'push'] : ['push'], ['pull'], ['legs'], ['core']] },
       ]
-    : clampedDays === 3
+    : clampedDays === 2
       ? [
           { id: 'fb_a', name: 'Full Body A', category: 'push', slots: [hasSkillGoal ? ['skill', 'push'] : ['push'], ['pull'], ['legs'], ['core']] },
-          { id: 'fb_b', name: 'Full Body B', category: 'pull', slots: [hasPullPrimary ? ['pull'] : ['pull'], ['push'], ['legs'], ['core']] },
-          { id: 'fb_c', name: 'Full Body C', category: 'legs', slots: [['push'], ['pull'], ['legs'], ['core']] },
+          { id: 'fb_b', name: 'Full Body B', category: 'pull', slots: [['pull'], ['push'], ['legs'], ['core']] },
         ]
-      : clampedDays === 4
+      : clampedDays === 3
         ? [
-            { id: 'upper_a', name: 'Upper A', category: 'push', slots: [hasSkillGoal ? ['skill', 'push'] : ['push'], ['pull'], ['push'], ['pull']] },
-            { id: 'lower_a', name: 'Lower & Core A', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['core']] },
-            { id: 'upper_b', name: 'Upper B', category: 'pull', slots: [['pull'], ['push'], ['pull'], ['push']] },
-            { id: 'lower_b', name: 'Lower & Core B', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+            { id: 'fb_a', name: 'Full Body A', category: 'push', slots: [hasSkillGoal ? ['skill', 'push'] : ['push'], ['pull'], ['legs'], ['core']] },
+            { id: 'fb_b', name: 'Full Body B', category: 'pull', slots: [hasPullPrimary ? ['pull'] : ['pull'], ['push'], ['legs'], ['core']] },
+            { id: 'fb_c', name: 'Full Body C', category: 'legs', slots: [['push'], ['pull'], ['legs'], ['core']] },
           ]
-        : [
-            { id: 'push_a', name: 'Push A', category: 'push', slots: [['skill', 'push'], ['push'], ['push'], ['core']] },
-            { id: 'pull_a', name: 'Pull A', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['core']] },
-            { id: 'legs_a', name: 'Legs & Core', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
-            { id: 'push_b', name: 'Push B', category: 'push', slots: [['push'], ['push'], ['push'], ['core']] },
-            { id: 'pull_b', name: 'Pull B', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['prehab']] },
-          ];
+        : clampedDays === 4
+          ? [
+              { id: 'upper_a', name: 'Upper A', category: 'push', slots: [hasSkillGoal ? ['skill', 'push'] : ['push'], ['pull'], ['push'], ['pull']] },
+              { id: 'lower_a', name: 'Lower & Core A', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['core']] },
+              { id: 'upper_b', name: 'Upper B', category: 'pull', slots: [['pull'], ['push'], ['pull'], ['push']] },
+              { id: 'lower_b', name: 'Lower & Core B', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+            ]
+          : clampedDays === 5
+            ? [
+                { id: 'push_a', name: 'Push A', category: 'push', slots: [['skill', 'push'], ['push'], ['push'], ['core']] },
+                { id: 'pull_a', name: 'Pull A', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['core']] },
+                { id: 'legs_a', name: 'Legs & Core', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+                { id: 'push_b', name: 'Push B', category: 'push', slots: [['push'], ['push'], ['push'], ['core']] },
+                { id: 'pull_b', name: 'Pull B', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['prehab']] },
+              ]
+            : clampedDays === 6
+              ? [
+                  { id: 'push_a', name: 'Push A', category: 'push', slots: [['skill', 'push'], ['push'], ['push'], ['core']] },
+                  { id: 'pull_a', name: 'Pull A', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['core']] },
+                  { id: 'legs_a', name: 'Legs A', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+                  { id: 'push_b', name: 'Push B', category: 'push', slots: [['push'], ['push'], ['push'], ['core']] },
+                  { id: 'pull_b', name: 'Pull B', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['core']] },
+                  { id: 'legs_b', name: 'Legs B', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+                ]
+              : [
+                  { id: 'push_a', name: 'Push A', category: 'push', slots: [['skill', 'push'], ['push'], ['push'], ['core']] },
+                  { id: 'pull_a', name: 'Pull A', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['core']] },
+                  { id: 'legs_a', name: 'Legs A', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+                  { id: 'skill_core', name: 'Skill & Mobility', category: 'skill', slots: [['skill', 'core'], ['core'], ['prehab'], ['core']] },
+                  { id: 'push_b', name: 'Push B', category: 'push', slots: [['push'], ['push'], ['push'], ['core']] },
+                  { id: 'pull_b', name: 'Pull B', category: 'pull', slots: [['pull'], ['pull'], ['pull'], ['core']] },
+                  { id: 'legs_b', name: 'Legs B', category: 'legs', slots: [['legs'], ['legs'], ['core'], ['prehab']] },
+                ];
 
   // Assign each split template to the athlete's exact selected trainingDays in chronological order.
   /** @type {Map<WeekdayKey, string>} */
