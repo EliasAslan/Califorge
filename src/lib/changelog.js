@@ -10,7 +10,7 @@ export const CHANGELOG = [
     type: 'fix',
     title: 'Better Onboarding day picker & Coach algorithm fixes',
     changes: [
-      { label: 'Redesigned training-day picker in Onboarding', detail: 'Full-width weekday selector with one-tap schedule presets (3× M·W·F, 4× Upper/Lower, 5× Push/Pull/Legs), clear checkmarks, live split preview, and full support for 1–7 training days without silently resetting to 3 days.' },
+      { label: 'Minimalist training-day picker in Onboarding', detail: 'Replaced the boxed weekday card with 7 clean, cardless day pills matching Onboarding’s chat bubble style, with full support for 1–7 training days.' },
       { label: 'Smarter, bug-free Coach adjustments', detail: 'Fixed live target index shifting after completed sets, recognized pain and failed tags in live coaching, wired plateau/test-week rest recommendations into Coach adjustments, and eliminated contradictory hold vs. progress messages.' },
       { label: 'Accurate live session finish clock', detail: 'Active workout remaining time now respects tight session budgets and customized rest timers so the Home finish time stays in sync after you start.' },
     ],
